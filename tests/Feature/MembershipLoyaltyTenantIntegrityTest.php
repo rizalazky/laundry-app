@@ -1,20 +1,19 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Actions\\Orders\\CreateOrder;
-use App\\Models\\Branch;
-use App\\Models\\Customer;
-use App\\Models\\CustomerMembership;
-use App\\Models\\InventoryItem;
-use App\\Models\\MemberTier;
-use App\\Models\\Service;
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use Illuminate\\Database\\QueryException;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\DB;
-use Tests\\TestCase;
+use App\Actions\Orders\CreateOrder;
+use App\Models\Branch;
+use App\Models\Customer;
+use App\Models\CustomerMembership;
+use App\Models\MemberTier;
+use App\Models\Service;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
 
 class MembershipLoyaltyTenantIntegrityTest extends TestCase
 {
@@ -235,7 +234,7 @@ class MembershipLoyaltyTenantIntegrityTest extends TestCase
     }
 
     /**
-     * @return array{Tenant, \\App\\Models\\Order}
+     * @return array{Tenant, \App\Models\Order}
      */
     private function orderContext(): array
     {
