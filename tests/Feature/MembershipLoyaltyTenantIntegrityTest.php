@@ -2,12 +2,10 @@
 
 namespace Tests\Feature;
 
-use App\Actions\Orders\CreateOrder;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\CustomerMembership;
 use App\Models\MemberTier;
-use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -260,5 +258,4 @@ class MembershipLoyaltyTenantIntegrityTest extends TestCase
             'updated_at' => now(),
         ]);
     }
-
 }
