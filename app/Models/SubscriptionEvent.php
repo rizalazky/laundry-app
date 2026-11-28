@@ -13,6 +13,7 @@ class SubscriptionEvent extends Model
         'invoice_id',
         'payment_id',
         'actor_id',
+        'platform_actor_id',
         'event_type',
         'from_status',
         'to_status',
@@ -63,5 +64,10 @@ class SubscriptionEvent extends Model
     public function actor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'actor_id');
+    }
+
+    public function platformActor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'platform_actor_id');
     }
 }
