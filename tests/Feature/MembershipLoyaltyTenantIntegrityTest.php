@@ -235,24 +235,4 @@ class MembershipLoyaltyTenantIntegrityTest extends TestCase
         return [$tenant, $customer, $tier];
     }
 
-    /**
-     * @return array{Tenant, \App\Models\Order}
-     */
-    private function orderContext(): array
-    {
-        $tenant = Tenant::factory()->create();
-        $branch = Branch::factory()->for($tenant)->create();
-        $customer = Customer::factory()->for($tenant)->create();
-        $service = Service::factory()->for($tenant)->create(['price' => 10000]);
-        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
-
-        $order = app(CreateOrder::class)->handle(
-            $branch,
-            $cashier,
-            $customer->id,
-            [['service_id' => $service->id, 'quantity' => 1]],
-        );
-
-        return [$tenant, $order];
-    }
 }
