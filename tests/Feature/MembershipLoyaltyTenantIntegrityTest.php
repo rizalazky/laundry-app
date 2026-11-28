@@ -235,4 +235,30 @@ class MembershipLoyaltyTenantIntegrityTest extends TestCase
         return [$tenant, $customer, $tier];
     }
 
+    private function insertOrder(Tenant $tenant, Branch $branch, Customer $customer, ?int $membershipId = null, ?int $tierId = null): int
+    {
+        return DB::table('orders')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'customer_id' => $customer->id,
+            'invoice_no' => 'TEST-'.uniqid(),
+            'order_source' => 'pos',
+            'status' => 'received',
+            'payment_status' => 'unpaid',
+            'order_date' => now(),
+            'subtotal' => 0,
+            'discount' => 0,
+            'manual_discount' => 0,
+            'customer_membership_id' => $membershipId,
+            'member_tier_id' => $tierId,
+            'membership_discount_percent_snapshot' => 0,
+            'membership_discount' => 0,
+            'promo_discount' => 0,
+            'total' => 0,
+            'paid_amount' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
 }
