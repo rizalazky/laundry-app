@@ -100,10 +100,9 @@ return new class extends Migration
         });
 
         // Preserve platform-admin audit identity separately: platform admins intentionally have no tenant_id.
-        DB::table('subscription_events as events')
-            ->join('users as actors', 'actors.id', '=', 'events.actor_id')
-            ->where('actors.role', 'super_admin')
-            ->update(['events.platform_actor_id' => DB::raw('events.actor_id'), 'events.actor_id' => null]);
+        DB::table('subscription_events')
+            ->whereIn('actor_id', DB::table('users')->select('id')->where('role', 'super_admin'))
+            ->update(['platform_actor_id' => DB::raw('actor_id'), 'actor_id' => null]);
 
         Schema::table('subscription_events', function (Blueprint $table): void {
             $table->dropForeign(['subscription_id']);
