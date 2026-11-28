@@ -92,7 +92,10 @@ class MembershipLoyaltyTenantIntegrityTest extends TestCase
 
     public function test_order_membership_snapshot_must_belong_to_the_order_tenant(): void
     {
-        [$tenant, $order] = $this->orderContext();
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+
         $foreignTenant = Tenant::factory()->create();
         $foreignCustomer = Customer::factory()->for($foreignTenant)->create();
         $foreignTier = MemberTier::query()->create([
@@ -112,14 +115,15 @@ class MembershipLoyaltyTenantIntegrityTest extends TestCase
 
         $this->expectException(QueryException::class);
 
-        DB::table('orders')->where('id', $order->id)->update([
-            'customer_membership_id' => $foreignMembership->id,
-        ]);
+        $this->insertOrder($tenant, $branch, $customer, $foreignMembership->id);
     }
 
     public function test_order_member_tier_snapshot_must_belong_to_the_order_tenant(): void
     {
-        [$tenant, $order] = $this->orderContext();
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+
         $foreignTenant = Tenant::factory()->create();
         $foreignTier = MemberTier::query()->create([
             'tenant_id' => $foreignTenant->id,
@@ -130,9 +134,7 @@ class MembershipLoyaltyTenantIntegrityTest extends TestCase
 
         $this->expectException(QueryException::class);
 
-        DB::table('orders')->where('id', $order->id)->update([
-            'member_tier_id' => $foreignTier->id,
-        ]);
+        $this->insertOrder($tenant, $branch, $customer, null, $foreignTier->id);
     }
 
     public function test_point_log_rule_must_belong_to_the_point_log_tenant(): void
