@@ -27,7 +27,6 @@ return new class extends Migration
             ->leftJoin('subscriptions', 'subscriptions.id', '=', 'events.subscription_id')
             ->leftJoin('subscription_invoices as invoices', 'invoices.id', '=', 'events.invoice_id')
             ->leftJoin('subscription_payments as payments', 'payments.id', '=', 'events.payment_id')
-            ->leftJoin('users as actors', 'actors.id', '=', 'events.actor_id')
             ->where(function ($query): void {
                 $query->whereNull('subscriptions.id')
                     ->orWhereColumn('subscriptions.tenant_id', '!=', 'events.tenant_id')
@@ -45,13 +44,7 @@ return new class extends Migration
                                     ->orWhereColumn('payments.tenant_id', '!=', 'events.tenant_id');
                             });
                     })
-                    ->orWhere(function ($query): void {
-                        $query->whereNotNull('events.actor_id')
-                            ->where(function ($query): void {
-                                $query->whereNull('actors.id')
-                                    ->orWhereColumn('actors.tenant_id', '!=', 'events.tenant_id');
-                            });
-                    });
+                    ;
             })->exists();
 
         $invalidReminders = DB::table('subscription_renewal_reminders as reminders')
@@ -98,7 +91,6 @@ return new class extends Migration
             $table->dropForeign(['subscription_id']);
             $table->dropForeign(['invoice_id']);
             $table->dropForeign(['payment_id']);
-            $table->dropForeign(['actor_id']);
 
             $table->foreign(['subscription_id', 'tenant_id'], 'subscription_events_subscription_tenant_foreign')
                 ->references(['id', 'tenant_id'])->on('subscriptions')->cascadeOnDelete();
@@ -106,8 +98,10 @@ return new class extends Migration
                 ->references(['id', 'tenant_id'])->on('subscription_invoices')->restrictOnDelete();
             $table->foreign(['payment_id', 'tenant_id'], 'subscription_events_payment_tenant_foreign')
                 ->references(['id', 'tenant_id'])->on('subscription_payments')->restrictOnDelete();
-            $table->foreign(['actor_id', 'tenant_id'], 'subscription_events_actor_tenant_foreign')
-                ->references(['id', 'tenant_id'])->on('users')->restrictOnDelete();
+            // Platform admins have no tenant_id but may legitimately review tenant subscriptions.
+            // Keep the actor's ordinary FK; tenant ownership is enforced for tenant-owned records above.
+            $table->foreign('actor_id', 'subscription_events_actor_id_foreign')
+                ->references('id')->on('users')->nullOnDelete();
         });
 
         Schema::table('subscription_renewal_reminders', function (Blueprint $table): void {
@@ -130,12 +124,10 @@ return new class extends Migration
             $table->dropForeign('subscription_events_subscription_tenant_foreign');
             $table->dropForeign('subscription_events_invoice_tenant_foreign');
             $table->dropForeign('subscription_events_payment_tenant_foreign');
-            $table->dropForeign('subscription_events_actor_tenant_foreign');
 
             $table->foreign('subscription_id')->references('id')->on('subscriptions')->cascadeOnDelete();
             $table->foreign('invoice_id')->references('id')->on('subscription_invoices')->nullOnDelete();
             $table->foreign('payment_id')->references('id')->on('subscription_payments')->nullOnDelete();
-            $table->foreign('actor_id')->references('id')->on('users')->nullOnDelete();
         });
 
         Schema::table('subscription_payments', function (Blueprint $table): void {
