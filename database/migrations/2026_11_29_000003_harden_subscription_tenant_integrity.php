@@ -43,8 +43,7 @@ return new class extends Migration
                                 $query->whereNull('payments.id')
                                     ->orWhereColumn('payments.tenant_id', '!=', 'events.tenant_id');
                             });
-                    })
-                    ;
+                    });
             })->exists();
 
         $invalidReminders = DB::table('subscription_renewal_reminders as reminders')
@@ -98,10 +97,6 @@ return new class extends Migration
                 ->references(['id', 'tenant_id'])->on('subscription_invoices')->restrictOnDelete();
             $table->foreign(['payment_id', 'tenant_id'], 'subscription_events_payment_tenant_foreign')
                 ->references(['id', 'tenant_id'])->on('subscription_payments')->restrictOnDelete();
-            // Platform admins have no tenant_id but may legitimately review tenant subscriptions.
-            // Keep the actor's ordinary FK; tenant ownership is enforced for tenant-owned records above.
-            $table->foreign('actor_id', 'subscription_events_actor_id_foreign')
-                ->references('id')->on('users')->nullOnDelete();
         });
 
         Schema::table('subscription_renewal_reminders', function (Blueprint $table): void {
