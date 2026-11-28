@@ -27,6 +27,7 @@ return new class extends Migration
             ->leftJoin('subscriptions', 'subscriptions.id', '=', 'events.subscription_id')
             ->leftJoin('subscription_invoices as invoices', 'invoices.id', '=', 'events.invoice_id')
             ->leftJoin('subscription_payments as payments', 'payments.id', '=', 'events.payment_id')
+            ->leftJoin('users as actors', 'actors.id', '=', 'events.actor_id')
             ->where(function ($query): void {
                 $query->whereNull('subscriptions.id')
                     ->orWhereColumn('subscriptions.tenant_id', '!=', 'events.tenant_id')
@@ -42,6 +43,14 @@ return new class extends Migration
                             ->where(function ($query): void {
                                 $query->whereNull('payments.id')
                                     ->orWhereColumn('payments.tenant_id', '!=', 'events.tenant_id');
+                            });
+                    })
+                    ->orWhere(function ($query): void {
+                        $query->whereNotNull('events.actor_id')
+                            ->where('actors.role', '!=', 'super_admin')
+                            ->where(function ($query): void {
+                                $query->whereNull('actors.id')
+                                    ->orWhereColumn('actors.tenant_id', '!=', 'events.tenant_id');
                             });
                     });
             })->exists();
@@ -87,9 +96,20 @@ return new class extends Migration
         });
 
         Schema::table('subscription_events', function (Blueprint $table): void {
+            $table->foreignId('platform_actor_id')->nullable()->constrained('users')->nullOnDelete();
+        });
+
+        // Preserve platform-admin audit identity separately: platform admins intentionally have no tenant_id.
+        DB::table('subscription_events as events')
+            ->join('users as actors', 'actors.id', '=', 'events.actor_id')
+            ->where('actors.role', 'super_admin')
+            ->update(['events.platform_actor_id' => DB::raw('events.actor_id'), 'events.actor_id' => null]);
+
+        Schema::table('subscription_events', function (Blueprint $table): void {
             $table->dropForeign(['subscription_id']);
             $table->dropForeign(['invoice_id']);
             $table->dropForeign(['payment_id']);
+            $table->dropForeign(['actor_id']);
 
             $table->foreign(['subscription_id', 'tenant_id'], 'subscription_events_subscription_tenant_foreign')
                 ->references(['id', 'tenant_id'])->on('subscriptions')->cascadeOnDelete();
@@ -97,6 +117,8 @@ return new class extends Migration
                 ->references(['id', 'tenant_id'])->on('subscription_invoices')->restrictOnDelete();
             $table->foreign(['payment_id', 'tenant_id'], 'subscription_events_payment_tenant_foreign')
                 ->references(['id', 'tenant_id'])->on('subscription_payments')->restrictOnDelete();
+            $table->foreign(['actor_id', 'tenant_id'], 'subscription_events_actor_tenant_foreign')
+                ->references(['id', 'tenant_id'])->on('users')->restrictOnDelete();
         });
 
         Schema::table('subscription_renewal_reminders', function (Blueprint $table): void {
@@ -119,10 +141,14 @@ return new class extends Migration
             $table->dropForeign('subscription_events_subscription_tenant_foreign');
             $table->dropForeign('subscription_events_invoice_tenant_foreign');
             $table->dropForeign('subscription_events_payment_tenant_foreign');
+            $table->dropForeign('subscription_events_actor_tenant_foreign');
+            $table->dropForeign('subscription_events_platform_actor_id_foreign');
 
             $table->foreign('subscription_id')->references('id')->on('subscriptions')->cascadeOnDelete();
             $table->foreign('invoice_id')->references('id')->on('subscription_invoices')->nullOnDelete();
             $table->foreign('payment_id')->references('id')->on('subscription_payments')->nullOnDelete();
+            $table->foreign('actor_id')->references('id')->on('users')->nullOnDelete();
+            $table->dropColumn('platform_actor_id');
         });
 
         Schema::table('subscription_payments', function (Blueprint $table): void {
