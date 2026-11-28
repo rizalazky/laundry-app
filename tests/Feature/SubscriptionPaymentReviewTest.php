@@ -79,7 +79,8 @@ class SubscriptionPaymentReviewTest extends TestCase
             ->sole();
 
         $this->assertSame($event->id, $reviewEvent->metadata['reviewed_event_id']);
-        $this->assertSame($admin->id, $reviewEvent->actor_id);
+        $this->assertNull($reviewEvent->actor_id);
+        $this->assertSame($admin->id, $reviewEvent->platform_actor_id);
         $this->assertSame('succeeded', $payment->fresh()->status);
         $this->assertSame('expired', $invoice->fresh()->status);
         $this->assertSame('trialing', $subscription->fresh()->status);
