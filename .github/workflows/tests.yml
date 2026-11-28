@@ -6,6 +6,7 @@ on:
       - main
       - 'ci/**'
       - 'hardening/**'
+      - 'security/**'
       - 'feat/**'
   pull_request:
     branches:
