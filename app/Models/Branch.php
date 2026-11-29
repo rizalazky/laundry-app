@@ -49,7 +49,9 @@ class Branch extends Model implements HasCurrentTenantLabel, HasName
 
     public function users(): BelongsToMany
     {
-        return $this->belongsToMany(User::class);
+        return $this->belongsToMany(User::class)
+            ->using(BranchUser::class)
+            ->withPivot('tenant_id');
     }
 
     public function workshops(): BelongsToMany

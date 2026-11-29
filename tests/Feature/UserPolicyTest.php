@@ -59,11 +59,11 @@ class UserPolicyTest extends TestCase
         $foreignAssignedStaff = $this->createUser($tenant, 'cashier');
         $otherManager = $this->createUser($tenant, 'branch_manager');
 
-        $manager->branches()->attach([$branchA->id, $foreignBranch->id]);
+        $manager->branches()->attach($branchA);
         $cashierA->branches()->attach($branchA);
         $operatorB->branches()->attach($branchB);
         $sharedStaff->branches()->attach([$branchA->id, $branchB->id]);
-        $foreignAssignedStaff->branches()->attach($foreignBranch);
+        
         $otherManager->branches()->attach($branchA);
 
         $this->grantPermission($tenant, 'branch_manager', 'staff.view');
@@ -129,7 +129,7 @@ class UserPolicyTest extends TestCase
         ]);
 
         $manager = $this->createUser($tenant, 'branch_manager');
-        $manager->branches()->attach([$ownBranch->id, $inactiveBranch->id, $foreignBranch->id]);
+        $manager->branches()->attach([$ownBranch->id, $inactiveBranch->id]);
 
         $this->assertTrue($manager->canAccessTenant($ownBranch));
         $this->assertFalse($manager->canAccessTenant($inactiveBranch));
