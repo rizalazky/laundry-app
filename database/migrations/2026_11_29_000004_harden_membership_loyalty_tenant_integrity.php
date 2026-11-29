@@ -63,24 +63,6 @@ return new class extends Migration
             })
             ->exists();
 
-        $invalidStockMovementActors = DB::table('stock_movements as records')
-            ->leftJoin('users as actors', 'actors.id', '=', 'records.created_by')
-            ->whereNotNull('records.created_by')
-            ->where(function ($query): void {
-                $query->whereNull('actors.id')
-                    ->orWhereColumn('actors.tenant_id', '!=', 'records.tenant_id');
-            })
-            ->exists();
-
-        $invalidStockOpnameActors = DB::table('stock_opnames as records')
-            ->leftJoin('users as actors', 'actors.id', '=', 'records.created_by')
-            ->whereNotNull('records.created_by')
-            ->where(function ($query): void {
-                $query->whereNull('actors.id')
-                    ->orWhereColumn('actors.tenant_id', '!=', 'records.tenant_id');
-            })
-            ->exists();
-
         if (
             $invalidMembershipActors
             || $invalidMembershipBranches
@@ -88,8 +70,6 @@ return new class extends Migration
             || $invalidOrderMemberships
             || $invalidOrderTiers
             || $invalidPointLogRules
-            || $invalidStockMovementActors
-            || $invalidStockOpnameActors
         ) {
             throw new RuntimeException(
                 'Cannot enforce membership and loyalty tenant integrity: existing records contain missing or cross-tenant references.'
@@ -113,6 +93,12 @@ return new class extends Migration
                 ->references(['id', 'tenant_id'])->on('customer_memberships')->restrictOnDelete();
         });
 
+        $driver = DB::connection()->getDriverName();
+
+        if ($driver === 'sqlite') {
+            $this->dropSqliteOrderRelatedTriggers();
+        }
+
         Schema::table('orders', function (Blueprint $table): void {
             $table->dropForeign(['customer_membership_id']);
             $table->dropForeign(['member_tier_id']);
@@ -123,6 +109,10 @@ return new class extends Migration
                 ->references(['id', 'tenant_id'])->on('member_tiers')->restrictOnDelete();
         });
 
+        if ($driver === 'sqlite') {
+            $this->restoreSqliteOrderRelatedTriggers();
+        }
+
         Schema::table('point_logs', function (Blueprint $table): void {
             $table->dropForeign('point_logs_rule_foreign');
 
@@ -130,32 +120,14 @@ return new class extends Migration
                 ->references(['id', 'tenant_id'])->on('loyalty_point_rules')->restrictOnDelete();
         });
 
-        Schema::table('stock_movements', function (Blueprint $table): void {
-            $table->dropForeign(['created_by']);
-
-            $table->foreign(['created_by', 'tenant_id'], 'stock_movements_creator_tenant_foreign')
-                ->references(['id', 'tenant_id'])->on('users')->restrictOnDelete();
-        });
-
-        Schema::table('stock_opnames', function (Blueprint $table): void {
-            $table->dropForeign(['created_by']);
-
-            $table->foreign(['created_by', 'tenant_id'], 'stock_opnames_creator_tenant_foreign')
-                ->references(['id', 'tenant_id'])->on('users')->restrictOnDelete();
-        });
     }
 
     public function down(): void
     {
-        Schema::table('stock_opnames', function (Blueprint $table): void {
-            $table->dropForeign('stock_opnames_creator_tenant_foreign');
-            $table->foreign('created_by')->references('id')->on('users')->nullOnDelete();
-        });
-
-        Schema::table('stock_movements', function (Blueprint $table): void {
-            $table->dropForeign('stock_movements_creator_tenant_foreign');
-            $table->foreign('created_by')->references('id')->on('users')->nullOnDelete();
-        });
+        $driver = DB::connection()->getDriverName();
+        if ($driver === 'sqlite') {
+            $this->dropSqliteOrderRelatedTriggers();
+        }
 
         Schema::table('point_logs', function (Blueprint $table): void {
             $table->dropForeign('point_logs_rule_tenant_foreign');
@@ -171,6 +143,10 @@ return new class extends Migration
             $table->foreign('member_tier_id')->references('id')->on('member_tiers')->restrictOnDelete();
         });
 
+        if ($driver === 'sqlite') {
+            $this->restoreSqliteOrderRelatedTriggers();
+        }
+
         Schema::table('customer_memberships', function (Blueprint $table): void {
             $table->dropForeign('customer_memberships_actor_tenant_foreign');
             $table->dropForeign('customer_memberships_branch_tenant_foreign');
@@ -182,4 +158,78 @@ return new class extends Migration
             $table->dropUnique('customer_memberships_id_tenant_unique');
         });
     }
+    private function dropSqliteOrderRelatedTriggers(): void
+    {
+        foreach ([
+            'branches_prevent_delete_with_orders',
+            'tenants_prevent_delete_with_orders',
+            'orders_prevent_replace',
+            'orders_prevent_delete',
+            'orders_prevent_financial_snapshot_update',
+        ] as $trigger) {
+            DB::unprepared("DROP TRIGGER IF EXISTS {$trigger}");
+        }
+    }
+
+    private function restoreSqliteOrderRelatedTriggers(): void
+    {
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER branches_prevent_delete_with_orders
+            BEFORE DELETE ON branches
+            WHEN EXISTS (SELECT 1 FROM orders WHERE branch_id = OLD.id)
+            BEGIN
+                SELECT RAISE(ABORT, 'Branches with historical orders cannot be deleted.');
+            END;
+        SQL);
+
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER tenants_prevent_delete_with_orders
+            BEFORE DELETE ON tenants
+            WHEN EXISTS (SELECT 1 FROM orders WHERE tenant_id = OLD.id)
+            BEGIN
+                SELECT RAISE(ABORT, 'Tenants with historical orders cannot be deleted.');
+            END;
+        SQL);
+
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER orders_prevent_replace
+            BEFORE INSERT ON orders
+            WHEN EXISTS (SELECT 1 FROM orders WHERE id = NEW.id)
+              OR EXISTS (
+                  SELECT 1 FROM orders
+                  WHERE tenant_id = NEW.tenant_id AND invoice_no = NEW.invoice_no
+              )
+            BEGIN
+                SELECT RAISE(ABORT, 'Order financial snapshots cannot be replaced.');
+            END;
+        SQL);
+
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER orders_prevent_delete
+            BEFORE DELETE ON orders
+            BEGIN
+                SELECT RAISE(ABORT, 'Orders with historical snapshots cannot be deleted.');
+            END;
+        SQL);
+
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER orders_prevent_financial_snapshot_update
+            BEFORE UPDATE ON orders
+            WHEN OLD.invoice_no IS NOT NEW.invoice_no
+              OR OLD.subtotal IS NOT NEW.subtotal
+              OR OLD.discount IS NOT NEW.discount
+              OR OLD.manual_discount IS NOT NEW.manual_discount
+              OR OLD.customer_membership_id IS NOT NEW.customer_membership_id
+              OR OLD.member_tier_id IS NOT NEW.member_tier_id
+              OR OLD.member_tier_name_snapshot IS NOT NEW.member_tier_name_snapshot
+              OR OLD.membership_discount_percent_snapshot IS NOT NEW.membership_discount_percent_snapshot
+              OR OLD.membership_discount IS NOT NEW.membership_discount
+              OR OLD.promo_discount IS NOT NEW.promo_discount
+              OR OLD.total IS NOT NEW.total
+            BEGIN
+                SELECT RAISE(ABORT, 'Order financial snapshots cannot be modified.');
+            END;
+        SQL);
+    }
+
 };
