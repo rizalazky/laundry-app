@@ -126,9 +126,11 @@ class SubscriptionInvoiceService
                 $totalSeconds = max(1, $currentPeriodStart->diffInSeconds($periodEnd));
                 $remainingSeconds = max(0, now()->diffInSeconds($periodEnd, false));
                 $difference = BigDecimal::of($targetPrice)->minus(BigDecimal::of($currentPrice));
+                // IDR has no fractional minor unit; round prorated amounts to whole rupiah
+                // before persisting so the invoice remains payable through Midtrans.
                 $amount = $difference
                     ->multipliedBy((string) $remainingSeconds)
-                    ->dividedBy((string) $totalSeconds, 2, RoundingMode::HalfUp)
+                    ->dividedBy((string) $totalSeconds, 0, RoundingMode::HalfUp)
                     ->toScale(2);
 
                 return $this->createPurchasedPlanInvoice(
