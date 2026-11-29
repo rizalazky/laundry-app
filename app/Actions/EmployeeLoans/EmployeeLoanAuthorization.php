@@ -59,9 +59,11 @@ class EmployeeLoanAuthorization
                 ->where('branches.is_active', true)
                 ->pluck('branches.id');
 
+            // Include inactive assignments as well: an employee shared with an
+            // out-of-scope branch must not become manageable merely because
+            // that other branch was deactivated.
             $employeeBranchIds = $employee->branches()
                 ->where('branches.tenant_id', $actor->tenant_id)
-                ->where('branches.is_active', true)
                 ->pluck('branches.id');
 
             if (
