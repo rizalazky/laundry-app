@@ -158,6 +158,7 @@ return new class extends Migration
             $table->dropUnique('customer_memberships_id_tenant_unique');
         });
     }
+
     private function dropSqliteOrderRelatedTriggers(): void
     {
         foreach ([
