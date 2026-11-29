@@ -59,8 +59,12 @@ class PointOfSaleTenantBoundaryTest extends TestCase
 
     public function test_pos_rejects_a_customer_id_from_another_tenant(): void
     {
+        auth()->logout();
+
         $foreignTenant = Tenant::factory()->create();
         $foreignCustomer = Customer::factory()->for($foreignTenant)->create();
+
+        $this->actAsCashier();
 
         Livewire::test(PointOfSale::class)
             ->set('customerId', $foreignCustomer->id)
@@ -73,8 +77,12 @@ class PointOfSaleTenantBoundaryTest extends TestCase
 
     public function test_pos_rejects_a_service_id_from_another_tenant_in_a_forged_cart(): void
     {
+        auth()->logout();
+
         $foreignTenant = Tenant::factory()->create();
         $foreignService = Service::factory()->for($foreignTenant)->create();
+
+        $this->actAsCashier();
 
         Livewire::test(PointOfSale::class)
             ->set('customerId', $this->customer->id)
@@ -87,10 +95,14 @@ class PointOfSaleTenantBoundaryTest extends TestCase
 
     public function test_pos_rejects_a_workshop_id_from_another_tenant(): void
     {
+        auth()->logout();
+
         $foreignTenant = Tenant::factory()->create();
         $foreignWorkshop = Branch::factory()->for($foreignTenant)->create([
             'is_workshop' => true,
         ]);
+
+        $this->actAsCashier();
 
         Livewire::test(PointOfSale::class)
             ->set('customerId', $this->customer->id)
@@ -99,6 +111,13 @@ class PointOfSaleTenantBoundaryTest extends TestCase
             ->call('createOrder');
 
         $this->assertDatabaseCount('orders', 0);
+    }
+
+    private function actAsCashier(): void
+    {
+        $this->actingAs($this->cashier);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($this->branch);
     }
 
     public function test_pos_rejects_an_unmapped_workshop_id_from_the_same_tenant(): void
