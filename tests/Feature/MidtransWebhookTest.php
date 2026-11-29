@@ -10,7 +10,11 @@ use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPayment;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\SubscriptionInvoiceService;
+use App\Services\SubscriptionPaymentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -18,6 +22,12 @@ use Tests\TestCase;
 class MidtransWebhookTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
 
     protected function setUp(): void
     {
@@ -352,6 +362,186 @@ class MidtransWebhookTest extends TestCase
         $this->assertSame(2, PaymentWebhookEvent::query()->count());
     }
 
+
+    public function test_failed_provider_status_keeps_invoice_unpaid_and_subscription_unchanged(): void
+    {
+        [$tenant, $payment, $invoice] = $this->makePendingPayment();
+
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/'.$payment->provider_reference.'/status' => Http::response([
+                'order_id' => $payment->provider_reference,
+                'transaction_status' => 'deny',
+                'status_message' => 'Payment denied by bank.',
+                'gross_amount' => '250000.00',
+                'currency' => 'IDR',
+            ]),
+        ]);
+
+        $this->postJson(route('webhooks.midtrans'), $this->signedPayload($payment->provider_reference))
+            ->assertOk()
+            ->assertJsonPath('result', 'failed');
+
+        $this->assertSame('failed', $payment->fresh()->status);
+        $this->assertSame('Payment denied by bank.', $payment->fresh()->failure_reason);
+        $this->assertSame('pending', $invoice->fresh()->status);
+        $this->assertNull($invoice->fresh()->paid_at);
+        $this->assertSame('trialing', $tenant->subscription()->firstOrFail()->fresh()->status);
+        $this->assertDatabaseHas('subscription_events', [
+            'subscription_id' => $tenant->subscription()->value('id'),
+            'event_type' => 'payment_status_changed',
+        ]);
+    }
+
+    public function test_paid_upgrade_purchase_flow_activates_new_plan_only_after_verified_payment(): void
+    {
+        [$tenant, $owner, $currentPlan, $targetPlan, $subscription] = $this->makeActivePlanPurchase(
+            currentPrice: '100000.00',
+            targetPrice: '200000.00',
+        );
+        $originalPeriodStart = $subscription->current_period_start->copy();
+        $originalPeriodEnd = $subscription->current_period_end->copy();
+
+        $providerReference = null;
+        $amount = null;
+        $this->fakeCheckoutAndSettlement($providerReference, $amount);
+
+        $this->actingAs($owner);
+        $invoice = app(SubscriptionInvoiceService::class)->createPlanPurchaseInvoice($tenant, $targetPlan);
+        $this->assertSame('upgrade', $invoice->type);
+
+        $payment = app(SubscriptionPaymentService::class)->startPayment(
+            $invoice,
+            'bank_transfer',
+            'upgrade-e2e-'.$tenant->id,
+        );
+        $providerReference = $payment->provider_reference;
+        $amount = $invoice->total_amount;
+
+        $this->assertSame('pending', $payment->status);
+        $this->assertSame($currentPlan->id, $subscription->fresh()->plan_id);
+
+        $this->postJson(route('webhooks.midtrans'), $this->signedPayload($providerReference, $amount))
+            ->assertOk()
+            ->assertJsonPath('result', 'paid');
+
+        $this->assertSame('succeeded', $payment->fresh()->status);
+        $this->assertSame('paid', $invoice->fresh()->status);
+        $this->assertSame($targetPlan->id, $subscription->fresh()->plan_id);
+        $this->assertTrue($originalPeriodStart->equalTo($subscription->fresh()->current_period_start));
+        $this->assertTrue($originalPeriodEnd->equalTo($subscription->fresh()->current_period_end));
+        $this->assertDatabaseHas('subscription_events', [
+            'subscription_id' => $subscription->id,
+            'event_type' => 'plan_upgraded',
+            'invoice_id' => $invoice->id,
+        ]);
+    }
+
+    public function test_paid_cheaper_plan_purchase_waits_for_current_period_then_activates_via_scheduler(): void
+    {
+        [$tenant, $owner, $currentPlan, $targetPlan, $subscription] = $this->makeActivePlanPurchase(
+            currentPrice: '200000.00',
+            targetPrice: '100000.00',
+        );
+        $currentPeriodEnd = $subscription->current_period_end->copy();
+
+        $providerReference = null;
+        $amount = null;
+        $this->fakeCheckoutAndSettlement($providerReference, $amount);
+
+        $this->actingAs($owner);
+        $invoice = app(SubscriptionInvoiceService::class)->createPlanPurchaseInvoice($tenant, $targetPlan);
+        $this->assertSame('renewal', $invoice->type);
+        $this->assertTrue($invoice->period_start->equalTo($currentPeriodEnd));
+
+        $payment = app(SubscriptionPaymentService::class)->startPayment(
+            $invoice,
+            'bank_transfer',
+            'future-plan-e2e-'.$tenant->id,
+        );
+        $providerReference = $payment->provider_reference;
+        $amount = $invoice->total_amount;
+
+        $this->postJson(route('webhooks.midtrans'), $this->signedPayload($providerReference, $amount))
+            ->assertOk()
+            ->assertJsonPath('result', 'paid');
+
+        $this->assertSame('paid', $invoice->fresh()->status);
+        $this->assertSame('succeeded', $payment->fresh()->status);
+        $this->assertSame($currentPlan->id, $subscription->fresh()->plan_id);
+        $this->assertSame('active', $subscription->fresh()->status);
+        $this->assertTrue($currentPeriodEnd->equalTo($subscription->fresh()->current_period_end));
+
+        Carbon::setTestNow($invoice->period_start);
+        $this->artisan('subscriptions:activate-paid-invoices')->assertSuccessful();
+
+        $this->assertSame($targetPlan->id, $subscription->fresh()->plan_id);
+        $this->assertTrue($invoice->period_start->equalTo($subscription->fresh()->current_period_start));
+        $this->assertTrue($invoice->period_end->equalTo($subscription->fresh()->current_period_end));
+        $this->assertDatabaseHas('subscription_events', [
+            'subscription_id' => $subscription->id,
+            'event_type' => 'plan_changed',
+            'invoice_id' => $invoice->id,
+        ]);
+    }
+
+    private function fakeCheckoutAndSettlement(?string &$providerReference, ?string &$amount): void
+    {
+        config([
+            'services.midtrans.snap_base_url' => 'https://app.sandbox.midtrans.com',
+        ]);
+
+        Http::fake(function (Request $request) use (&$providerReference, &$amount) {
+            if (str_contains($request->url(), '/snap/v1/transactions')) {
+                return Http::response([
+                    'token' => 'snap-token',
+                    'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token',
+                ], 201);
+            }
+
+            if (str_contains($request->url(), '/status')) {
+                return Http::response([
+                    'order_id' => $providerReference,
+                    'transaction_status' => 'settlement',
+                    'payment_type' => 'bank_transfer',
+                    'gross_amount' => $amount,
+                    'currency' => 'IDR',
+                    'settlement_time' => now()->toDateTimeString(),
+                ]);
+            }
+
+            return Http::response([], 404);
+        });
+    }
+
+    private function makeActivePlanPurchase(string $currentPrice, string $targetPrice): array
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $currentPlan = $this->makePlan($currentPrice, 'Current');
+        $targetPlan = $this->makePlan($targetPrice, 'Target');
+        $subscription = Subscription::query()->create([
+            'tenant_id' => $tenant->id,
+            'plan_id' => $currentPlan->id,
+            'status' => 'active',
+            'current_period_start' => now()->subDays(15),
+            'current_period_end' => now()->addDays(15),
+        ]);
+
+        return [$tenant, $owner, $currentPlan, $targetPlan, $subscription];
+    }
+
+    private function makePlan(string $price, string $prefix): Plan
+    {
+        return Plan::query()->create([
+            'code' => Str::lower($prefix).'-'.Str::lower(Str::random(8)),
+            'name' => $prefix,
+            'monthly_price' => $price,
+            'yearly_price' => (string) ((float) $price * 10),
+            'currency' => 'IDR',
+            'is_active' => true,
+        ]);
+    }
+
     private function makePendingPayment(): array
     {
         $tenant = Tenant::factory()->create();
@@ -404,12 +594,12 @@ class MidtransWebhookTest extends TestCase
         return [$tenant, $payment, $invoice];
     }
 
-    private function signedPayload(string $orderId): array
+    private function signedPayload(string $orderId, string $grossAmount = '250000.00'): array
     {
         $payload = [
             'order_id' => $orderId,
             'status_code' => '200',
-            'gross_amount' => '250000.00',
+            'gross_amount' => $grossAmount,
         ];
 
         $payload['signature_key'] = hash(
