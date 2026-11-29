@@ -45,14 +45,14 @@ class ActionTenantBoundaryPenetrationTest extends TestCase
 
         $this->actingAs($localOwner);
 
-        $this->assertThrows(\DomainException::class, fn () => app(RecordPayment::class)->handle(
+        $this->assertExpectedException(\DomainException::class, fn () => app(RecordPayment::class)->handle(
             $order,
             1000,
             PaymentMethod::Cash,
             $localOwner,
         ));
 
-        $this->assertThrows(\DomainException::class, fn () => app(ChangeOrderStatus::class)->handle(
+        $this->assertExpectedException(\DomainException::class, fn () => app(ChangeOrderStatus::class)->handle(
             $order,
             OrderStatus::Washing,
             $localOwner,
@@ -75,13 +75,13 @@ class ActionTenantBoundaryPenetrationTest extends TestCase
 
         $this->actingAs($localOwner);
 
-        $this->assertThrows(ModelNotFoundException::class, fn () => $service->recordCounts(
+        $this->assertExpectedException(ModelNotFoundException::class, fn () => $service->recordCounts(
             $localOwner,
             $opname,
             [$line->getKey() => ['physical_qty' => '5']],
         ));
 
-        $this->assertThrows(ModelNotFoundException::class, fn () => $service->finalize($localOwner, $opname));
+        $this->assertExpectedException(ModelNotFoundException::class, fn () => $service->finalize($localOwner, $opname));
 
         $this->assertDatabaseHas('stock_opnames', [
             'id' => $opname->getKey(),
@@ -116,8 +116,8 @@ class ActionTenantBoundaryPenetrationTest extends TestCase
 
         $this->actingAs($localOwner);
 
-        $this->assertThrows(\DomainException::class, fn () => $service->ship($localOwner, $transfer));
-        $this->assertThrows(\DomainException::class, fn () => $service->receive($localOwner, $transfer));
+        $this->assertExpectedException(\DomainException::class, fn () => $service->ship($localOwner, $transfer));
+        $this->assertExpectedException(\DomainException::class, fn () => $service->receive($localOwner, $transfer));
 
         $this->assertDatabaseHas('stock_transfers', [
             'id' => $transfer->getKey(),
@@ -137,7 +137,7 @@ class ActionTenantBoundaryPenetrationTest extends TestCase
 
         $this->actingAs($localOwner);
 
-        $this->assertThrows(ValidationException::class, fn () => app(RecordStockMovement::class)->handle(
+        $this->assertExpectedException(ValidationException::class, fn () => app(RecordStockMovement::class)->handle(
             $localBranch,
             $localOwner,
             $foreignItem->getKey(),
@@ -152,7 +152,7 @@ class ActionTenantBoundaryPenetrationTest extends TestCase
         ]);
     }
 
-    private function assertThrows(string $exceptionClass, callable $attempt): void
+    private function assertExpectedException(string $exceptionClass, callable $attempt): void
     {
         try {
             $attempt();
