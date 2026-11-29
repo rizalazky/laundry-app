@@ -113,8 +113,12 @@ return new class extends Migration
             $this->restoreSqliteOrderRelatedTriggers();
         }
 
-        Schema::table('point_logs', function (Blueprint $table): void {
-            $table->dropForeign('point_logs_rule_foreign');
+        Schema::table('point_logs', function (Blueprint $table) use ($driver): void {
+            if ($driver === 'sqlite') {
+                $table->dropForeign(['loyalty_point_rule_id']);
+            } else {
+                $table->dropForeign('point_logs_rule_foreign');
+            }
 
             $table->foreign(['loyalty_point_rule_id', 'tenant_id'], 'point_logs_rule_tenant_foreign')
                 ->references(['id', 'tenant_id'])->on('loyalty_point_rules')->restrictOnDelete();
@@ -129,15 +133,25 @@ return new class extends Migration
             $this->dropSqliteOrderRelatedTriggers();
         }
 
-        Schema::table('point_logs', function (Blueprint $table): void {
-            $table->dropForeign('point_logs_rule_tenant_foreign');
+        Schema::table('point_logs', function (Blueprint $table) use ($driver): void {
+            if ($driver === 'sqlite') {
+                $table->dropForeign(['loyalty_point_rule_id', 'tenant_id']);
+            } else {
+                $table->dropForeign('point_logs_rule_tenant_foreign');
+            }
+
             $table->foreign('loyalty_point_rule_id', 'point_logs_rule_foreign')
                 ->references('id')->on('loyalty_point_rules')->nullOnDelete();
         });
 
-        Schema::table('orders', function (Blueprint $table): void {
-            $table->dropForeign('orders_membership_tenant_foreign');
-            $table->dropForeign('orders_member_tier_tenant_foreign');
+        Schema::table('orders', function (Blueprint $table) use ($driver): void {
+            if ($driver === 'sqlite') {
+                $table->dropForeign(['customer_membership_id', 'tenant_id']);
+                $table->dropForeign(['member_tier_id', 'tenant_id']);
+            } else {
+                $table->dropForeign('orders_membership_tenant_foreign');
+                $table->dropForeign('orders_member_tier_tenant_foreign');
+            }
 
             $table->foreign('customer_membership_id')->references('id')->on('customer_memberships')->restrictOnDelete();
             $table->foreign('member_tier_id')->references('id')->on('member_tiers')->restrictOnDelete();
@@ -147,10 +161,16 @@ return new class extends Migration
             $this->restoreSqliteOrderRelatedTriggers();
         }
 
-        Schema::table('customer_memberships', function (Blueprint $table): void {
-            $table->dropForeign('customer_memberships_actor_tenant_foreign');
-            $table->dropForeign('customer_memberships_branch_tenant_foreign');
-            $table->dropForeign('customer_memberships_replacement_tenant_foreign');
+        Schema::table('customer_memberships', function (Blueprint $table) use ($driver): void {
+            if ($driver === 'sqlite') {
+                $table->dropForeign(['activated_by', 'tenant_id']);
+                $table->dropForeign(['activated_at_branch_id', 'tenant_id']);
+                $table->dropForeign(['replaced_by_membership_id', 'tenant_id']);
+            } else {
+                $table->dropForeign('customer_memberships_actor_tenant_foreign');
+                $table->dropForeign('customer_memberships_branch_tenant_foreign');
+                $table->dropForeign('customer_memberships_replacement_tenant_foreign');
+            }
 
             $table->foreign('activated_by')->references('id')->on('users')->nullOnDelete();
             $table->foreign('activated_at_branch_id')->references('id')->on('branches')->nullOnDelete();
