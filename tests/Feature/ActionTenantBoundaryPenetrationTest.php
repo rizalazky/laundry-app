@@ -45,14 +45,14 @@ class ActionTenantBoundaryPenetrationTest extends TestCase
 
         $this->actingAs($localOwner);
 
-        $this->assertThrows(\\DomainException::class, fn () => app(RecordPayment::class)->handle(
+        $this->assertThrows(\DomainException::class, fn () => app(RecordPayment::class)->handle(
             $order,
             1000,
             PaymentMethod::Cash,
             $localOwner,
         ));
 
-        $this->assertThrows(\\DomainException::class, fn () => app(ChangeOrderStatus::class)->handle(
+        $this->assertThrows(\DomainException::class, fn () => app(ChangeOrderStatus::class)->handle(
             $order,
             OrderStatus::Washing,
             $localOwner,
@@ -116,8 +116,8 @@ class ActionTenantBoundaryPenetrationTest extends TestCase
 
         $this->actingAs($localOwner);
 
-        $this->assertThrows(\\DomainException::class, fn () => $service->ship($localOwner, $transfer));
-        $this->assertThrows(\\DomainException::class, fn () => $service->receive($localOwner, $transfer));
+        $this->assertThrows(\DomainException::class, fn () => $service->ship($localOwner, $transfer));
+        $this->assertThrows(\DomainException::class, fn () => $service->receive($localOwner, $transfer));
 
         $this->assertDatabaseHas('stock_transfers', [
             'id' => $transfer->getKey(),
@@ -152,13 +152,13 @@ class ActionTenantBoundaryPenetrationTest extends TestCase
         ]);
     }
 
-    private function assertRejected(callable $attempt): void
+    private function assertThrows(string $exceptionClass, callable $attempt): void
     {
         try {
             $attempt();
             $this->fail('A foreign-tenant identifier must be rejected before any mutation.');
-        } catch (\DomainException|ModelNotFoundException|ValidationException) {
-            $this->assertTrue(true);
+        } catch (\Throwable $exception) {
+            $this->assertInstanceOf($exceptionClass, $exception);
         }
     }
 
