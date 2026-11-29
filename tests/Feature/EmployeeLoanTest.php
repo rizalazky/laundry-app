@@ -127,6 +127,48 @@ class EmployeeLoanTest extends TestCase
         }
     }
 
+    public function test_branch_manager_cannot_manage_an_employee_also_assigned_to_an_inactive_unmanaged_branch(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $managedBranch = Branch::factory()->for($tenant)->create();
+        $inactiveOtherBranch = Branch::factory()->for($tenant)->create(['is_active' => false]);
+
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($managedBranch);
+
+        $employee = User::factory()->for($tenant)->withRole('cashier')->create();
+        $employee->branches()->attach([$managedBranch->id, $inactiveOtherBranch->id]);
+
+        // Create an existing loan as the tenant owner, then test both mutation
+        // paths as the branch manager. The inactive assignment must still count
+        // as an out-of-scope branch relationship.
+        $this->actingAs($owner);
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, $employee->id, '500.00');
+
+        $this->grantPermission($tenant, 'branch_manager', 'staff.manage');
+        $this->actingAs($manager);
+
+        try {
+            app(CreateEmployeeLoan::class)->handle($manager, $employee->id, '100.00');
+            $this->fail('A manager cannot issue a loan to staff shared with an inactive, unmanaged branch.');
+        } catch (DomainException $exception) {
+            $this->assertSame('Karyawan berada di luar cakupan cabang yang Anda kelola.', $exception->getMessage());
+        }
+
+        try {
+            app(RecordEmployeeLoanRepayment::class)->handle($manager, $loan->id, '100.00');
+            $this->fail('A manager cannot record repayment for staff shared with an inactive, unmanaged branch.');
+        } catch (DomainException $exception) {
+            $this->assertSame('Karyawan berada di luar cakupan cabang yang Anda kelola.', $exception->getMessage());
+        }
+
+        $this->assertSame('500.00', $loan->fresh()->remaining_amount);
+        $this->assertSame('active', $loan->fresh()->status);
+        $this->assertDatabaseCount('employee_loans', 1);
+        $this->assertDatabaseCount('employee_loan_repayments', 0);
+    }
+
     public function test_inactive_employee_cannot_receive_a_new_loan(): void
     {
         [, $owner, $employee] = $this->context();
