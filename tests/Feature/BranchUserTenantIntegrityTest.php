@@ -31,6 +31,21 @@ class BranchUserTenantIntegrityTest extends TestCase
         $this->assertTrue($user->fresh()->branches()->whereKey($branch->id)->exists());
     }
 
+    public function test_branch_user_relationship_also_populates_the_tenant_pivot(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $user = User::factory()->for($tenant)->withRole('cashier')->create();
+
+        $branch->users()->attach($user);
+
+        $this->assertDatabaseHas('branch_user', [
+            'branch_id' => $branch->id,
+            'user_id' => $user->id,
+            'tenant_id' => $tenant->id,
+        ]);
+    }
+
     public function test_user_cannot_be_assigned_to_a_branch_from_another_tenant(): void
     {
         $tenant = Tenant::factory()->create();
