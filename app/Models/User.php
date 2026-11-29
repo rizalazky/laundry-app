@@ -56,7 +56,9 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
 
     public function branches(): BelongsToMany
     {
-        return $this->belongsToMany(Branch::class);
+        return $this->belongsToMany(Branch::class)
+            ->withPivot('tenant_id')
+            ->withPivotValue('tenant_id', $this->tenant_id);
     }
 
     public function hasPermissionTo(string $permission): bool
