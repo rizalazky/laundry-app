@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Filament\Pages\SubscriptionInvoices;
 use App\Filament\Pages\SubscriptionManagement;
 use App\Filament\Pages\SubscriptionPayments;
+use App\Filament\Pages\SubscriptionEvents;
+use App\Filament\Pages\SubscriptionPaymentReviews;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
@@ -27,6 +29,8 @@ class PlatformSubscriptionOperationsTest extends TestCase
         Livewire::actingAs($admin)->test(SubscriptionManagement::class)->assertOk();
         Livewire::actingAs($admin)->test(SubscriptionInvoices::class)->assertOk();
         Livewire::actingAs($admin)->test(SubscriptionPayments::class)->assertOk();
+        Livewire::actingAs($admin)->test(SubscriptionEvents::class)->assertOk();
+        Livewire::actingAs($admin)->test(SubscriptionPaymentReviews::class)->assertOk();
     }
 
     public function test_inactive_or_tenant_bound_super_admin_cannot_access_subscription_operations_pages(): void
@@ -39,6 +43,8 @@ class PlatformSubscriptionOperationsTest extends TestCase
             SubscriptionManagement::class,
             SubscriptionInvoices::class,
             SubscriptionPayments::class,
+            SubscriptionEvents::class,
+            SubscriptionPaymentReviews::class,
         ] as $page) {
             $this->actingAs($inactiveAdmin);
             $this->assertFalse($page::canAccess());
@@ -46,6 +52,22 @@ class PlatformSubscriptionOperationsTest extends TestCase
             $this->actingAs($tenantBoundAdmin);
             $this->assertFalse($page::canAccess());
         }
+    }
+
+
+    public function test_platform_admin_access_is_rechecked_after_account_deactivation(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+
+        $subscriptionPage = Livewire::actingAs($admin)->test(SubscriptionManagement::class);
+        $invoicePage = Livewire::actingAs($admin)->test(SubscriptionInvoices::class);
+        $paymentPage = Livewire::actingAs($admin)->test(SubscriptionPayments::class);
+
+        User::query()->whereKey($admin->id)->update(['is_active' => false]);
+
+        $subscriptionPage->set('search', 'tenant')->assertForbidden();
+        $invoicePage->set('search', 'invoice')->assertForbidden();
+        $paymentPage->set('search', 'payment')->assertForbidden();
     }
 
     public function test_platform_admin_can_search_and_filter_tenant_subscriptions(): void
