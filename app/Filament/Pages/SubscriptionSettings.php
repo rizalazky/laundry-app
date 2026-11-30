@@ -41,9 +41,10 @@ class SubscriptionSettings extends Page
 
     public static function canAccess(): bool
     {
-        $user = Auth::user();
+        $userId = Auth::id();
+        $user = $userId === null ? null : User::query()->find($userId);
 
-        return $user instanceof User
+        return $user !== null
             && $user->is_active
             && $user->role === 'super_admin'
             && $user->tenant_id === null;
