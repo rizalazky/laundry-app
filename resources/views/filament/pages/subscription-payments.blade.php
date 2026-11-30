@@ -21,7 +21,6 @@
                         <option value="succeeded">Berhasil</option>
                         <option value="failed">Gagal</option>
                         <option value="expired">Kedaluwarsa</option>
-                        <option value="cancelled">Dibatalkan</option>
                     </select>
                 </x-filament::input.wrapper>
             </div>
@@ -65,7 +64,7 @@
                                 <x-filament::badge :color="match ($payment->status) {
                                     'succeeded' => 'success',
                                     'pending' => 'warning',
-                                    'failed', 'expired', 'cancelled' => 'danger',
+                                    'failed', 'expired' => 'danger',
                                     default => 'gray',
                                 }">
                                     {{ str($payment->status)->replace('_', ' ')->title() }}
