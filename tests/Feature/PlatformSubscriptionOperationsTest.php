@@ -156,8 +156,8 @@ class PlatformSubscriptionOperationsTest extends TestCase
             'tenant_id' => $tenant->id,
             'plan_id' => $plan->id,
             'status' => $subscriptionStatus,
-            'current_period_start' => now()->subDay(),
-            'current_period_end' => now()->addMonth(),
+            'current_period_start' => $subscriptionStatus === 'active' ? now()->subDay() : null,
+            'current_period_end' => $subscriptionStatus === 'active' ? now()->addMonth() : null,
         ]);
 
         $invoice = SubscriptionInvoice::query()->create([
@@ -178,7 +178,7 @@ class PlatformSubscriptionOperationsTest extends TestCase
             'period_start' => now(),
             'period_end' => now()->addMonth(),
             'due_at' => now()->addDay(),
-            'paid_at' => now(),
+            'paid_at' => $invoiceStatus === 'paid' ? now() : null,
         ]);
 
         $payment = SubscriptionPayment::query()->create([
@@ -189,7 +189,7 @@ class PlatformSubscriptionOperationsTest extends TestCase
             'payment_method' => 'qris',
             'amount' => '250000.00',
             'status' => $paymentStatus,
-            'paid_at' => now(),
+            'paid_at' => $paymentStatus === 'succeeded' ? now() : null,
         ]);
 
         return compact('tenant', 'subscription', 'invoice', 'payment');
