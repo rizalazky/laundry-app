@@ -52,7 +52,7 @@ class PlatformSubscriptionOperationsTest extends TestCase
     {
         $admin = User::factory()->superAdmin()->create();
         $alpha = $this->makeRecords('Alpha Laundry', 'alpha@example.test');
-        $this->makeRecords('Beta Laundry', 'beta@example.test');
+        $this->makeRecords('Beta Laundry', 'beta@example.test', 'trialing', 'expired', 'failed');
 
         Livewire::actingAs($admin)
             ->test(SubscriptionManagement::class)
@@ -71,7 +71,7 @@ class PlatformSubscriptionOperationsTest extends TestCase
     {
         $admin = User::factory()->superAdmin()->create();
         $alpha = $this->makeRecords('Alpha Laundry', 'alpha@example.test');
-        $beta = $this->makeRecords('Beta Laundry', 'beta@example.test');
+        $beta = $this->makeRecords('Beta Laundry', 'beta@example.test', 'trialing', 'expired', 'failed');
 
         Livewire::actingAs($admin)
             ->test(SubscriptionInvoices::class)
@@ -108,7 +108,13 @@ class PlatformSubscriptionOperationsTest extends TestCase
     /**
      * @return array{tenant: Tenant, subscription: Subscription, invoice: SubscriptionInvoice, payment: SubscriptionPayment}
      */
-    private function makeRecords(string $tenantName, string $ownerEmail): array
+    private function makeRecords(
+        string $tenantName,
+        string $ownerEmail,
+        string $subscriptionStatus = 'active',
+        string $invoiceStatus = 'paid',
+        string $paymentStatus = 'succeeded',
+    ): array
     {
         $tenant = Tenant::factory()->create([
             'name' => $tenantName,
@@ -127,7 +133,7 @@ class PlatformSubscriptionOperationsTest extends TestCase
         $subscription = Subscription::query()->create([
             'tenant_id' => $tenant->id,
             'plan_id' => $plan->id,
-            'status' => 'active',
+            'status' => $subscriptionStatus,
             'current_period_start' => now()->subDay(),
             'current_period_end' => now()->addMonth(),
         ]);
@@ -146,7 +152,7 @@ class PlatformSubscriptionOperationsTest extends TestCase
             'discount_amount' => '0.00',
             'total_amount' => '250000.00',
             'currency' => 'IDR',
-            'status' => 'paid',
+            'status' => $invoiceStatus,
             'period_start' => now(),
             'period_end' => now()->addMonth(),
             'due_at' => now()->addDay(),
@@ -160,7 +166,7 @@ class PlatformSubscriptionOperationsTest extends TestCase
             'provider_reference' => 'MID-'.Str::upper(Str::random(12)),
             'payment_method' => 'qris',
             'amount' => '250000.00',
-            'status' => 'succeeded',
+            'status' => $paymentStatus,
             'paid_at' => now(),
         ]);
 
