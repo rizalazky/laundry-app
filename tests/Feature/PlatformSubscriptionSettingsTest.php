@@ -133,6 +133,17 @@ class PlatformSubscriptionSettingsTest extends TestCase
         $this->assertTrue($subscription->fresh()->trial_ends_at->equalTo($trialEndsAt));
     }
 
+
+    public function test_subscription_settings_rechecks_platform_admin_access_after_deactivation(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $component = Livewire::actingAs($admin)->test(SubscriptionSettings::class);
+
+        User::query()->whereKey($admin->id)->update(['is_active' => false]);
+
+        $component->set('trialDays', 21)->assertForbidden();
+    }
+
     private function createPlan(string $code, string $name, bool $active = true): Plan
     {
         return Plan::query()->create([
