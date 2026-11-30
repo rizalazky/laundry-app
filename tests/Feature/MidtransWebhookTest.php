@@ -436,6 +436,57 @@ class MidtransWebhookTest extends TestCase
         ]);
     }
 
+    public function test_paid_renewal_purchase_extends_the_subscription_when_the_new_period_begins(): void
+    {
+        Carbon::setTestNow('2026-11-30 10:00:00');
+        [$tenant, $owner, $currentPlan, , $subscription] = $this->makeActivePlanPurchase(
+            currentPrice: '100000.00',
+            targetPrice: '200000.00',
+        );
+        $currentPeriodEnd = $subscription->current_period_end->copy();
+
+        $providerReference = null;
+        $amount = null;
+        $this->fakeCheckoutAndSettlement($providerReference, $amount);
+
+        $this->actingAs($owner);
+        $invoice = app(SubscriptionInvoiceService::class)->createRenewalInvoice($tenant);
+        $this->assertSame('renewal', $invoice->type);
+        $this->assertSame($currentPlan->id, $invoice->plan_id);
+        $this->assertTrue($invoice->period_start->equalTo($currentPeriodEnd));
+
+        $payment = app(SubscriptionPaymentService::class)->startPayment(
+            $invoice,
+            'bank_transfer',
+            'renewal-e2e-'.$tenant->id,
+        );
+        $providerReference = $payment->provider_reference;
+        $amount = $invoice->total_amount;
+
+        $this->postJson(route('webhooks.midtrans'), $this->signedPayload($providerReference, $amount))
+            ->assertOk()
+            ->assertJsonPath('result', 'paid');
+
+        $this->assertSame('paid', $invoice->fresh()->status);
+        $this->assertSame('succeeded', $payment->fresh()->status);
+        $this->assertSame($currentPlan->id, $subscription->fresh()->plan_id);
+        $this->assertSame('active', $subscription->fresh()->status);
+        $this->assertTrue($currentPeriodEnd->equalTo($subscription->fresh()->current_period_end));
+
+        Carbon::setTestNow($invoice->period_start);
+        $this->artisan('subscriptions:activate-paid-invoices')->assertSuccessful();
+
+        $this->assertSame($currentPlan->id, $subscription->fresh()->plan_id);
+        $this->assertTrue($invoice->period_start->equalTo($subscription->fresh()->current_period_start));
+        $this->assertTrue($invoice->period_end->equalTo($subscription->fresh()->current_period_end));
+        $this->assertTrue($tenant->fresh()->subscription_ends_at->equalTo($invoice->period_end));
+        $this->assertDatabaseHas('subscription_events', [
+            'subscription_id' => $subscription->id,
+            'event_type' => 'subscription_renewed',
+            'invoice_id' => $invoice->id,
+        ]);
+    }
+
     public function test_paid_cheaper_plan_purchase_waits_for_current_period_then_activates_via_scheduler(): void
     {
         [$tenant, $owner, $currentPlan, $targetPlan, $subscription] = $this->makeActivePlanPurchase(
