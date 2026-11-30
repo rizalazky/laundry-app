@@ -112,7 +112,7 @@ class SubscriptionLifecycleTest extends TestCase
     {
         $tenant = Tenant::factory()->create();
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
-        $admin = User::factory()->withRole('super_admin')->create();
+        $admin = User::factory()->superAdmin()->create();
 
         $this->actingAs($owner);
         $this->assertFalse(SubscriptionEvents::canAccess());
