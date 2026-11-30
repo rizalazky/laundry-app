@@ -7,6 +7,7 @@ use App\Filament\Pages\SubscriptionManagement;
 use App\Filament\Pages\SubscriptionPayments;
 use App\Filament\Pages\SubscriptionEvents;
 use App\Filament\Pages\SubscriptionPaymentReviews;
+use App\Filament\Pages\PaymentGatewayConfiguration;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
@@ -31,6 +32,7 @@ class PlatformSubscriptionOperationsTest extends TestCase
         Livewire::actingAs($admin)->test(SubscriptionPayments::class)->assertOk();
         Livewire::actingAs($admin)->test(SubscriptionEvents::class)->assertOk();
         Livewire::actingAs($admin)->test(SubscriptionPaymentReviews::class)->assertOk();
+        Livewire::actingAs($admin)->test(PaymentGatewayConfiguration::class)->assertOk();
     }
 
     public function test_inactive_or_tenant_bound_super_admin_cannot_access_subscription_operations_pages(): void
@@ -45,6 +47,7 @@ class PlatformSubscriptionOperationsTest extends TestCase
             SubscriptionPayments::class,
             SubscriptionEvents::class,
             SubscriptionPaymentReviews::class,
+            PaymentGatewayConfiguration::class,
         ] as $page) {
             $this->actingAs($inactiveAdmin);
             $this->assertFalse($page::canAccess());
@@ -54,6 +57,51 @@ class PlatformSubscriptionOperationsTest extends TestCase
         }
     }
 
+
+
+    public function test_gateway_configuration_page_shows_readiness_without_exposing_secrets(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+
+        config([
+            'services.payment_gateway.driver' => 'midtrans',
+            'services.midtrans.server_key' => 'server-secret-value',
+            'services.midtrans.client_key' => 'client-secret-value',
+            'services.midtrans.signature_secret_key' => 'signature-secret-value',
+            'services.midtrans.snap_base_url' => 'https://app.sandbox.midtrans.com',
+            'services.midtrans.api_base_url' => 'https://api.sandbox.midtrans.com',
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(PaymentGatewayConfiguration::class)
+            ->assertOk()
+            ->assertSee('MIDTRANS')
+            ->assertSee('Sandbox')
+            ->assertSee('Siap digunakan')
+            ->assertSee('app.sandbox.midtrans.com')
+            ->assertDontSee('server-secret-value')
+            ->assertDontSee('client-secret-value')
+            ->assertDontSee('signature-secret-value');
+    }
+
+    public function test_gateway_configuration_page_reports_missing_required_credentials(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+
+        config([
+            'services.payment_gateway.driver' => 'midtrans',
+            'services.midtrans.server_key' => null,
+            'services.midtrans.signature_secret_key' => null,
+            'services.midtrans.snap_base_url' => 'https://app.sandbox.midtrans.com',
+            'services.midtrans.api_base_url' => 'https://api.sandbox.midtrans.com',
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(PaymentGatewayConfiguration::class)
+            ->assertOk()
+            ->assertSee('Belum siap')
+            ->assertSee('Belum diatur');
+    }
 
     public function test_platform_admin_access_is_rechecked_after_account_deactivation(): void
     {
