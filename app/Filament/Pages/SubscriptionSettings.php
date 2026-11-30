@@ -67,6 +67,11 @@ class SubscriptionSettings extends Page
         $this->defaultPlanCode = (string) $this->setting('default_plan_code', 'starter');
     }
 
+    public function hydrate(): void
+    {
+        abort_unless(static::canAccess(), 403);
+    }
+
     public function save(): void
     {
         abort_unless(static::canAccess(), 403);
