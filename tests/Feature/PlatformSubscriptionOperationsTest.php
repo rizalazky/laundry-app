@@ -112,7 +112,7 @@ class PlatformSubscriptionOperationsTest extends TestCase
     {
         $admin = User::factory()->superAdmin()->create();
         $alpha = $this->makeRecords('Alpha Laundry', 'alpha@example.test');
-        $beta = $this->makeRecords('Beta Laundry', 'beta@example.test');
+        $beta = $this->makeRecords('Beta Laundry', 'beta@example.test', 'trialing', 'expired', 'failed');
 
         Livewire::actingAs($admin)
             ->test(SubscriptionPayments::class)
