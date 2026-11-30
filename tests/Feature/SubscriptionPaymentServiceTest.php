@@ -4,11 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\SubscriptionPayment;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\SubscriptionInvoiceService;
 use App\Services\SubscriptionPaymentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -63,6 +65,62 @@ class SubscriptionPaymentServiceTest extends TestCase
 
         $this->assertSame($payment->id, $retry->id);
         Http::assertSentCount(1);
+    }
+
+
+    public function test_failed_snap_checkout_can_be_retried_without_creating_another_payment_attempt(): void
+    {
+        config([
+            'services.payment_gateway.driver' => 'midtrans',
+            'services.midtrans.server_key' => 'sandbox-server-key',
+            'services.midtrans.snap_base_url' => 'https://app.sandbox.midtrans.com',
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::sequence()
+                ->push(['message' => 'Temporary Snap outage.'], 503)
+                ->push([
+                    'token' => 'snap-retry-token',
+                    'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-retry-token',
+                ], 201),
+        ]);
+
+        [$tenant, $owner, $plan] = $this->makeTenantWithPlan();
+        $this->actingAs($owner);
+        $invoice = app(SubscriptionInvoiceService::class)->createInitialInvoice($tenant, $plan);
+
+        try {
+            app(SubscriptionPaymentService::class)->startPayment(
+                invoice: $invoice,
+                paymentMethod: 'bank_transfer',
+                idempotencyKey: 'retry-after-snap-outage',
+            );
+            $this->fail('A failed Snap request must be surfaced to the caller.');
+        } catch (RequestException) {
+            $this->assertDatabaseCount('subscription_payments', 1);
+        }
+
+        $failedAttempt = SubscriptionPayment::query()->sole();
+        $this->assertSame('pending', $failedAttempt->status);
+        $this->assertNull($failedAttempt->provider_reference);
+        $this->assertNull($failedAttempt->payment_url);
+
+        $retry = app(SubscriptionPaymentService::class)->startPayment(
+            invoice: $invoice,
+            paymentMethod: 'bank_transfer',
+            idempotencyKey: 'retry-after-snap-outage',
+        );
+
+        $this->assertSame($failedAttempt->id, $retry->id);
+        $this->assertSame('pending', $retry->status);
+        $this->assertSame('SUBPAY-'.$tenant->id.'-'.$failedAttempt->id, $retry->provider_reference);
+        $this->assertSame(
+            'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-retry-token',
+            $retry->payment_url,
+        );
+        $this->assertDatabaseCount('subscription_payments', 1);
+        Http::assertSentCount(2);
     }
 
     private function makeTenantWithPlan(): array

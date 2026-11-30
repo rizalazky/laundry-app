@@ -42,6 +42,24 @@ class SubscriptionPlanPurchaseTest extends TestCase
         $this->assertSame('active', $subscription->fresh()->status);
     }
 
+    public function test_upgrade_proration_rounds_to_whole_rupiah_for_idr_payment(): void
+    {
+        Carbon::setTestNow('2026-11-26 12:00:00');
+        [$tenant, $owner, , $subscription] = $this->makeActiveSubscription('100000.00');
+        $subscription->forceFill([
+            'current_period_end' => now()->addDays(14),
+        ])->save();
+        $targetPlan = $this->makePlan('200000.00', 'Upgrade');
+
+        $this->actingAs($owner);
+        $invoice = app(SubscriptionInvoiceService::class)->createPlanPurchaseInvoice($tenant, $targetPlan);
+
+        $this->assertSame('upgrade', $invoice->type);
+        $this->assertSame('48276.00', $invoice->total_amount);
+        $this->assertSame('48276.00', $invoice->subtotal);
+        $this->assertSame('0.00', $invoice->discount_amount);
+    }
+
     public function test_cheaper_plan_purchase_is_paid_for_full_price_and_starts_after_current_period(): void
     {
         Carbon::setTestNow('2026-11-26 12:00:00');
