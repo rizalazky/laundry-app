@@ -17,10 +17,10 @@
                 <x-filament::input.wrapper>
                     <select id="invoiceStatus" wire:model.live="status" class="w-full border-0 bg-transparent text-sm focus:ring-0">
                         <option value="all">Semua status</option>
-                        <option value="issued">Menunggu pembayaran</option>
+                        <option value="issued">Diterbitkan</option>
+                        <option value="pending">Menunggu pembayaran</option>
                         <option value="paid">Lunas</option>
                         <option value="expired">Kedaluwarsa</option>
-                        <option value="cancelled">Dibatalkan</option>
                     </select>
                 </x-filament::input.wrapper>
             </div>
@@ -62,8 +62,8 @@
                             <td class="whitespace-nowrap px-4 py-3">
                                 <x-filament::badge :color="match ($invoice->status) {
                                     'paid' => 'success',
-                                    'issued' => 'warning',
-                                    'expired', 'cancelled' => 'danger',
+                                    'issued', 'pending' => 'warning',
+                                    'expired' => 'danger',
                                     default => 'gray',
                                 }">
                                     {{ str($invoice->status)->replace('_', ' ')->title() }}
