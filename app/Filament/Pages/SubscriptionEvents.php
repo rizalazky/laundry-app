@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\SubscriptionEvent;
+use App\Models\User;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
 use UnitEnum;
@@ -23,11 +24,29 @@ class SubscriptionEvents extends Page
 
     public static function canAccess(): bool
     {
-        return Auth::user()?->role === 'super_admin';
+        $userId = Auth::id();
+        $user = $userId === null ? null : User::query()->find($userId);
+
+        return $user !== null
+            && $user->is_active
+            && $user->role === 'super_admin'
+            && $user->tenant_id === null;
+    }
+
+    public function mount(): void
+    {
+        abort_unless(static::canAccess(), 403);
+    }
+
+    public function hydrate(): void
+    {
+        abort_unless(static::canAccess(), 403);
     }
 
     protected function getViewData(): array
     {
+        abort_unless(static::canAccess(), 403);
+
         return [
             'events' => SubscriptionEvent::query()
                 ->with(['tenant', 'subscription.plan', 'invoice', 'payment', 'actor', 'fromPlan', 'toPlan'])

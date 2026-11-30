@@ -32,6 +32,19 @@ class SubscriptionPaymentReviewTest extends TestCase
         $this->assertTrue(SubscriptionPaymentReviews::canAccess());
     }
 
+    public function test_only_active_tenantless_super_admin_can_access_payment_review_page(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $inactiveAdmin = User::factory()->superAdmin()->create(['is_active' => false]);
+        $tenantBoundAdmin = User::factory()->superAdmin()->create(['tenant_id' => $tenant->id]);
+
+        $this->actingAs($inactiveAdmin);
+        $this->assertFalse(SubscriptionPaymentReviews::canAccess());
+
+        $this->actingAs($tenantBoundAdmin);
+        $this->assertFalse(SubscriptionPaymentReviews::canAccess());
+    }
+
     public function test_review_queue_contains_only_unreviewed_late_successful_payments(): void
     {
         [$subscription, $invoice, $payment] = $this->makeLatePayment();
@@ -46,6 +59,9 @@ class SubscriptionPaymentReviewTest extends TestCase
             'metadata' => ['amount' => '250000.00'],
             'occurred_at' => now(),
         ]);
+
+        $admin = User::factory()->superAdmin()->create();
+        $this->actingAs($admin);
 
         $page = app(SubscriptionPaymentReviews::class);
 

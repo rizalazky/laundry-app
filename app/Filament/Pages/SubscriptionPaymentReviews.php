@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\SubscriptionEvent;
+use App\Models\User;
 use App\Services\SubscriptionEventRecorder;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
@@ -25,7 +26,23 @@ class SubscriptionPaymentReviews extends Page
 
     public static function canAccess(): bool
     {
-        return Auth::user()?->role === 'super_admin';
+        $userId = Auth::id();
+        $user = $userId === null ? null : User::query()->find($userId);
+
+        return $user !== null
+            && $user->is_active
+            && $user->role === 'super_admin'
+            && $user->tenant_id === null;
+    }
+
+    public function mount(): void
+    {
+        abort_unless(static::canAccess(), 403);
+    }
+
+    public function hydrate(): void
+    {
+        abort_unless(static::canAccess(), 403);
     }
 
     /**
@@ -33,6 +50,8 @@ class SubscriptionPaymentReviews extends Page
      */
     public function getPendingReviewEvents()
     {
+        abort_unless(static::canAccess(), 403);
+
         return SubscriptionEvent::query()
             ->where('event_type', 'payment_received')
             ->whereJsonContains('metadata->requires_manual_review', true)
@@ -90,6 +109,8 @@ class SubscriptionPaymentReviews extends Page
 
     protected function getViewData(): array
     {
+        abort_unless(static::canAccess(), 403);
+
         return [
             'reviewEvents' => $this->getPendingReviewEvents(),
         ];

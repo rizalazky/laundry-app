@@ -41,9 +41,10 @@ class SubscriptionSettings extends Page
 
     public static function canAccess(): bool
     {
-        $user = Auth::user();
+        $userId = Auth::id();
+        $user = $userId === null ? null : User::query()->find($userId);
 
-        return $user instanceof User
+        return $user !== null
             && $user->is_active
             && $user->role === 'super_admin'
             && $user->tenant_id === null;
@@ -65,6 +66,11 @@ class SubscriptionSettings extends Page
         $this->trialDays = max(0, (int) $this->setting('trial_days', 30));
         $this->gracePeriodDays = max(0, (int) $this->setting('grace_period_days', 3));
         $this->defaultPlanCode = (string) $this->setting('default_plan_code', 'starter');
+    }
+
+    public function hydrate(): void
+    {
+        abort_unless(static::canAccess(), 403);
     }
 
     public function save(): void
