@@ -171,10 +171,14 @@ class WorkshopOperator extends Page
         $this->note = '';
         $this->machineCode = '';
 
+        $skippedSummary = collect($result['skipped'])
+            ->map(fn (array $item): string => $item['service_name'].': '.$item['reason'])
+            ->implode(' ');
+
         Notification::make()
-            ->title('Tahap produksi diperbarui')
-            ->body($result['updated'].' item diperbarui; '.count($result['skipped']).' item dilewati. Status order: '.$result['order_status']->label().'.')
-            ->success()
+            ->title($result['updated'] > 0 ? 'Tahap produksi diperbarui' : 'Tidak ada item yang berubah')
+            ->body(trim($result['updated'].' item diperbarui; '.count($result['skipped']).' item dilewati. Status order: '.$result['order_status']->label().'. '.$skippedSummary))
+            ->color($result['updated'] > 0 ? 'success' : 'warning')
             ->send();
     }
 
@@ -243,9 +247,19 @@ class WorkshopOperator extends Page
         $current = $item->progress?->status ?? OrderStatus::Received;
         $role = Auth::user()->role;
 
+        $allItemsReady = $item->order?->items()
+            ->with('progress')
+            ->get()
+            ->every(fn (OrderItem $orderItem): bool => in_array(
+                $orderItem->progress?->status ?? OrderStatus::Received,
+                [OrderStatus::Ready, OrderStatus::Completed],
+                true,
+            )) ?? false;
+
         return array_values(array_filter(
             OrderStatus::cases(),
             fn (OrderStatus $status): bool => $status !== OrderStatus::Cancelled
+                && ($status !== OrderStatus::Completed || $allItemsReady)
                 && $current->canMoveTo($status)
                 && $status->canBeSetByRole($role),
         ));
