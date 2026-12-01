@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderItemProgress;
 use App\Models\OrderItemStageAssignment;
+use App\Models\ProductionLog;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use DomainException;
@@ -148,6 +149,27 @@ class AssignOrderItemStageWorker
                 'started_at' => $now,
                 'note' => $note,
             ]);
+
+            $productionStage = match ($stage) {
+                OrderStatus::Washing => 'washer',
+                OrderStatus::Drying => 'dryer',
+                OrderStatus::Ironing => 'ironing',
+                OrderStatus::Packing => 'packing',
+                default => null,
+            };
+
+            if ($productionStage !== null) {
+                ProductionLog::query()
+                    ->where('tenant_id', $lockedOrder->tenant_id)
+                    ->where('order_id', $lockedOrder->getKey())
+                    ->where('order_item_id', $item->getKey())
+                    ->where('stage', $productionStage)
+                    ->whereNull('finished_at')
+                    ->update([
+                        'worker_id' => $worker->getKey(),
+                        'updated_at' => $now,
+                    ]);
+            }
 
             $this->activityLogger->recordForAuthorizedActor($actor, 'order.item_stage_worker_assigned', $lockedOrder, [
                 'order_item_id' => $item->getKey(),
