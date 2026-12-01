@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\RegisterOwnerController;
 use App\Http\Controllers\CustomerOrderTrackingController;
 use App\Http\Controllers\OrderReceiptController;
+use App\Http\Controllers\OrderPackageLabelController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/track/{token}', CustomerOrderTrackingController::class)
