@@ -15,6 +15,7 @@ use App\Services\OrderItemPhotoService;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Tests\TestCase;
@@ -140,6 +141,7 @@ class OrderItemPhotoTest extends TestCase
             ->assertOk()
             ->assertHeader('content-type', 'image/webp');
 
+        Auth::logout();
         $otherTenant = Tenant::factory()->create();
         $otherOwner = User::factory()->for($otherTenant)->withRole('tenant_owner')->create();
 
