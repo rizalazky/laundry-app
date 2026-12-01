@@ -68,7 +68,8 @@ class OrderLifecycleIntegrationTest extends TestCase
         $pos = Livewire::test(PointOfSale::class)
             ->call('selectCustomer', (int) $customer->getKey())
             ->call('addToCart', (int) $service->getKey())
-            ->set('cart.'.(int) $service->getKey(), '3')
+            // Cart lines now use UUID keys; updateQuantity keeps service-ID compatibility.
+            ->call('updateQuantity', (int) $service->getKey(), '3')
             ->call('openPaymentModal')
             ->assertSet('paymentLines.0.amount', '30000.00')
             ->set('paymentLines.0.method', PaymentMethod::Cash->value)
