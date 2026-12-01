@@ -326,6 +326,12 @@ class WorkshopOperator extends Page
             ->send();
     }
 
+
+    public function stageLabel(string $stage): string
+    {
+        return OrderStatus::tryFrom($stage)?->label() ?? $stage;
+    }
+
     public function activeStageAssignment(OrderItem $item): ?OrderItemStageAssignment
     {
         $stage = $item->progress?->status?->value;
