@@ -4,8 +4,11 @@ namespace Tests\Feature;
 
 use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\CreateOrder;
+use App\Enums\CourierTaskStatus;
+use App\Enums\CourierTaskType;
 use App\Enums\OrderStatus;
 use App\Models\Branch;
+use App\Models\CourierTask;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Service;
@@ -119,6 +122,45 @@ class CustomerOrderTrackingTest extends TestCase
             ->assertSee($first->invoice_no)
             ->assertDontSee('Laundry Tenant Lain')
             ->assertDontSee($foreign->invoice_no);
+    }
+
+
+    public function test_tracking_page_includes_pickup_and_delivery_task_progress_without_private_addresses(): void
+    {
+        $order = Order::factory()->create(['status' => OrderStatus::Ready]);
+        $courier = User::factory()->for($order->tenant)->withRole('courier')->create();
+
+        CourierTask::query()->create([
+            'tenant_id' => $order->tenant_id,
+            'order_id' => $order->id,
+            'courier_id' => $courier->id,
+            'created_by' => $order->created_by,
+            'task_type' => CourierTaskType::Pickup,
+            'address' => 'Alamat penjemputan rahasia',
+            'status' => CourierTaskStatus::Completed,
+            'completed_at' => now()->subDay(),
+        ]);
+
+        CourierTask::query()->create([
+            'tenant_id' => $order->tenant_id,
+            'order_id' => $order->id,
+            'courier_id' => $courier->id,
+            'created_by' => $order->created_by,
+            'task_type' => CourierTaskType::Delivery,
+            'address' => 'Alamat pengantaran rahasia',
+            'status' => CourierTaskStatus::InProgress,
+            'started_at' => now(),
+        ]);
+
+        $this->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee(CourierTaskType::Pickup->label())
+            ->assertSee(CourierTaskType::Delivery->label())
+            ->assertSee(CourierTaskStatus::Completed->label())
+            ->assertSee(CourierTaskStatus::InProgress->label())
+            ->assertDontSee('Alamat penjemputan rahasia')
+            ->assertDontSee('Alamat pengantaran rahasia')
+            ->assertDontSee($courier->name);
     }
 
     public function test_tracking_tokens_are_unique_and_receipt_contains_the_public_tracking_url(): void
