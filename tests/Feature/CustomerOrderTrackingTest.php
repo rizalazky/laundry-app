@@ -146,7 +146,7 @@ class CustomerOrderTrackingTest extends TestCase
             'tenant_id' => $order->tenant_id,
             'order_id' => $order->id,
             'courier_id' => $courier->id,
-            'created_by' => $order->created_by,
+            'created_by' => $owner->id,
             'task_type' => CourierTaskType::Delivery,
             'address' => 'Alamat pengantaran rahasia',
             'status' => CourierTaskStatus::InProgress,
