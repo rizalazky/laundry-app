@@ -9,7 +9,7 @@ class OrderItemPhotoProcessor
 {
     private const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
-    private const MAX_PIXELS = 40000000;
+    private const MAX_PIXELS = 20000000;
 
     private const MAX_EDGE = 1600;
 
@@ -155,12 +155,8 @@ class OrderItemPhotoProcessor
         $exif = @exif_read_data($path);
         $orientation = (int) ($exif['Orientation'] ?? 1);
 
-        if (in_array($orientation, [2, 4, 5, 7], true)) {
-            imageflip($image, in_array($orientation, [2, 5], true) ? IMG_FLIP_HORIZONTAL : IMG_FLIP_VERTICAL);
-        }
-
         $angle = match ($orientation) {
-            3, 4 => 180,
+            3 => 180,
             5, 6 => -90,
             7, 8 => 90,
             default => 0,
