@@ -24,8 +24,7 @@ class VoucherForm
                     ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', Auth::user()?->tenant_id)),
                 Select::make('voucher_type')->label('Jenis Voucher')->options([
                     Voucher::TYPE_GENERAL => 'Umum',
-                    Voucher::TYPE_REFERRAL => 'Referral',
-                ])->required(),
+                ])->default(Voucher::TYPE_GENERAL)->required()->rules(['in:'.Voucher::TYPE_GENERAL]),
                 Select::make('promo_id')->label('Promo Terkait')->options(fn (): array => Promo::query()
                     ->where('tenant_id', Auth::user()?->tenant_id)
                     ->orderBy('name')->pluck('name', 'id')->all())
