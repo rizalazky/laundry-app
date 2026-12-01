@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Branch;
+use App\Models\Customer;
 use App\Models\InventoryItem;
 use App\Models\InventoryUnit;
 use App\Models\Service;
@@ -52,6 +53,10 @@ class CoreMasterResourceForeignIdTest extends TestCase
             'name' => 'Foreign Supplier',
         ]);
 
+        $foreignCustomer = Customer::factory()->for($foreignTenant)->create([
+            'name' => 'Foreign Customer',
+        ]);
+
         $this->actingAs($owner);
 
         $this->get('/app/'.$branch->code.'/inventory-items')
@@ -70,6 +75,10 @@ class CoreMasterResourceForeignIdTest extends TestCase
             ->assertOk()
             ->assertDontSee('Foreign Supplier');
 
+        $this->get('/app/'.$branch->code.'/customers')
+            ->assertOk()
+            ->assertDontSee('Foreign Customer');
+
         $this->get('/app/'.$branch->code.'/inventory-items/'.$foreignItem->getKey().'/edit')
             ->assertNotFound();
 
@@ -80,6 +89,9 @@ class CoreMasterResourceForeignIdTest extends TestCase
             ->assertNotFound();
 
         $this->get('/app/'.$branch->code.'/suppliers/'.$foreignSupplier->getKey().'/edit')
+            ->assertNotFound();
+
+        $this->get('/app/'.$branch->code.'/customers/'.$foreignCustomer->getKey().'/edit')
             ->assertNotFound();
     }
 }
