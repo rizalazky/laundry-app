@@ -42,6 +42,7 @@ class OrderItemPhotoProcessor
 
         if (
             ! is_string($mimeType)
+            || $extensionMatches !== $mimeType
             || ! isset(self::MIME_TYPES[$mimeType])
             || $imageInfo === false
             || ($imageInfo['mime'] ?? null) !== $mimeType
