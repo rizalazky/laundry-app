@@ -144,6 +144,12 @@ class OrderItemPhotoService
             throw new DomainException('Foto tidak ditemukan.');
         }
 
+        $item = $photo->item()->withoutGlobalScope('tenant')->first();
+
+        if ($item === null || (int) $item->order_id !== (int) $order->getKey()) {
+            throw new DomainException('Foto tidak ditemukan.');
+        }
+
         $this->authorization->authorizeOrder(
             $actor,
             $order,
