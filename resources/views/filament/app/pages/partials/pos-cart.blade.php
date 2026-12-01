@@ -7,23 +7,34 @@
 
                 <div class="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 scrollbar-none">
                     @forelse ($livewire->cartLines() as $line)
-                        <div wire:key="pos-cart-{{ $line['id'] }}" class="rounded-lg border border-gray-100 p-3 dark:border-gray-800">
+                        <div wire:key="pos-cart-{{ $line['line_key'] }}" class="rounded-lg border border-gray-100 p-3 dark:border-gray-800">
                             <div class="flex items-start justify-between gap-2">
                                 <div>
                                     <p class="font-semibold text-gray-900 dark:text-white">{{ $line['name'] }}</p>
                                     <p class="text-xs text-gray-500 dark:text-gray-400">Rp {{ number_format((float) $line['price'], 0, ',', '.') }} / {{ $line['unit'] }}</p>
                                 </div>
-                                <x-filament::button type="button" wire:click="removeFromCart({{ $line['id'] }})" aria-label="Hapus {{ $line['name'] }}" class="rounded-md p-1 text-gray-400 hover:bg-danger-50 hover:text-danger-600 dark:hover:bg-danger-400/10">
+                                <x-filament::button type="button" wire:click="removeFromCart('{{ $line['line_key'] }}')" aria-label="Hapus {{ $line['name'] }}" class="rounded-md p-1 text-gray-400 hover:bg-danger-50 hover:text-danger-600 dark:hover:bg-danger-400/10">
                                     <x-filament::icon icon="heroicon-o-trash" class="h-4 w-4" />
                                 </x-filament::button>
                             </div>
                             <div class="mt-3 flex items-center justify-between gap-3">
                                 <div class="flex items-center gap-2">
-                                    <x-filament::button type="button" size="sm" color="gray" outlined icon="heroicon-m-minus" wire:click="updateQuantity({{ $line['id'] }}, {{ max(0, (float) $line['quantity'] - ($line['unit'] === 'pcs' ? 1 : 0.5)) }})" class="h-9! w-9! min-w-9! p-0!" aria-label="Kurangi jumlah" />
-                                    <x-filament::input type="number" min="{{ $line['unit'] === 'pcs' ? 1 : 0.01 }}" step="{{ $line['unit'] === 'pcs' ? 1 : 0.01 }}" value="{{ $line['quantity'] }}" wire:change="updateQuantity({{ $line['id'] }}, $event.target.value)" class="w-20 text-center text-sm" />
-                                    <x-filament::button type="button" size="sm" color="gray" outlined icon="heroicon-m-plus" wire:click="updateQuantity({{ $line['id'] }}, {{ (float) $line['quantity'] + ($line['unit'] === 'pcs' ? 1 : 0.5) }})" class="h-9! w-9! min-w-9! p-0!" aria-label="Tambah jumlah" />
+                                    <x-filament::button type="button" size="sm" color="gray" outlined icon="heroicon-m-minus" wire:click="updateQuantity('{{ $line['line_key'] }}', {{ max(0, (float) $line['quantity'] - ($line['unit'] === 'pcs' ? 1 : 0.5)) }})" class="h-9! w-9! min-w-9! p-0!" aria-label="Kurangi jumlah" />
+                                    <x-filament::input type="number" min="{{ $line['unit'] === 'pcs' ? 1 : 0.01 }}" step="{{ $line['unit'] === 'pcs' ? 1 : 0.01 }}" value="{{ $line['quantity'] }}" wire:change="updateQuantity('{{ $line['line_key'] }}', $event.target.value)" class="w-20 text-center text-sm" />
+                                    <x-filament::button type="button" size="sm" color="gray" outlined icon="heroicon-m-plus" wire:click="updateQuantity('{{ $line['line_key'] }}', {{ (float) $line['quantity'] + ($line['unit'] === 'pcs' ? 1 : 0.5) }})" class="h-9! w-9! min-w-9! p-0!" aria-label="Tambah jumlah" />
                                 </div>
                                 <span class="text-sm font-semibold tabular-nums text-gray-950 dark:text-white">Rp {{ number_format((float) $line['subtotal'], 0, ',', '.') }}</span>
+                            </div>
+                            <div class="mt-3">
+                                <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Instruksi khusus item (opsional)</label>
+                                <textarea
+                                    rows="2"
+                                    maxlength="5000"
+                                    wire:change="updateItemNotes('{{ $line['line_key'] }}', $event.target.value)"
+                                    class="w-full rounded-lg border-gray-300 text-sm shadow-sm dark:border-gray-700 dark:bg-gray-900"
+                                    placeholder="Contoh: pisahkan pakaian putih, jangan dilipat..."
+                                >{{ $line['notes'] }}</textarea>
+                                @error('cart.'.$line['line_key'].'.notes') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
                             </div>
                         </div>
                     @empty
