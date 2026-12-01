@@ -128,13 +128,14 @@ class CustomerOrderTrackingTest extends TestCase
     public function test_tracking_page_includes_pickup_and_delivery_task_progress_without_private_addresses(): void
     {
         $order = Order::factory()->create(['status' => OrderStatus::Ready]);
+        $owner = User::factory()->for($order->tenant)->withRole('tenant_owner')->create();
         $courier = User::factory()->for($order->tenant)->withRole('courier')->create();
 
         CourierTask::query()->create([
             'tenant_id' => $order->tenant_id,
             'order_id' => $order->id,
             'courier_id' => $courier->id,
-            'created_by' => $order->created_by,
+            'created_by' => $owner->id,
             'task_type' => CourierTaskType::Pickup,
             'address' => 'Alamat penjemputan rahasia',
             'status' => CourierTaskStatus::Completed,
