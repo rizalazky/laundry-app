@@ -87,6 +87,12 @@ class OrderItemStageAssignmentTest extends TestCase
 
         $this->assertSame('Worker A', $washing->worker_name_snapshot);
         $this->assertNull($washing->finished_at);
+        $this->assertDatabaseHas('production_logs', [
+            'order_item_id' => $item->id,
+            'stage' => 'washer',
+            'worker_id' => $this->workerA->id,
+            'finished_at' => null,
+        ]);
 
         app(ChangeOrderItemsStatus::class)->handle(
             order: $order->fresh(),
@@ -106,6 +112,12 @@ class OrderItemStageAssignmentTest extends TestCase
         );
 
         $this->assertSame('Worker B', $drying->worker_name_snapshot);
+        $this->assertDatabaseHas('production_logs', [
+            'order_item_id' => $item->id,
+            'stage' => 'dryer',
+            'worker_id' => $this->workerB->id,
+            'finished_at' => null,
+        ]);
         $this->assertSame(2, OrderItemStageAssignment::query()->where('order_item_id', $item->id)->count());
         $this->assertSame(1, OrderItemStageAssignment::query()
             ->where('order_item_id', $item->id)
@@ -143,6 +155,12 @@ class OrderItemStageAssignmentTest extends TestCase
 
         $this->assertNotNull($first->fresh()->finished_at);
         $this->assertSame('Worker B', $second->worker_name_snapshot);
+        $this->assertDatabaseHas('production_logs', [
+            'order_item_id' => $item->id,
+            'stage' => 'washer',
+            'worker_id' => $this->workerB->id,
+            'finished_at' => null,
+        ]);
         $this->assertSame(2, OrderItemStageAssignment::query()->count());
         $this->assertSame(1, OrderItemStageAssignment::query()->whereNull('finished_at')->count());
 
