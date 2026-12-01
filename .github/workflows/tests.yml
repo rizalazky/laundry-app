@@ -118,6 +118,17 @@ jobs:
           DB_USERNAME: root
           DB_PASSWORD: root
 
+      - name: Verify MySQL identifier limit and explicit index naming
+        run: php tests/Support/mysql_identifier_limit_probe.php
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: mysql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_DATABASE: laundry_ci
+          DB_USERNAME: root
+          DB_PASSWORD: root
+
   assets-build:
     name: Vite / Filament theme build
     runs-on: ubuntu-latest
