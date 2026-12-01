@@ -89,4 +89,9 @@ class OrderItem extends Model
     {
         return $this->hasMany(OrderItemStatusLog::class);
     }
+
+    public function stageAssignments(): HasMany
+    {
+        return $this->hasMany(OrderItemStageAssignment::class);
+    }
 }
