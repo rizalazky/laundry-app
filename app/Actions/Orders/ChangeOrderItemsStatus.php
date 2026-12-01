@@ -250,7 +250,7 @@ class ChangeOrderItemsStatus
                         'order_id' => $lockedOrder->getKey(),
                         'order_item_id' => $item->getKey(),
                         'stage' => $stage,
-                        'worker_id' => $workerId,
+                        'worker_id' => null,
                         'machine_code' => $machineCode,
                         'started_at' => $transitionedAt,
                     ]);
