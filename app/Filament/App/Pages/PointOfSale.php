@@ -387,10 +387,38 @@ class PointOfSale extends Page implements HasForms
         return null;
     }
 
+    private function normalizeLegacyCartState(): void
+    {
+        $normalized = [];
+
+        foreach ($this->cart as $key => $value) {
+            if (is_array($value)) {
+                $normalized[(string) $key] = $value;
+
+                continue;
+            }
+
+            // Older Livewire sessions and callers stored cart as service ID => quantity.
+            $normalized[(string) Str::uuid()] = [
+                'service_id' => (int) $key,
+                'quantity' => is_scalar($value) ? (string) $value : '0',
+                'notes' => '',
+            ];
+        }
+
+        $this->cart = $normalized;
+    }
+
     public function cartLines(): array
     {
         $branch = $this->currentBranch();
-        $cartItems = collect($this->cart);
+        $cartItems = collect($this->cart)->map(
+            fn ($value, $key): array => is_array($value) ? $value : [
+                'service_id' => (int) $key,
+                'quantity' => is_scalar($value) ? (string) $value : '0',
+                'notes' => '',
+            ],
+        );
 
         if ($cartItems->isEmpty()) {
             return [];
@@ -616,6 +644,8 @@ class PointOfSale extends Page implements HasForms
     public function createOrder(): void
     {
         abort_unless(static::canAccess(), 403);
+
+        $this->normalizeLegacyCartState();
 
         $this->validate([
             'customerId' => ['required', 'integer'],
