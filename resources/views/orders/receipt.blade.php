@@ -130,9 +130,13 @@
 
         <hr class="rule">
         <div class="tracking">
-            <div class="strong">Scan untuk cek status cucian</div>
-            <div id="tracking-qr" data-url="{{ route('customer.orders.track', ['token' => $order->tracking_token]) }}"></div>
-            <div class="tracking-url">{{ route('customer.orders.track', ['token' => $order->tracking_token]) }}</div>
+            @if ($order->tracking_revoked_at === null && ($order->tracking_expires_at === null || $order->tracking_expires_at->isFuture()))
+                <div class="strong">Scan untuk cek status cucian</div>
+                <div id="tracking-qr" data-url="{{ route('customer.orders.track', ['token' => $order->tracking_token]) }}"></div>
+                <div class="tracking-url">{{ route('customer.orders.track', ['token' => $order->tracking_token]) }}</div>
+            @else
+                <div class="muted">Link tracking sudah tidak aktif.</div>
+            @endif
         </div>
 
         @if (filled($order->notes))
