@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\Auth;
 
 class OrderItem extends Model
@@ -76,5 +78,15 @@ class OrderItem extends Model
     public function service(): BelongsTo
     {
         return $this->belongsTo(Service::class)->withTrashed();
+    }
+
+    public function progress(): HasOne
+    {
+        return $this->hasOne(OrderItemProgress::class);
+    }
+
+    public function statusLogs(): HasMany
+    {
+        return $this->hasMany(OrderItemStatusLog::class);
     }
 }

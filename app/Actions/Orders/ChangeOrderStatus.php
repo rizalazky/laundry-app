@@ -124,7 +124,7 @@ class ChangeOrderStatus
             $transitionedAt = now();
 
             ProductionLog::query()->where('tenant_id', $locked->tenant_id)
-                ->where('order_id', $locked->getKey())->whereNull('finished_at')
+                ->where('order_id', $locked->getKey())->whereNull('order_item_id')->whereNull('finished_at')
                 ->lockForUpdate()->update(['finished_at' => $transitionedAt, 'updated_at' => $transitionedAt]);
 
             if ($to === OrderStatus::Ready) {

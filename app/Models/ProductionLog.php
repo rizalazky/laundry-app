@@ -14,6 +14,7 @@ class ProductionLog extends Model
     protected $fillable = [
         'tenant_id',
         'order_id',
+        'order_item_id',
         'stage',
         'worker_id',
         'machine_code',
@@ -32,6 +33,11 @@ class ProductionLog extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    public function item(): BelongsTo
+    {
+        return $this->belongsTo(OrderItem::class, 'order_item_id');
     }
 
     public function worker(): BelongsTo

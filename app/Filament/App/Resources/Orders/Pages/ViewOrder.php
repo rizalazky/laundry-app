@@ -4,6 +4,7 @@ namespace App\Filament\App\Resources\Orders\Pages;
 
 use App\Actions\CourierTasks\CreateCourierTask;
 use App\Actions\Orders\ChangeOrderStatus;
+use App\Actions\Orders\ChangeOrderItemsStatus;
 use App\Actions\Orders\RecordPayment;
 use App\Actions\Orders\ManageOrderAdjustment;
 use App\Enums\CourierTaskType;
@@ -361,7 +362,7 @@ class ViewOrder extends ViewRecord
                         ->where('tenant_id', $record->tenant_id)
                         ->where('role', 'operator')
                         ->where('is_active', true)
-                        ->whereHas('branches', fn ($query) => $query->whereKey($record->branch_id))
+                        ->whereHas('branches', fn ($query) => $query->whereKey($record->workshop_id ?? $record->branch_id))
                         ->orderBy('name')
                         ->pluck('name', 'id')
                         ->all())
@@ -381,12 +382,50 @@ class ViewOrder extends ViewRecord
                     abort_unless(Auth::user()->can('cancel', $record), 403);
                 }
 
+                $workerId = isset($data['worker_id']) ? (int) $data['worker_id'] : null;
+
+                if (in_array($targetStatus, [
+                    OrderStatus::Washing,
+                    OrderStatus::Drying,
+                    OrderStatus::Ironing,
+                    OrderStatus::Packing,
+                    OrderStatus::Ready,
+                    OrderStatus::Completed,
+                ], true)) {
+                    try {
+                        $result = app(ChangeOrderItemsStatus::class)->handle(
+                            order: $record,
+                            to: $targetStatus,
+                            user: Auth::user(),
+                            note: $data['note'] ?? null,
+                            workerId: $workerId,
+                            machineCode: $data['machine_code'] ?? null,
+                        );
+
+                        $this->record->refresh();
+
+                        $skippedSummary = collect($result['skipped'])
+                            ->map(fn (array $item): string => $item['service_name'].': '.$item['reason'])
+                            ->implode(' ');
+
+                        Notification::make()
+                            ->title($result['updated'] > 0 ? 'Status diperbarui' : 'Tidak ada item yang berubah')
+                            ->body(trim($result['updated'].' item diperbarui; '.count($result['skipped']).' item dilewati. Status order: '.$result['order_status']->label().'. '.$skippedSummary))
+                            ->color($result['updated'] > 0 ? 'success' : 'warning')
+                            ->send();
+                    } catch (DomainException $exception) {
+                        Notification::make()->danger()->title('Gagal')->body($exception->getMessage())->send();
+                    }
+
+                    return;
+                }
+
                 $this->runLedgerAction(fn () => app(ChangeOrderStatus::class)->handle(
                     order: $record,
                     to: $targetStatus,
                     user: Auth::user(),
                     note: $data['note'] ?? null,
-                    workerId: isset($data['worker_id']) ? (int) $data['worker_id'] : null,
+                    workerId: $workerId,
                     machineCode: $data['machine_code'] ?? null,
                 ), 'Status diperbarui');
             });

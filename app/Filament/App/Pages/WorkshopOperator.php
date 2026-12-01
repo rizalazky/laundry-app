@@ -2,10 +2,10 @@
 
 namespace App\Filament\App\Pages;
 
-use App\Actions\Orders\ChangeOrderStatus;
 use App\Enums\OrderStatus;
 use App\Models\Branch;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\ProductionLog;
 use App\Models\User;
 use DomainException;
@@ -150,7 +150,7 @@ class WorkshopOperator extends Page
             : $this->workerId;
 
         try {
-            app(ChangeOrderStatus::class)->handle(
+            $result = app(\App\Actions\Orders\ChangeOrderItemsStatus::class)->handle(
                 order: $order,
                 to: $targetStatus,
                 user: $actor,
@@ -171,11 +171,98 @@ class WorkshopOperator extends Page
         $this->note = '';
         $this->machineCode = '';
 
+        $skippedSummary = collect($result['skipped'])
+            ->map(fn (array $item): string => $item['service_name'].': '.$item['reason'])
+            ->implode(' ');
+
         Notification::make()
-            ->title('Tahap produksi diperbarui')
-            ->body('Order '.$order->invoice_no.' sekarang berstatus '.$targetStatus->label().'.')
+            ->title($result['updated'] > 0 ? 'Tahap produksi diperbarui' : 'Tidak ada item yang berubah')
+            ->body(trim($result['updated'].' item diperbarui; '.count($result['skipped']).' item dilewati. Status order: '.$result['order_status']->label().'. '.$skippedSummary))
+            ->color($result['updated'] > 0 ? 'success' : 'warning')
+            ->send();
+    }
+
+
+    public function changeItemStage(int $itemId, string $status): void
+    {
+        $order = $this->selectedOrder();
+
+        abort_if($order === null, 404);
+
+        $item = $order->items->firstWhere('id', $itemId);
+        abort_if($item === null, 404);
+
+        $targetStatus = OrderStatus::tryFrom($status);
+
+        if ($targetStatus === null || ! in_array($targetStatus, $this->availableItemTransitions($item), true)) {
+            throw ValidationException::withMessages([
+                'status' => 'Perubahan tahap item tidak valid.',
+            ]);
+        }
+
+        $this->validate([
+            'workerId' => ['nullable', 'integer'],
+            'machineCode' => ['nullable', 'string', 'max:50'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $actor = Auth::user();
+        $workerId = $actor->role === 'operator' ? (int) $actor->getKey() : $this->workerId;
+
+        try {
+            $result = app(\App\Actions\Orders\ChangeOrderItemsStatus::class)->handle(
+                order: $order,
+                to: $targetStatus,
+                user: $actor,
+                itemId: $itemId,
+                note: filled($this->note) ? $this->note : null,
+                workerId: $workerId,
+                machineCode: filled($this->machineCode) ? $this->machineCode : null,
+            );
+        } catch (DomainException $exception) {
+            Notification::make()
+                ->title('Tahap item tidak dapat diperbarui')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->note = '';
+        $this->machineCode = '';
+
+        Notification::make()
+            ->title('Progres item diperbarui')
+            ->body($result['updated'].' item diperbarui. Status order: '.$result['order_status']->label().'.')
             ->success()
             ->send();
+    }
+
+    /**
+     * @return list<OrderStatus>
+     */
+    public function availableItemTransitions(OrderItem $item): array
+    {
+        $current = $item->progress?->status ?? OrderStatus::Received;
+        $role = Auth::user()->role;
+
+        $allItemsReady = $item->order?->items()
+            ->with('progress')
+            ->get()
+            ->every(fn (OrderItem $orderItem): bool => in_array(
+                $orderItem->progress?->status ?? OrderStatus::Received,
+                [OrderStatus::Ready, OrderStatus::Completed],
+                true,
+            )) ?? false;
+
+        return array_values(array_filter(
+            OrderStatus::cases(),
+            fn (OrderStatus $status): bool => $status !== OrderStatus::Cancelled
+                && ($status !== OrderStatus::Completed || $allItemsReady)
+                && $current->canMoveTo($status)
+                && $status->canBeSetByRole($role),
+        ));
     }
 
     /**
@@ -222,7 +309,7 @@ class WorkshopOperator extends Page
     public function queueOrders(): \Illuminate\Support\Collection
     {
         $query = $this->ordersForCurrentLocation()
-            ->with(['customer', 'items', 'productionLogs'])
+            ->with(['customer', 'items.progress', 'productionLogs'])
             ->whereIn('status', array_keys(array_filter(
                 $this->queueStatusOptions(),
                 fn (string $key): bool => $key !== 'all',
@@ -247,7 +334,7 @@ class WorkshopOperator extends Page
         }
 
         return $this->ordersForCurrentLocation()
-            ->with(['customer', 'items', 'productionLogs.worker'])
+            ->with(['customer', 'items.progress', 'productionLogs.worker'])
             ->find($this->selectedOrderId);
     }
 
@@ -286,6 +373,7 @@ class WorkshopOperator extends Page
     public function activeProductionLog(Order $order): ?ProductionLog
     {
         return $order->productionLogs
+            ->whereNull('order_item_id')
             ->whereNull('finished_at')
             ->sortByDesc('started_at')
             ->first();
