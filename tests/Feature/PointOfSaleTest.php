@@ -561,4 +561,32 @@ class PointOfSaleTest extends TestCase
         $this->assertSame('9000.00', $order->total);
         $this->assertSame('9000.00', $order->items()->sole()->unit_price);
     }
+
+    public function test_same_service_can_be_added_as_independent_items_with_separate_instructions(): void
+    {
+        $this->actAsCashier();
+
+        $page = Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('addToCart', $this->service->id);
+
+        $cart = $page->get('cart');
+        $this->assertCount(2, $cart);
+
+        $lineKeys = array_keys($cart);
+
+        $page->call('updateItemNotes', $lineKeys[0], 'Pisahkan pakaian putih')
+            ->call('updateItemNotes', $lineKeys[1], 'Jangan dilipat')
+            ->call('createOrder')
+            ->assertHasNoErrors();
+
+        $order = Order::query()->sole();
+
+        $this->assertCount(2, $order->items);
+        $this->assertSame(
+            ['Pisahkan pakaian putih', 'Jangan dilipat'],
+            $order->items()->orderBy('id')->pluck('notes')->all(),
+        );
+    }
 }
