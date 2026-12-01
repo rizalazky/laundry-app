@@ -27,10 +27,10 @@ class OrderItemPhotoService
     /**
      * @param  list<UploadedFile>  $uploads
      */
-    public function storeForItem(OrderItem $item, User $actor, array $uploads): void
+    public function storeForItem(OrderItem $item, User $actor, array $uploads): array
     {
         if ($uploads === []) {
-            return;
+            return [];
         }
 
         if (count($uploads) > self::MAX_PHOTOS) {
@@ -132,6 +132,8 @@ class OrderItemPhotoService
 
             throw $exception;
         }
+
+        return $storedPaths;
     }
 
     public function delete(OrderItemPhoto $photo, User $actor): void
