@@ -3,12 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
-use Illuminate\Http\Response;
-use Illuminate\View\View;
 
 class CustomerOrderTrackingController extends Controller
 {
-    public function __invoke(string $token): View|Response
+    public function __invoke(string $token)
     {
         abort_unless(preg_match('/^[A-Za-z0-9]{64}$/', $token) === 1, 404);
 
@@ -23,13 +21,14 @@ class CustomerOrderTrackingController extends Controller
             ->with([
                 'tenant',
                 'branch',
-                'items',
                 'statusLogs' => fn ($query) => $query->orderBy('created_at')->orderBy('id'),
             ])
             ->first();
 
         abort_unless($order !== null && $order->tenant?->is_active, 404);
 
-        return view('orders.track', ['order' => $order]);
+        return response()->view('orders.track', ['order' => $order])
+            ->header('Cache-Control', 'no-store, private')
+            ->header('Referrer-Policy', 'no-referrer');
     }
 }
