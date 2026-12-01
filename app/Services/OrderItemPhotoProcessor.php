@@ -36,6 +36,13 @@ class OrderItemPhotoProcessor
             throw new DomainException('File foto tidak dapat dibaca.');
         }
 
+        $extension = strtolower($file->getClientOriginalExtension());
+        $extensionMatches = match ($extension) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            default => null,
+        };
         $finfo = new \finfo(FILEINFO_MIME_TYPE);
         $mimeType = $finfo->file($path);
         $imageInfo = @getimagesize($path);
