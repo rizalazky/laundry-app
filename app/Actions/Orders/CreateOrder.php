@@ -34,7 +34,7 @@ class CreateOrder
     ) {}
 
     /**
-     * @param  list<array{service_id: int|string, quantity: int|string|float}>  $items
+     * @param  list<array{service_id: int|string, quantity: int|string|float, notes?: string|null}>  $items
      * @param  array{amount: int|string|float, method: PaymentMethod, reference?: string|null}|null  $initialPayment
      *
      * @throws DomainException
@@ -149,8 +149,15 @@ class CreateOrder
                 $lineSubtotal = $unitPrice->multipliedBy($normalizedQuantity)->toScale(2, RoundingMode::HalfUp);
                 $subtotal = $subtotal->plus($lineSubtotal);
 
+                $itemNotes = $item['notes'] ?? null;
+
+                if ($itemNotes !== null && (! is_string($itemNotes) || mb_strlen($itemNotes) > 5000)) {
+                    throw new DomainException('Instruksi item maksimal 5.000 karakter.');
+                }
+
                 $lines[] = [
                     'service_id' => $service->getKey(),
+                    'notes' => filled($itemNotes) ? trim($itemNotes) : null,
                     'service_name' => $service->name,
                     'unit' => $service->unit,
                     'quantity' => (string) $quantity->toScale(2, RoundingMode::HalfUp),

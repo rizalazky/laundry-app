@@ -302,63 +302,151 @@ class PointOfSale extends Page implements HasForms
         $this->ensureCustomerSelected();
 
         $service = $this->availableService($serviceId);
-        $key = (string) $service->getKey();
+        $lineKey = (string) Str::uuid();
 
-        if (! isset($this->cart[$key])) {
-            $this->cart[$key] = '1';
-        } else {
-            $this->cart[$key] = (string) BigDecimal::of((string) $this->cart[$key])
-                ->plus($service->unit === ServiceUnit::Piece ? '1' : '0.5')
-                ->toScale(2);
-        }
+        $this->cart[$lineKey] = [
+            'service_id' => (int) $service->getKey(),
+            'quantity' => '1.00',
+            'notes' => '',
+        ];
     }
 
-    public function updateQuantity(int $serviceId, mixed $quantity): void
+    public function updateQuantity(string|int $lineKey, mixed $quantity): void
     {
         $this->ensureCustomerSelected();
 
-        $service = $this->availableService($serviceId);
+        $lineKey = $this->resolveCartLineKey($lineKey);
+
+        if ($lineKey === null) {
+            return;
+        }
+
+        $service = $this->availableService((int) $this->cart[$lineKey]['service_id']);
         $value = is_scalar($quantity) ? trim((string) $quantity) : '';
 
         if ($value === '' || ! is_numeric($value) || (float) $value <= 0) {
-            unset($this->cart[(string) $serviceId]);
+            unset($this->cart[$lineKey]);
 
             return;
         }
 
         if ($service->unit === ServiceUnit::Piece && (float) $value !== (float) (int) $value) {
             throw ValidationException::withMessages([
-                'cart.'.$serviceId => 'Layanan PCS harus menggunakan jumlah bulat.',
+                'cart.'.$lineKey.'.quantity' => 'Layanan PCS harus menggunakan jumlah bulat.',
             ]);
         }
 
-        $this->cart[(string) $serviceId] = $value;
+        $this->cart[$lineKey]['quantity'] = $value;
     }
 
-    public function removeFromCart(int $serviceId): void
+    public function updateItemNotes(string $lineKey, mixed $notes): void
     {
         $this->ensureCustomerSelected();
 
-        unset($this->cart[(string) $serviceId]);
+        if (! isset($this->cart[$lineKey])) {
+            throw ValidationException::withMessages(['cart' => 'Item keranjang tidak ditemukan.']);
+        }
+
+        $value = is_scalar($notes) ? trim((string) $notes) : '';
+
+        if (mb_strlen($value) > 5000) {
+            throw ValidationException::withMessages([
+                'cart.'.$lineKey.'.notes' => 'Instruksi item maksimal 5.000 karakter.',
+            ]);
+        }
+
+        $this->cart[$lineKey]['notes'] = $value;
+    }
+
+    public function removeFromCart(string|int $lineKey): void
+    {
+        $this->ensureCustomerSelected();
+
+        $lineKey = $this->resolveCartLineKey($lineKey);
+
+        if ($lineKey !== null) {
+            unset($this->cart[$lineKey]);
+        }
+    }
+
+    private function resolveCartLineKey(string|int $lineKey): ?string
+    {
+        $key = (string) $lineKey;
+
+        if (isset($this->cart[$key])) {
+            return $key;
+        }
+
+        // Keep compatibility with callers that still pass a service ID.
+        foreach ($this->cart as $candidateKey => $line) {
+            if ((int) ($line['service_id'] ?? 0) === (int) $lineKey) {
+                return (string) $candidateKey;
+            }
+        }
+
+        return null;
+    }
+
+    private function normalizeLegacyCartState(): void
+    {
+        $normalized = [];
+
+        foreach ($this->cart as $key => $value) {
+            if (is_array($value)) {
+                $normalized[(string) $key] = $value;
+
+                continue;
+            }
+
+            // Older Livewire sessions and callers stored cart as service ID => quantity.
+            $normalized[(string) Str::uuid()] = [
+                'service_id' => (int) $key,
+                'quantity' => is_scalar($value) ? (string) $value : '0',
+                'notes' => '',
+            ];
+        }
+
+        $this->cart = $normalized;
     }
 
     public function cartLines(): array
     {
         $branch = $this->currentBranch();
+        $cartItems = collect($this->cart)->map(
+            fn ($value, $key): array => is_array($value) ? $value : [
+                'service_id' => (int) $key,
+                'quantity' => is_scalar($value) ? (string) $value : '0',
+                'notes' => '',
+            ],
+        );
 
-        return Service::query()
+        if ($cartItems->isEmpty()) {
+            return [];
+        }
+
+        $services = Service::query()
             ->where('tenant_id', $branch->tenant_id)
             ->where('is_active', true)
-            ->whereIn('id', array_map('intval', array_keys($this->cart)))
+            ->whereIn('id', $cartItems->pluck('service_id')->map(fn ($id): int => (int) $id)->unique())
             ->with(['branchPrices' => fn ($query) => $query->where('branch_id', $branch->getKey())])
             ->get()
-            ->map(function (Service $service): array {
-                $quantity = BigDecimal::of((string) ($this->cart[(string) $service->getKey()] ?? '0'))
+            ->keyBy('id');
+
+        return $cartItems
+            ->map(function (array $cartItem, string $lineKey) use ($services): ?array {
+                $service = $services->get((int) $cartItem['service_id']);
+
+                if ($service === null) {
+                    return null;
+                }
+
+                $quantity = BigDecimal::of((string) ($cartItem['quantity'] ?? '0'))
                     ->toScale(2, RoundingMode::HalfUp);
                 $price = BigDecimal::of($service->priceForBranch($this->currentBranch()))->toScale(2);
                 $subtotal = $price->multipliedBy($quantity)->toScale(2);
 
                 return [
+                    'line_key' => $lineKey,
                     'id' => (int) $service->getKey(),
                     'name' => $service->name,
                     'unit' => $service->unit->value,
@@ -366,8 +454,11 @@ class PointOfSale extends Page implements HasForms
                     'quantity' => (string) $quantity,
                     'price' => (string) $price,
                     'subtotal' => (string) $subtotal,
+                    'notes' => (string) ($cartItem['notes'] ?? ''),
                 ];
             })
+            ->filter()
+            ->values()
             ->all();
     }
 
@@ -554,10 +645,14 @@ class PointOfSale extends Page implements HasForms
     {
         abort_unless(static::canAccess(), 403);
 
+        $this->normalizeLegacyCartState();
+
         $this->validate([
             'customerId' => ['required', 'integer'],
             'cart' => ['required', 'array', 'min:1'],
-            'cart.*' => ['required', 'numeric', 'gt:0'],
+            'cart.*.service_id' => ['required', 'integer'],
+            'cart.*.quantity' => ['required', 'numeric', 'gt:0'],
+            'cart.*.notes' => ['nullable', 'string', 'max:5000'],
             'discount' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
             'voucherCode' => ['nullable', 'string', 'max:100'],
             'selectedWorkshopId' => ['nullable', 'integer'],
@@ -625,6 +720,7 @@ class PointOfSale extends Page implements HasForms
                         fn (array $line): array => [
                             'service_id' => $line['id'],
                             'quantity' => $line['quantity'],
+                            'notes' => $line['notes'],
                         ],
                         $lines,
                     ),

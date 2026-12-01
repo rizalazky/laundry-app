@@ -23,6 +23,7 @@ class OrderItem extends Model
         'unit_price',
         'subtotal',
         'commission_snapshot',
+        'notes',
     ];
 
     protected function casts(): array
