@@ -20,9 +20,12 @@ class OrderItemPhotoController extends Controller
         abort_unless($order !== null, 404);
         Gate::authorize('view', $order);
 
+        $item = $photo->item;
+
         abort_unless(
             (int) $photo->tenant_id === (int) $order->tenant_id
-                && (int) $photo->order_item_id === (int) $photo->item?->getKey(),
+                && $item !== null
+                && (int) $item->order_id === (int) $order->getKey(),
             404,
         );
 
