@@ -68,6 +68,16 @@ class CustomerOrderTrackingTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_inactive_tenant_tracking_links_return_not_found(): void
+    {
+        $order = Order::factory()->create();
+        $token = $order->tracking_token;
+        $order->tenant()->update(['is_active' => false]);
+
+        $this->get(route('customer.orders.track', ['token' => $token]))
+            ->assertNotFound();
+    }
+
     public function test_tracking_tokens_are_unique_and_receipt_contains_the_public_tracking_url(): void
     {
         $first = Order::factory()->create();
