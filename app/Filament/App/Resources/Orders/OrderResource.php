@@ -44,6 +44,7 @@ class OrderResource extends Resource
         $user = Auth::user();
 
         $query = parent::getEloquentQuery()
+            ->with(['items.photos'])
             ->where('tenant_id', $user?->tenant_id);
 
         if ($user === null || $user->tenant_id === null) {
