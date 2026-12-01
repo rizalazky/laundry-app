@@ -20,7 +20,6 @@ use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Tests\TestCase;
 
 #[RequiresPhpExtension('gd')]
-#[RequiresPhpExtension('exif')]
 class OrderItemPhotoTest extends TestCase
 {
     use RefreshDatabase;
