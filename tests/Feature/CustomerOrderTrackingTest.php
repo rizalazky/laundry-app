@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\CreateOrder;
 use App\Enums\OrderStatus;
 use App\Models\Branch;
@@ -76,6 +77,48 @@ class CustomerOrderTrackingTest extends TestCase
 
         $this->get(route('customer.orders.track', ['token' => $token]))
             ->assertNotFound();
+    }
+
+
+    public function test_tracking_page_reflects_order_status_changes(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+        $service = Service::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $order = app(CreateOrder::class)->handle(
+            branch: $branch,
+            user: $owner,
+            customerId: $customer->id,
+            items: [['service_id' => $service->id, 'quantity' => 1]],
+        );
+
+        app(ChangeOrderStatus::class)->handle($order, OrderStatus::Washing, $owner);
+
+        $this->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee(OrderStatus::Washing->label());
+    }
+
+    public function test_a_tracking_token_only_displays_the_order_that_owns_that_token(): void
+    {
+        $firstTenant = Tenant::factory()->create(['name' => 'Laundry Pertama']);
+        $first = Order::factory()->create([
+            'branch_id' => Branch::factory()->for($firstTenant),
+        ]);
+
+        $foreignTenant = Tenant::factory()->create(['name' => 'Laundry Tenant Lain']);
+        $foreignBranch = Branch::factory()->for($foreignTenant)->create();
+        $foreign = Order::factory()->create(['branch_id' => $foreignBranch]);
+
+        $this->get(route('customer.orders.track', ['token' => $first->tracking_token]))
+            ->assertOk()
+            ->assertSee('Laundry Pertama')
+            ->assertSee($first->invoice_no)
+            ->assertDontSee('Laundry Tenant Lain')
+            ->assertDontSee($foreign->invoice_no);
     }
 
     public function test_tracking_tokens_are_unique_and_receipt_contains_the_public_tracking_url(): void
