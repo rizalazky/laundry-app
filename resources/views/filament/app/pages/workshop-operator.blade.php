@@ -119,8 +119,8 @@
                                                 {{ rtrim(rtrim((string) $item->quantity, '0'), '.') }} {{ $item->unit->value }}
                                             </p>
                                         </div>
-                                        <x-filament::badge :color="($item->progress?->status ?? \\App\\Enums\\OrderStatus::Received)->color()">
-                                            {{ ($item->progress?->status ?? \\App\\Enums\\OrderStatus::Received)->label() }}
+                                        <x-filament::badge :color="($item->progress?->status ?? \App\Enums\\OrderStatus::Received)->color()">
+                                            {{ ($item->progress?->status ?? \App\Enums\\OrderStatus::Received)->label() }}
                                         </x-filament::badge>
                                     </div>
 
@@ -171,7 +171,7 @@
                                             <p class="text-xs font-semibold text-gray-600 dark:text-gray-300">Riwayat petugas</p>
                                             @foreach ($item->stageAssignments->sortBy('started_at') as $assignment)
                                                 <p class="text-xs text-gray-500 dark:text-gray-400">
-                                                    {{ \\App\\Enums\\OrderStatus::tryFrom($assignment->stage)?->label() ?? $assignment->stage }}
+                                                    {{ \App\Enums\\OrderStatus::tryFrom($assignment->stage)?->label() ?? $assignment->stage }}
                                                     · {{ $assignment->worker_name_snapshot }}
                                                     · {{ $assignment->started_at?->format('d M H:i') }}
                                                     @if ($assignment->finished_at)
