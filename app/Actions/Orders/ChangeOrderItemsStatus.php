@@ -97,7 +97,23 @@ class ChangeOrderItemsStatus
                 ->get();
 
             if ($allItems->isEmpty()) {
-                throw new DomainException('Order belum memiliki item.');
+                // Preserve the legacy order-only production flow for historical
+                // or manually created orders that have no item rows.
+                $updatedOrder = app(ChangeOrderStatus::class)->handle(
+                    order: $lockedOrder,
+                    to: $to,
+                    user: $actor,
+                    note: $note,
+                    workerId: $workerId,
+                    machineCode: $machineCode,
+                );
+
+                return [
+                    'updated' => 0,
+                    'skipped' => [],
+                    'order_status' => $updatedOrder->status,
+                    'aggregate_changed' => $updatedOrder->status !== $lockedOrder->status,
+                ];
             }
 
             if ($itemId !== null && ! $allItems->contains(fn (OrderItem $item): bool => (int) $item->getKey() === $itemId)) {
