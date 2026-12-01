@@ -12,10 +12,29 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Order extends Model
 {
     use BelongsToTenant, HasFactory;
+
+    protected $hidden = [
+        'tracking_token',
+        'tracking_token_hash',
+    ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Order $order): void {
+            if (filled($order->tracking_token)) {
+                return;
+            }
+
+            $token = Str::random(64);
+            $order->tracking_token = $token;
+            $order->tracking_token_hash = hash('sha256', $token);
+        });
+    }
 
     /**
      * Status and payment aggregates are intentionally not mass assignable:
@@ -59,6 +78,9 @@ class Order extends Model
             'order_date' => 'datetime',
             'due_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'tracking_token' => 'encrypted',
+            'tracking_expires_at' => 'datetime',
+            'tracking_revoked_at' => 'datetime',
             'subtotal' => 'decimal:2',
             'discount' => 'decimal:2',
             'manual_discount' => 'decimal:2',
@@ -133,6 +155,11 @@ class Order extends Model
     public function courierTasks(): HasMany
     {
         return $this->hasMany(CourierTask::class);
+    }
+
+    public function revokeTracking(): void
+    {
+        $this->forceFill(['tracking_revoked_at' => now()])->save();
     }
 
     public function balanceDue(): string

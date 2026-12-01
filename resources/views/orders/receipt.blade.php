@@ -33,6 +33,10 @@
         .strong { font-weight: 700; }
         .status { margin: 8px 0; padding: 6px; border: 2px solid #111827; text-align: center; font-size: {{ $isThermal ? '14px' : '18px' }}; font-weight: 700; letter-spacing: 1px; }
         .notes { word-break: break-word; white-space: pre-line; }
+        .tracking { margin: 12px auto; text-align: center; }
+        #tracking-qr { display: inline-block; padding: 6px; background: #fff; }
+        #tracking-qr img, #tracking-qr canvas { display: block; width: 112px !important; height: 112px !important; }
+        .tracking-url { font-size: 9px; word-break: break-all; }
         @media print {
             body { background: #fff; }
             .toolbar { display: none; }
@@ -124,6 +128,17 @@
             <div class="row strong"><span>SISA TAGIHAN</span><span>{{ $rp($order->balanceDue()) }}</span></div>
         @endif
 
+        <hr class="rule">
+        <div class="tracking">
+            @if ($order->tracking_revoked_at === null && ($order->tracking_expires_at === null || $order->tracking_expires_at->isFuture()))
+                <div class="strong">Scan untuk cek status cucian</div>
+                <div id="tracking-qr" data-url="{{ route('customer.orders.track', ['token' => $order->tracking_token]) }}"></div>
+                <div class="tracking-url">{{ route('customer.orders.track', ['token' => $order->tracking_token]) }}</div>
+            @else
+                <div class="muted">Link tracking sudah tidak aktif.</div>
+            @endif
+        </div>
+
         @if (filled($order->notes))
             <hr class="rule">
             <div class="strong">Catatan</div>
@@ -133,5 +148,19 @@
         <hr class="rule">
         <div class="center muted">Simpan nota ini untuk pengambilan cucian.<br>Terima kasih.</div>
     </main>
+    <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const target = document.getElementById('tracking-qr');
+            if (target && window.QRCode) {
+                new QRCode(target, {
+                    text: target.dataset.url,
+                    width: 112,
+                    height: 112,
+                    correctLevel: QRCode.CorrectLevel.M
+                });
+            }
+        });
+    </script>
 </body>
 </html>

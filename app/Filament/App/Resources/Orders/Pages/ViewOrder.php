@@ -37,6 +37,7 @@ class ViewOrder extends ViewRecord
     {
         return [
             $this->printReceiptAction(),
+            $this->revokeTrackingAction(),
             $this->recordPaymentAction(),
             $this->changeStatusAction(),
             $this->cancelOrderAction(),
@@ -60,6 +61,30 @@ class ViewOrder extends ViewRecord
             ->openUrlInNewTab();
     }
 
+
+    private function revokeTrackingAction(): Action
+    {
+        return Action::make('revokeTracking')
+            ->label('Nonaktifkan Link Tracking')
+            ->icon('heroicon-o-link-slash')
+            ->color('danger')
+            ->authorize('view')
+            ->visible(fn (Order $record): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager'], true)
+                && $record->tracking_revoked_at === null)
+            ->requiresConfirmation()
+            ->modalHeading('Nonaktifkan link tracking?')
+            ->modalDescription('QR pada nota tidak akan dapat digunakan lagi untuk melihat status pesanan.')
+            ->action(function (Order $record): void {
+                $record->revokeTracking();
+
+                Notification::make()
+                    ->title('Link tracking dinonaktifkan.')
+                    ->success()
+                    ->send();
+
+                $this->record->refresh();
+            });
+    }
 
     private function assignCourierTaskAction(): Action
     {

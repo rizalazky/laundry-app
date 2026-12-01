@@ -1,0 +1,181 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\Orders\ChangeOrderStatus;
+use App\Actions\Orders\CreateOrder;
+use App\Enums\CourierTaskStatus;
+use App\Enums\CourierTaskType;
+use App\Enums\OrderStatus;
+use App\Models\Branch;
+use App\Models\CourierTask;
+use App\Models\Customer;
+use App\Models\Order;
+use App\Models\Service;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class CustomerOrderTrackingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_order_tracking_page_shows_only_customer_safe_order_information(): void
+    {
+        $tenant = Tenant::factory()->create(['name' => 'Laundry Bersih']);
+        $branch = Branch::factory()->for($tenant)->create(['name' => 'Cabang Pusat']);
+        $customer = Customer::factory()->for($tenant)->create([
+            'name' => 'Nama Rahasia',
+            'phone' => '081234567890',
+        ]);
+        $service = Service::factory()->for($tenant)->create(['name' => 'Cuci Kiloan']);
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $order = app(CreateOrder::class)->handle(
+            branch: $branch,
+            user: $owner,
+            customerId: $customer->id,
+            items: [['service_id' => $service->id, 'quantity' => 2]],
+            notes: 'Catatan internal rahasia',
+        );
+
+        $this->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee('Laundry Bersih')
+            ->assertSee('Cabang Pusat')
+            ->assertSee($order->invoice_no)
+            ->assertSee(OrderStatus::Received->label())
+            ->assertDontSee('Nama Rahasia')
+            ->assertDontSee('081234567890')
+            ->assertDontSee('Catatan internal rahasia')
+            ->assertDontSee('Rp ');
+
+    }
+
+    public function test_invalid_expired_and_revoked_tracking_tokens_return_not_found(): void
+    {
+        $order = Order::factory()->create();
+
+        $this->get(route('customer.orders.track', ['token' => str_repeat('x', 64)]))
+            ->assertNotFound();
+
+        $expiredToken = $order->tracking_token;
+        $order->forceFill(['tracking_expires_at' => now()->subMinute()])->save();
+
+        $this->get(route('customer.orders.track', ['token' => $expiredToken]))
+            ->assertNotFound();
+
+        $order->forceFill(['tracking_expires_at' => null])->save();
+        $order->revokeTracking();
+
+        $this->get(route('customer.orders.track', ['token' => $expiredToken]))
+            ->assertNotFound();
+    }
+
+    public function test_inactive_tenant_tracking_links_return_not_found(): void
+    {
+        $order = Order::factory()->create();
+        $token = $order->tracking_token;
+        $order->tenant()->update(['is_active' => false]);
+
+        $this->get(route('customer.orders.track', ['token' => $token]))
+            ->assertNotFound();
+    }
+
+
+    public function test_tracking_page_reflects_order_status_changes(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+        $service = Service::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $order = app(CreateOrder::class)->handle(
+            branch: $branch,
+            user: $owner,
+            customerId: $customer->id,
+            items: [['service_id' => $service->id, 'quantity' => 1]],
+        );
+
+        app(ChangeOrderStatus::class)->handle($order, OrderStatus::Washing, $owner);
+
+        $this->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee(OrderStatus::Washing->label());
+    }
+
+    public function test_a_tracking_token_only_displays_the_order_that_owns_that_token(): void
+    {
+        $firstTenant = Tenant::factory()->create(['name' => 'Laundry Pertama']);
+        $first = Order::factory()->create([
+            'branch_id' => Branch::factory()->for($firstTenant),
+        ]);
+
+        $foreignTenant = Tenant::factory()->create(['name' => 'Laundry Tenant Lain']);
+        $foreignBranch = Branch::factory()->for($foreignTenant)->create();
+        $foreign = Order::factory()->create(['branch_id' => $foreignBranch]);
+
+        $this->get(route('customer.orders.track', ['token' => $first->tracking_token]))
+            ->assertOk()
+            ->assertSee('Laundry Pertama')
+            ->assertSee($first->invoice_no)
+            ->assertDontSee('Laundry Tenant Lain')
+            ->assertDontSee($foreign->invoice_no);
+    }
+
+
+    public function test_tracking_page_includes_pickup_and_delivery_task_progress_without_private_addresses(): void
+    {
+        $order = Order::factory()->create(['status' => OrderStatus::Ready]);
+        $owner = User::factory()->for($order->tenant)->withRole('tenant_owner')->create();
+        $courier = User::factory()->for($order->tenant)->withRole('courier')->create();
+
+        CourierTask::query()->create([
+            'tenant_id' => $order->tenant_id,
+            'order_id' => $order->id,
+            'courier_id' => $courier->id,
+            'created_by' => $owner->id,
+            'task_type' => CourierTaskType::Pickup,
+            'address' => 'Alamat penjemputan rahasia',
+            'status' => CourierTaskStatus::Completed,
+            'completed_at' => now()->subDay(),
+        ]);
+
+        CourierTask::query()->create([
+            'tenant_id' => $order->tenant_id,
+            'order_id' => $order->id,
+            'courier_id' => $courier->id,
+            'created_by' => $owner->id,
+            'task_type' => CourierTaskType::Delivery,
+            'address' => 'Alamat pengantaran rahasia',
+            'status' => CourierTaskStatus::InProgress,
+            'started_at' => now(),
+        ]);
+
+        $this->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee(CourierTaskType::Pickup->label())
+            ->assertSee(CourierTaskType::Delivery->label())
+            ->assertSee(CourierTaskStatus::Completed->label())
+            ->assertSee(CourierTaskStatus::InProgress->label())
+            ->assertDontSee('Alamat penjemputan rahasia')
+            ->assertDontSee('Alamat pengantaran rahasia')
+            ->assertDontSee($courier->name);
+    }
+
+    public function test_tracking_tokens_are_unique_and_receipt_contains_the_public_tracking_url(): void
+    {
+        $first = Order::factory()->create();
+        $second = Order::factory()->create();
+
+        $this->assertNotSame($first->tracking_token, $second->tracking_token);
+        $this->assertSame(hash('sha256', $first->tracking_token), $first->tracking_token_hash);
+
+        $owner = User::factory()->for($first->tenant)->withRole('tenant_owner')->create();
+        $this->actingAs($owner)
+            ->get(route('orders.receipt', $first))
+            ->assertOk()
+            ->assertSee(route('customer.orders.track', ['token' => $first->tracking_token]), false);
+    }
+}
