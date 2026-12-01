@@ -86,7 +86,7 @@ class OrderItemPhotoTest extends TestCase
     {
         Storage::fake('local');
         $uploads = array_map(
-            fn (int $index): UploadedFile => UploadedFile::fake()->image("photo-{$index}.jpg", 30, 30),
+            fn (int $index): UploadedFile => UploadedFile::fake()->image("photo-{$index}.png", 30, 30),
             range(1, 5),
         );
 
@@ -96,7 +96,7 @@ class OrderItemPhotoTest extends TestCase
 
         try {
             app(OrderItemPhotoService::class)->storeForItem($this->item, $this->owner, [
-                UploadedFile::fake()->image('sixth.jpg', 30, 30),
+                UploadedFile::fake()->image('sixth.png', 30, 30),
             ]);
             $this->fail('A sixth photo must be rejected.');
         } catch (DomainException $exception) {
