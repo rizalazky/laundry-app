@@ -106,6 +106,16 @@ class OrderItemPhotoTest extends TestCase
         $this->assertSame(5, $this->item->photos()->count());
     }
 
+
+    public function test_uploads_over_five_megabytes_are_rejected(): void
+    {
+        $this->expectException(DomainException::class);
+
+        app(OrderItemPhotoService::class)->storeForItem($this->item, $this->owner, [
+            UploadedFile::fake()->create('oversized.jpg', 5121, 'image/jpeg'),
+        ]);
+    }
+
     public function test_file_extension_must_match_the_actual_image_content(): void
     {
         $this->expectException(DomainException::class);
