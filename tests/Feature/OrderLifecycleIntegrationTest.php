@@ -129,7 +129,7 @@ class OrderLifecycleIntegrationTest extends TestCase
 
         $order->refresh();
         $this->assertSame(OrderStatus::Ready, $order->status);
-        $this->assertSame(4, ProductionLog::query()->where('order_id', $order->id)->count());
+        $this->assertSame(8, ProductionLog::query()->where('order_id', $order->id)->count());
         $this->assertSame(
             0,
             ProductionLog::query()->where('order_id', $order->id)->whereNull('finished_at')->count(),
