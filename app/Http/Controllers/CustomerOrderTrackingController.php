@@ -21,6 +21,7 @@ class CustomerOrderTrackingController extends Controller
             ->with([
                 'tenant',
                 'branch',
+                'courierTasks' => fn ($query) => $query->orderBy('created_at')->orderBy('id'),
                 'statusLogs' => fn ($query) => $query->orderBy('created_at')->orderBy('id'),
             ])
             ->first();
