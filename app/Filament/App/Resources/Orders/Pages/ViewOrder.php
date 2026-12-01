@@ -38,6 +38,8 @@ class ViewOrder extends ViewRecord
     {
         return [
             $this->printReceiptAction(),
+            $this->manageProductionPackagesAction(),
+            $this->printProductionLabelAction(),
             $this->revokeTrackingAction(),
             $this->recordPaymentAction(),
             $this->changeStatusAction(),
@@ -62,6 +64,109 @@ class ViewOrder extends ViewRecord
             ->openUrlInNewTab();
     }
 
+
+    private function manageProductionPackagesAction(): Action
+    {
+        return Action::make('manageProductionPackages')
+            ->label('Atur Paket Produksi')
+            ->icon('heroicon-o-archive-box')
+            ->color('info')
+            ->authorize('view')
+            ->visible(fn (Order $record): bool => $record->items()->exists()
+                && ! in_array($record->status, [OrderStatus::Cancelled, OrderStatus::Completed], true))
+            ->modalHeading('Atur Paket Produksi')
+            ->modalDescription('Kelompokkan item utuh ke dalam paket. Satu item hanya boleh berada di satu paket.')
+            ->fillForm(function (Order $record): array {
+                $packages = $record->packages()->with('items')->orderBy('id')->get();
+
+                if ($packages->isEmpty()) {
+                    return ['packages' => [[
+                        'name' => 'Paket 1',
+                        'item_ids' => $record->items()->orderBy('id')->pluck('id')->all(),
+                    ]]];
+                }
+
+                return ['packages' => $packages->map(fn ($package): array => [
+                    'id' => $package->getKey(),
+                    'name' => $package->name,
+                    'item_ids' => $package->items->pluck('id')->all(),
+                ])->all()];
+            })
+            ->schema(fn (Order $record): array => [
+                Repeater::make('packages')
+                    ->label('Daftar Paket')
+                    ->schema([
+                        Hidden::make('id'),
+                        TextInput::make('name')
+                            ->label('Nama Paket')
+                            ->required()
+                            ->maxLength(100),
+                        Select::make('item_ids')
+                            ->label('Item dalam paket')
+                            ->options($record->items()->orderBy('id')->get()->mapWithKeys(fn ($item): array => [
+                                $item->getKey() => $item->service_name.' — '.rtrim(rtrim((string) $item->quantity, '0'), '.').' '.$item->unit->value,
+                            ])->all())
+                            ->multiple()
+                            ->searchable()
+                            ->required()
+                            ->rules(['array', 'min:1']),
+                    ])
+                    ->minItems(1)
+                    ->addActionLabel('Tambah paket')
+                    ->reorderable(),
+            ])
+            ->action(function (array $data, Order $record): void {
+                try {
+                    app(ManageOrderPackages::class)->handle(
+                        order: $record,
+                        packages: $data['packages'] ?? [],
+                        user: Auth::user(),
+                    );
+
+                    Notification::make()
+                        ->title('Paket produksi berhasil disimpan')
+                        ->success()
+                        ->send();
+
+                    $this->record->refresh();
+                } catch (DomainException $exception) {
+                    Notification::make()
+                        ->title('Paket produksi tidak dapat disimpan')
+                        ->body($exception->getMessage())
+                        ->danger()
+                        ->send();
+                }
+            });
+    }
+
+    private function printProductionLabelAction(): Action
+    {
+        return Action::make('printProductionLabel')
+            ->label('Cetak Label Produksi')
+            ->icon('heroicon-o-tag')
+            ->color('gray')
+            ->authorize('view')
+            ->visible(fn (Order $record): bool => $record->packages()->exists())
+            ->modalHeading('Cetak Label Produksi')
+            ->schema(fn (Order $record): array => [
+                Select::make('package_id')
+                    ->label('Paket')
+                    ->options($record->packages()->orderBy('id')->get()
+                        ->mapWithKeys(fn ($package): array => [
+                            $package->getKey() => $package->code.' — '.$package->name,
+                        ])->all())
+                    ->required()
+                    ->native(false),
+            ])
+            ->action(function (array $data, Order $record): void {
+                $package = $record->packages()->findOrFail((int) $data['package_id']);
+
+                $this->redirect(route('orders.packages.label', [
+                    'order' => $record,
+                    'package' => $package,
+                ]));
+            });
+    }
 
     private function revokeTrackingAction(): Action
     {
