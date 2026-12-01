@@ -119,8 +119,8 @@
                                                 {{ rtrim(rtrim((string) $item->quantity, '0'), '.') }} {{ $item->unit->value }}
                                             </p>
                                         </div>
-                                        <x-filament::badge :color="($item->progress?->status ?? \App\Enums\OrderStatus::Received)->color()">
-                                            {{ ($item->progress?->status ?? \App\Enums\OrderStatus::Received)->label() }}
+                                        <x-filament::badge :color="($item->progress?->status ?? $selectedOrder->status)->color()">
+                                            {{ ($item->progress?->status ?? $selectedOrder->status)->label() }}
                                         </x-filament::badge>
                                     </div>
 
