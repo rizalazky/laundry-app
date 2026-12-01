@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\CourierTasks\CreateCourierTask;
 use App\Actions\CourierTasks\UpdateCourierTaskStatus;
-use App\Actions\Orders\ChangeOrderStatus;
+use App\Actions\Orders\ChangeOrderItemsStatus;
 use App\Enums\CourierTaskStatus;
 use App\Enums\CourierTaskType;
 use App\Enums\OrderStatus;
@@ -158,7 +158,7 @@ class OrderLifecycleIntegrationTest extends TestCase
         // Final handover: a cashier can complete a ready, fully paid order.
         $this->actingAs($cashier);
 
-        app(ChangeOrderStatus::class)->handle(
+        app(ChangeOrderItemsStatus::class)->handle(
             order: $order->fresh(),
             to: OrderStatus::Completed,
             user: $cashier,
