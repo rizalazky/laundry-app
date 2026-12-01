@@ -16,8 +16,11 @@ use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Tests\TestCase;
 
+#[RequiresPhpExtension('gd')]
+#[RequiresPhpExtension('exif')]
 class OrderItemPhotoTest extends TestCase
 {
     use RefreshDatabase;
