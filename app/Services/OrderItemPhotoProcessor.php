@@ -170,5 +170,8 @@ class OrderItemPhotoProcessor
                 $image = $rotated;
             }
         }
+        if (in_array($orientation, [2, 4, 5, 7], true)) {
+            imageflip($image, in_array($orientation, [2, 5], true) ? IMG_FLIP_HORIZONTAL : IMG_FLIP_VERTICAL);
+        }
     }
 }
