@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderItemProgress;
 use App\Models\OrderItemStatusLog;
+use App\Models\OrderItemStageAssignment;
 use App\Models\ProductionLog;
 use App\Models\User;
 use App\Services\ActivityLogger;
@@ -210,6 +211,14 @@ class ChangeOrderItemsStatus
                 ]);
 
                 ProductionLog::query()
+                    ->where('tenant_id', $lockedOrder->tenant_id)
+                    ->where('order_id', $lockedOrder->getKey())
+                    ->where('order_item_id', $item->getKey())
+                    ->whereNull('finished_at')
+                    ->lockForUpdate()
+                    ->update(['finished_at' => $transitionedAt, 'updated_at' => $transitionedAt]);
+
+                OrderItemStageAssignment::query()
                     ->where('tenant_id', $lockedOrder->tenant_id)
                     ->where('order_id', $lockedOrder->getKey())
                     ->where('order_item_id', $item->getKey())
