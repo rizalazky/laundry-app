@@ -64,6 +64,27 @@
         @endif
     </section>
 
+
+    @if ($order->courierTasks->isNotEmpty())
+        <section class="card">
+            <h2>Pickup &amp; Delivery</h2>
+            @foreach ($order->courierTasks as $task)
+                <div style="padding: 12px 0; border-bottom: 1px solid #e5e7eb;">
+                    <div class="stage">{{ $task->task_type->label() }}</div>
+                    <div class="status" style="margin-top: 8px;">{{ $task->status->label() }}</div>
+                    <div class="time">
+                        @if ($task->started_at)
+                            Mulai: {{ $task->started_at->format('d M Y, H:i') }}
+                        @endif
+                        @if ($task->completed_at)
+                            · Selesai: {{ $task->completed_at->format('d M Y, H:i') }}
+                        @endif
+                    </div>
+                </div>
+            @endforeach
+        </section>
+    @endif
+
     <p class="footer">Informasi ini diperbarui mengikuti status pesanan dari laundry.</p>
 </main>
 </body>
