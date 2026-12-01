@@ -206,7 +206,8 @@ class OrderProductionPackageTest extends TestCase
         $this->assertSame(OrderStatus::Received, $order->fresh()->status);
 
         $manager = $this->staff('branch_manager', 'courier_tasks.manage');
-        $courier = $this->staff('courier', 'courier_tasks.manage');
+        $courier = User::factory()->for($this->tenant)->withRole('courier')->create();
+        $courier->branches()->attach($this->branch);
 
         $this->expectException(DomainException::class);
         $this->expectExceptionMessage('Tugas delivery hanya dapat dibuat setelah order siap diambil.');
