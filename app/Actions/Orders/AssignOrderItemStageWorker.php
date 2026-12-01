@@ -95,6 +95,14 @@ class AssignOrderItemStageWorker
                 ? [$lockedOrder->workshop_id]
                 : [$lockedOrder->branch_id];
 
+            if ($actor->role === 'branch_manager' && ! $actor->branches()
+                ->whereIn('branches.id', $locationIds)
+                ->where('branches.tenant_id', $lockedOrder->tenant_id)
+                ->where('branches.is_active', true)
+                ->exists()) {
+                throw new DomainException('Kepala toko harus memiliki akses ke workshop yang menangani order ini.');
+            }
+
             $worker = User::query()
                 ->whereKey($workerId)
                 ->where('tenant_id', $lockedOrder->tenant_id)
