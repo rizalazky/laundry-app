@@ -2,7 +2,6 @@
 
 namespace App\Filament\App\Pages;
 
-use App\Actions\Orders\ChangeOrderStatus;
 use App\Enums\OrderStatus;
 use App\Models\Branch;
 use App\Models\Order;
@@ -360,6 +359,7 @@ class WorkshopOperator extends Page
     public function activeProductionLog(Order $order): ?ProductionLog
     {
         return $order->productionLogs
+            ->whereNull('order_item_id')
             ->whereNull('finished_at')
             ->sortByDesc('started_at')
             ->first();
