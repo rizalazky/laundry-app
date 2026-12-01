@@ -130,6 +130,60 @@
                                         </p>
                                     @endif
 
+
+                                    @if (in_array($item->progress?->status?->value, ['washing', 'drying', 'ironing', 'packing'], true))
+                                        @php($activeAssignment = $this->activeStageAssignment($item))
+                                        <div class="space-y-2 border-t border-gray-200 pt-2 dark:border-gray-700">
+                                            @if ($activeAssignment)
+                                                <p class="text-xs text-success-700 dark:text-success-400">
+                                                    Petugas tahap ini: <strong>{{ $activeAssignment->worker_name_snapshot }}</strong>
+                                                </p>
+                                            @else
+                                                <p class="text-xs text-gray-500 dark:text-gray-400">Belum ada petugas untuk tahap ini.</p>
+                                            @endif
+
+                                            <div class="flex flex-wrap gap-2">
+                                                <select
+                                                    wire:model="itemWorkerIds.{{ $item->id }}"
+                                                    class="fi-input min-w-0 flex-1 rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900"
+                                                >
+                                                    <option value="">Pilih petugas tahap ini</option>
+                                                    @foreach ($this->workerOptions() as $worker)
+                                                        <option value="{{ $worker->id }}">{{ $worker->name }}</option>
+                                                    @endforeach
+                                                </select>
+                                                <x-filament::button
+                                                    type="button"
+                                                    size="sm"
+                                                    color="primary"
+                                                    wire:click="assignItemWorker({{ $item->id }})"
+                                                    wire:loading.attr="disabled"
+                                                    wire:target="assignItemWorker"
+                                                >
+                                                    Tetapkan
+                                                </x-filament::button>
+                                            </div>
+                                        </div>
+                                    @endif
+
+                                    @if ($item->stageAssignments->isNotEmpty())
+                                        <div class="space-y-1 border-t border-gray-200 pt-2 dark:border-gray-700">
+                                            <p class="text-xs font-semibold text-gray-600 dark:text-gray-300">Riwayat petugas</p>
+                                            @foreach ($item->stageAssignments->sortBy('started_at') as $assignment)
+                                                <p class="text-xs text-gray-500 dark:text-gray-400">
+                                                    {{ \\App\\Enums\\OrderStatus::tryFrom($assignment->stage)?->label() ?? $assignment->stage }}
+                                                    · {{ $assignment->worker_name_snapshot }}
+                                                    · {{ $assignment->started_at?->format('d M H:i') }}
+                                                    @if ($assignment->finished_at)
+                                                        – {{ $assignment->finished_at->format('d M H:i') }}
+                                                    @else
+                                                        · Aktif
+                                                    @endif
+                                                </p>
+                                            @endforeach
+                                        </div>
+                                    @endif
+
                                     @if (count($this->availableItemTransitions($item)) > 0)
                                         <div class="flex flex-wrap gap-2 border-t border-gray-200 pt-2 dark:border-gray-700">
                                             <span class="w-full text-xs text-gray-500 dark:text-gray-400">Update khusus item ini:</span>
