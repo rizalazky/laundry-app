@@ -39,7 +39,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: mbstring, dom, fileinfo, sqlite3, pdo_sqlite, bcmath, intl, gd, exif
+          extensions: mbstring, dom, fileinfo, sqlite3, pdo_sqlite, bcmath, intl
           coverage: none
           tools: composer:v2
 
@@ -61,7 +61,44 @@ jobs:
           php artisan key:generate
 
       - name: Run test suite
-        run: php -d memory_limit=512M artisan test
+        run: php artisan test
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: ':memory:'
+
+  photo-tests:
+    name: PHP 8.4 / Item photo feature tests
+    runs-on: ubuntu-latest
+    needs: assets-build
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, dom, fileinfo, sqlite3, pdo_sqlite, bcmath, intl, gd, exif
+          coverage: none
+          tools: composer:v2
+
+      - name: Install PHP dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Download compiled frontend assets
+        uses: actions/download-artifact@v4
+        with:
+          name: filament-panel-assets
+          path: public/build
+
+      - name: Prepare application environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Run item photo feature tests
+        run: php -d memory_limit=512M artisan test tests/Feature/OrderItemPhotoTest.php
         env:
           DB_CONNECTION: sqlite
           DB_DATABASE: ':memory:'
@@ -92,7 +129,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mbstring, dom, fileinfo, pdo_mysql, bcmath, intl, gd, exif
+          extensions: mbstring, dom, fileinfo, pdo_mysql, bcmath, intl
           coverage: none
           tools: composer:v2
 
@@ -141,7 +178,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: mbstring, dom, fileinfo, sqlite3, pdo_sqlite, bcmath, intl, gd, exif
+          extensions: mbstring, dom, fileinfo, sqlite3, pdo_sqlite, bcmath, intl
           coverage: none
           tools: composer:v2
 
