@@ -18,6 +18,11 @@ class Order extends Model
 {
     use BelongsToTenant, HasFactory;
 
+    protected $hidden = [
+        'tracking_token',
+        'tracking_token_hash',
+    ];
+
     protected static function booted(): void
     {
         static::creating(function (Order $order): void {
