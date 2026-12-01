@@ -293,7 +293,7 @@ class ChangeOrderItemsStatus
                 );
             }
 
-            $this->activityLogger->recordForAuthorizedActor($actor, 'order.items_status_bulk_changed', $lockedOrder, [
+            $this->activityLogger->recordForAuthorizedActor($actor, $itemId === null ? 'order.items_status_bulk_changed' : 'order.item_status_changed', $lockedOrder, [
                 'target_status' => $to->value,
                 'updated_count' => $updated,
                 'skipped_count' => count($skipped),
