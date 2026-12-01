@@ -48,6 +48,7 @@ class OrderItemPhotoController extends Controller
         $actor = $request->user();
 
         abort_unless($actor instanceof User, 403);
+        abort_unless(in_array($actor->role, ['tenant_owner', 'branch_manager'], true), 403);
 
         $photos->delete($photo, $actor);
 
