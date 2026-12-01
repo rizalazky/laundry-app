@@ -40,8 +40,6 @@ class OrderItemPhotoTest extends TestCase
     {
         parent::setUp();
 
-        Storage::fake('local');
-
         $this->tenant = Tenant::factory()->create();
         $this->branch = Branch::factory()->for($this->tenant)->create();
         $this->customer = Customer::factory()->for($this->tenant)->create();
@@ -61,6 +59,7 @@ class OrderItemPhotoTest extends TestCase
 
     public function test_intake_photo_is_normalized_to_webp_and_stored_privately_with_a_thumbnail(): void
     {
+        Storage::fake('local');
         app(OrderItemPhotoService::class)->storeForItem($this->item, $this->owner, [
             UploadedFile::fake()->image('front.png', 80, 60),
         ]);
@@ -85,6 +84,7 @@ class OrderItemPhotoTest extends TestCase
 
     public function test_each_order_item_is_limited_to_five_photos(): void
     {
+        Storage::fake('local');
         $uploads = array_map(
             fn (int $index): UploadedFile => UploadedFile::fake()->image("photo-{$index}.jpg", 30, 30),
             range(1, 5),
@@ -117,6 +117,7 @@ class OrderItemPhotoTest extends TestCase
 
     public function test_private_photo_route_requires_order_access_and_streams_webp(): void
     {
+        Storage::fake('local');
         app(OrderItemPhotoService::class)->storeForItem($this->item, $this->owner, [
             UploadedFile::fake()->image('front.png', 30, 30),
         ]);
@@ -137,6 +138,7 @@ class OrderItemPhotoTest extends TestCase
 
     public function test_photo_deletion_is_manager_only_and_keeps_an_audit_record(): void
     {
+        Storage::fake('local');
         app(OrderItemPhotoService::class)->storeForItem($this->item, $this->owner, [
             UploadedFile::fake()->image('front.png', 30, 30),
         ]);
