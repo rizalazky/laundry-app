@@ -95,8 +95,5 @@ class OrderItem extends Model
         return $this->hasMany(OrderItemStatusLog::class);
     }
 
-    public function photos(): HasMany
-    {
-        return $this->hasMany(OrderItemPhoto::class)->orderBy('id');
-    }
+
 }
