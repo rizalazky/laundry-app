@@ -2,8 +2,6 @@
 
 namespace App\Actions\Orders;
 
-use App\Enums\CourierTaskStatus;
-use App\Enums\CourierTaskType;
 use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -23,9 +21,6 @@ class ChangeOrderItemsStatus
     ) {}
 
     /**
-     * Apply a production transition to every eligible item, or to one item
-     * when an exception needs to be handled individually.
-     *
      * @return array{
      *   updated: int,
      *   skipped: list<array{item_id: int, service_name: string, reason: string}>,
@@ -94,43 +89,69 @@ class ChangeOrderItemsStatus
                 throw new DomainException('Order sudah berada pada status akhir.');
             }
 
-            $itemsQuery = OrderItem::query()
+            $allItems = OrderItem::query()->withoutGlobalScope('tenant')
                 ->where('order_id', $lockedOrder->getKey())
                 ->orderBy('id')
-                ->lockForUpdate();
+                ->lockForUpdate()
+                ->get();
 
-            if ($itemId !== null) {
-                $itemsQuery->whereKey($itemId);
+            if ($allItems->isEmpty()) {
+                throw new DomainException('Order belum memiliki item.');
             }
 
-            $items = $itemsQuery->get();
-
-            if ($items->isEmpty()) {
-                throw new DomainException('Item order tidak ditemukan.');
+            if ($itemId !== null && ! $allItems->contains(fn (OrderItem $item): bool => (int) $item->getKey() === $itemId)) {
+                throw new DomainException('Item tidak ditemukan pada order ini.');
             }
 
+            if ($workerId !== null) {
+                $locationIds = $lockedOrder->workshop_id !== null
+                    ? [$lockedOrder->workshop_id]
+                    : [$lockedOrder->branch_id];
+
+                $workerIsAssigned = User::query()
+                    ->whereKey($workerId)
+                    ->where('tenant_id', $lockedOrder->tenant_id)
+                    ->where('role', 'operator')
+                    ->where('is_active', true)
+                    ->whereHas('branches', fn ($query) => $query
+                        ->whereIn('branches.id', $locationIds)
+                        ->where('branches.tenant_id', $lockedOrder->tenant_id)
+                        ->where('branches.is_active', true))
+                    ->exists();
+
+                if (! $workerIsAssigned) {
+                    throw new DomainException('Petugas produksi harus aktif dan ditugaskan ke outlet atau workshop yang menangani order ini.');
+                }
+            }
+
+            // Ensure every item has a current state, including items outside an
+            // individual exception update. The aggregate must never omit them.
             $progressByItem = collect();
 
-            foreach ($items as $item) {
+            foreach ($allItems as $item) {
                 $progress = OrderItemProgress::query()->withoutGlobalScopes()->firstOrCreate(
                     ['order_item_id' => $item->getKey()],
                     [
                         'tenant_id' => $lockedOrder->tenant_id,
                         'order_id' => $lockedOrder->getKey(),
-                        'status' => OrderStatus::Received,
+                        'status' => $lockedOrder->status,
                     ],
                 );
 
                 $progressByItem->put($item->getKey(), $progress);
             }
 
-            if ($to === OrderStatus::Completed) {
-                $allProgress = OrderItemProgress::query()->withoutGlobalScopes()
-                    ->where('tenant_id', $lockedOrder->tenant_id)
-                    ->where('order_id', $lockedOrder->getKey())
-                    ->lockForUpdate()
-                    ->get();
+            $items = $itemId === null
+                ? $allItems
+                : $allItems->filter(fn (OrderItem $item): bool => (int) $item->getKey() === $itemId)->values();
 
+            $allProgress = OrderItemProgress::query()->withoutGlobalScopes()
+                ->where('tenant_id', $lockedOrder->tenant_id)
+                ->where('order_id', $lockedOrder->getKey())
+                ->lockForUpdate()
+                ->get();
+
+            if ($to === OrderStatus::Completed) {
                 $notReady = $allProgress->first(
                     fn (OrderItemProgress $progress): bool => ! in_array(
                         $progress->status,
@@ -145,6 +166,7 @@ class ChangeOrderItemsStatus
             }
 
             $updated = 0;
+            $updatedItemIds = [];
             $skipped = [];
             $transitionedAt = now();
 
@@ -210,6 +232,7 @@ class ChangeOrderItemsStatus
                 }
 
                 $updated++;
+                $updatedItemIds[] = (int) $item->getKey();
             }
 
             if ($updated === 0) {
@@ -231,6 +254,10 @@ class ChangeOrderItemsStatus
             $aggregateChanged = $aggregate !== $lockedOrder->status;
 
             if ($aggregateChanged) {
+                if (! $lockedOrder->status->canMoveTo($aggregate)) {
+                    throw new DomainException('Status agregat item tidak konsisten dengan status order saat ini.');
+                }
+
                 app(ChangeOrderStatus::class)->handle(
                     order: $lockedOrder,
                     to: $aggregate,
@@ -245,7 +272,7 @@ class ChangeOrderItemsStatus
                 'target_status' => $to->value,
                 'updated_count' => $updated,
                 'skipped_count' => count($skipped),
-                'updated_item_ids' => $items->pluck('id')->map(fn ($id): int => (int) $id)->values()->all(),
+                'updated_item_ids' => $updatedItemIds,
                 'skipped_items' => $skipped,
                 'aggregate_status' => $aggregate->value,
             ]);
@@ -259,9 +286,7 @@ class ChangeOrderItemsStatus
         });
     }
 
-    /**
-     * @param  list<OrderStatus>  $statuses
-     */
+    /** @param list<OrderStatus> $statuses */
     private function aggregateStatus(array $statuses): OrderStatus
     {
         if ($statuses === []) {
