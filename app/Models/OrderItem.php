@@ -80,6 +80,11 @@ class OrderItem extends Model
         return $this->belongsTo(Service::class)->withTrashed();
     }
 
+    public function photos(): HasMany
+    {
+        return $this->hasMany(OrderItemPhoto::class)->orderBy('id');
+    }
+
     public function progress(): HasOne
     {
         return $this->hasOne(OrderItemProgress::class);
