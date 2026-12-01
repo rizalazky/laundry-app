@@ -111,11 +111,43 @@
                         <div class="space-y-2">
                             <h4 class="text-sm font-semibold text-gray-800 dark:text-gray-200">Rincian layanan</h4>
                             @foreach ($selectedOrder->items as $item)
-                                <div class="flex items-center justify-between gap-3 rounded-lg bg-gray-50 px-3 py-2 text-sm dark:bg-gray-800">
-                                    <span class="text-gray-700 dark:text-gray-200">{{ $item->service_name }}</span>
-                                    <span class="font-medium text-gray-950 dark:text-white">
-                                        {{ rtrim(rtrim((string) $item->quantity, '0'), '.') }} {{ $item->unit->value }}
-                                    </span>
+                                <div wire:key="workshop-item-{{ $item->id }}" class="space-y-2 rounded-lg bg-gray-50 px-3 py-3 text-sm dark:bg-gray-800">
+                                    <div class="flex flex-wrap items-center justify-between gap-3">
+                                        <div>
+                                            <p class="font-medium text-gray-800 dark:text-gray-100">{{ $item->service_name }}</p>
+                                            <p class="text-xs text-gray-500 dark:text-gray-400">
+                                                {{ rtrim(rtrim((string) $item->quantity, '0'), '.') }} {{ $item->unit->value }}
+                                            </p>
+                                        </div>
+                                        <x-filament::badge :color="($item->progress?->status ?? \\App\\Enums\\OrderStatus::Received)->color()">
+                                            {{ ($item->progress?->status ?? \\App\\Enums\\OrderStatus::Received)->label() }}
+                                        </x-filament::badge>
+                                    </div>
+
+                                    @if (filled($item->notes))
+                                        <p class="text-xs text-gray-600 dark:text-gray-300">
+                                            <span class="font-semibold">Instruksi:</span> {{ $item->notes }}
+                                        </p>
+                                    @endif
+
+                                    @if (count($this->availableItemTransitions($item)) > 0)
+                                        <div class="flex flex-wrap gap-2 border-t border-gray-200 pt-2 dark:border-gray-700">
+                                            <span class="w-full text-xs text-gray-500 dark:text-gray-400">Update khusus item ini:</span>
+                                            @foreach ($this->availableItemTransitions($item) as $itemNextStatus)
+                                                <x-filament::button
+                                                    type="button"
+                                                    size="xs"
+                                                    color="gray"
+                                                    outlined
+                                                    wire:click="changeItemStage({{ $item->id }}, '{{ $itemNextStatus->value }}')"
+                                                    wire:loading.attr="disabled"
+                                                    wire:target="changeItemStage"
+                                                >
+                                                    {{ $itemNextStatus->label() }}
+                                                </x-filament::button>
+                                            @endforeach
+                                        </div>
+                                    @endif
                                 </div>
                             @endforeach
                         </div>
