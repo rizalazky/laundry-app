@@ -111,7 +111,7 @@ class OrderItemPhotoTest extends TestCase
         $this->expectException(DomainException::class);
 
         app(OrderItemPhotoService::class)->storeForItem($this->item, $this->owner, [
-            UploadedFile::fake()->image('spoofed.jpg', 30, 30)->mimeType('image/png'),
+            UploadedFile::fake()->createWithContent('spoofed.jpg', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p4QAAAAASUVORK5CYII=')),
         ]);
     }
 
@@ -148,6 +148,8 @@ class OrderItemPhotoTest extends TestCase
         $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create();
         $cashier->branches()->attach($this->branch);
 
+        $this->actingAs($cashier);
+
         try {
             app(OrderItemPhotoService::class)->delete($photo, $cashier);
             $this->fail('Cashiers must not delete intake photos.');
@@ -158,6 +160,7 @@ class OrderItemPhotoTest extends TestCase
             ]);
         }
 
+        $this->actingAs($this->owner);
         app(OrderItemPhotoService::class)->delete($photo, $this->owner);
 
         $this->assertSoftDeleted('order_item_photos', ['id' => $photo->getKey()]);
