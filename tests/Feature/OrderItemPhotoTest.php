@@ -192,6 +192,23 @@ class OrderItemPhotoTest extends TestCase
         ]);
     }
 
+
+    public function test_intake_photos_are_retained_after_order_completion(): void
+    {
+        Storage::fake('local');
+
+        app(OrderItemPhotoService::class)->storeForItem($this->item, $this->owner, [
+            UploadedFile::fake()->image('garment.png', 30, 30),
+        ]);
+
+        $photo = $this->item->photos()->sole();
+        $this->order->forceFill(['status' => 'completed'])->save();
+
+        Storage::disk('local')->assertExists($photo->path);
+        Storage::disk('local')->assertExists($photo->thumbnail_path);
+        $this->assertSame(1, $this->item->photos()->count());
+    }
+
     public function test_intake_photos_cannot_be_added_after_the_order_has_started_processing(): void
     {
         $this->order->forceFill(['status' => 'washing'])->save();
