@@ -39,14 +39,17 @@ class EditPaymentMethod extends EditRecord
             $data['code'] = $record->code;
             $data['is_builtin'] = $record->is_builtin;
             $data['processing_type'] = $data['processing_type'] ?? $record->processing_type;
+            $category = $record->is_builtin
+                ? $record->category->value
+                : ($data['category'] ?? $record->category->value);
 
-            if ($data['processing_type'] === 'gateway' && $data['category'] !== 'gateway') {
+            if ($data['processing_type'] === 'gateway' && $category !== 'gateway') {
                 throw ValidationException::withMessages(['data.category' => 'Metode gateway harus menggunakan kategori Payment Gateway.']);
             }
 
-            if ($record->is_builtin) {
-                $data['category'] = $record->category->value;
-            }
+            // Built-in categories are intentionally disabled in the form, so
+            // Filament omits them from dehydrated form state.
+            $data['category'] = $category;
 
             $record->fill($data)->save();
             $record->syncAvailableBranches($branchIds);
