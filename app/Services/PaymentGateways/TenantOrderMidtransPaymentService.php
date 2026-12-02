@@ -189,6 +189,80 @@ class TenantOrderMidtransPaymentService
     }
 
     /**
+     * Reconcile a cashier-requested refresh using Midtrans' server-side status API.
+     * Browser return/callback data is never accepted as payment evidence.
+     */
+    public function refreshStatus(OrderGatewayPaymentAttempt $attempt, User $user): string
+    {
+        $attempt->loadMissing('order');
+        $order = $attempt->order;
+
+        if ($order === null
+            || (int) $attempt->tenant_id !== (int) $order->tenant_id
+            || (int) $attempt->branch_id !== (int) $order->branch_id) {
+            throw new RuntimeException('Payment attempt tidak terhubung ke order yang valid.');
+        }
+
+        $this->authorization->authorizeOrder(
+            $user,
+            $order,
+            ['tenant_owner', 'branch_manager', 'cashier'],
+        );
+
+        $configuration = TenantPaymentGatewayConfiguration::query()
+            ->where('tenant_id', $attempt->tenant_id)
+            ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
+            ->where('environment', $attempt->environment)
+            ->first();
+
+        if ($configuration === null || ! $configuration->isConfigured()) {
+            throw new RuntimeException('Credential Midtrans untuk attempt ini tidak tersedia.');
+        }
+
+        $providerStatus = $this->gateway->getTransactionStatus($configuration, $attempt->provider_reference);
+
+        if (($providerStatus['_status_not_found'] ?? false) === true) {
+            return 'pending';
+        }
+
+        if ((string) ($providerStatus['order_id'] ?? '') !== $attempt->provider_reference) {
+            throw new RuntimeException('Midtrans status response order reference mismatch.');
+        }
+
+        $providerAmount = BigDecimal::of((string) ($providerStatus['gross_amount'] ?? '0'))->toScale(2);
+        $providerCurrency = strtoupper((string) ($providerStatus['currency'] ?? 'IDR'));
+
+        if (
+            ! $providerAmount->isEqualTo(BigDecimal::of((string) $attempt->amount)->toScale(2))
+            || $providerCurrency !== 'IDR'
+        ) {
+            DB::transaction(function () use ($attempt): void {
+                $lockedAttempt = OrderGatewayPaymentAttempt::query()
+                    ->withoutGlobalScope('tenant')
+                    ->whereKey($attempt->getKey())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($lockedAttempt->status !== OrderGatewayPaymentAttempt::STATUS_SETTLED) {
+                    $lockedAttempt->forceFill([
+                        'status' => OrderGatewayPaymentAttempt::STATUS_FAILED,
+                        'failure_reason' => 'Midtrans amount or currency did not match the payment attempt.',
+                    ])->save();
+                }
+            });
+
+            return 'amount_mismatch';
+        }
+
+        return $this->reconcileStatus(
+            $attempt,
+            $providerStatus,
+            (string) ($providerStatus['transaction_status'] ?? 'pending'),
+            (string) ($providerStatus['fraud_status'] ?? ''),
+        );
+    }
+
+    /**
      * Verify the tenant signature, then reconcile only against Midtrans' status API.
      *
      * @param array<string, mixed> $payload
@@ -256,12 +330,28 @@ class TenantOrderMidtransPaymentService
         try {
             $providerStatus = $this->gateway->getTransactionStatus($configuration, $providerReference);
 
+            if (($providerStatus['_status_not_found'] ?? false) === true) {
+                $result = $this->reconcileStatus($attempt, $providerStatus, 'pending', '');
+
+                $event->forceFill([
+                    'status' => 'processed',
+                    'processed_at' => now(),
+                    'last_error' => null,
+                ])->save();
+
+                return $result;
+            }
+
             if ((string) ($providerStatus['order_id'] ?? '') !== $providerReference) {
                 throw new RuntimeException('Midtrans status response order reference mismatch.');
             }
 
             $providerAmount = BigDecimal::of((string) ($providerStatus['gross_amount'] ?? '0'))->toScale(2);
-            if (! $providerAmount->isEqualTo(BigDecimal::of((string) $attempt->amount)->toScale(2))) {
+            $providerCurrency = strtoupper((string) ($providerStatus['currency'] ?? 'IDR'));
+            if (
+                ! $providerAmount->isEqualTo(BigDecimal::of((string) $attempt->amount)->toScale(2))
+                || $providerCurrency !== 'IDR'
+            ) {
                 DB::transaction(function () use ($attempt): void {
                     $lockedAttempt = OrderGatewayPaymentAttempt::query()
                         ->withoutGlobalScope('tenant')
