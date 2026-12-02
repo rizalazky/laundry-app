@@ -1,25 +1,25 @@
 <?php
 
-namespace App\\Filament\\App\\Pages;
+namespace App\Filament\App\Pages;
 
-use App\\Models\\TenantPaymentGatewayConfiguration;
-use App\\Models\\User;
-use App\\Services\\EntitlementService;
-use App\\Services\\PaymentGateways\\MidtransTenantGatewayClient;
-use Filament\\Forms\\Components\\Select;
-use Filament\\Forms\\Components\\TextInput;
-use Filament\\Forms\\Components\\Toggle;
-use Filament\\Notifications\\Notification;
-use Filament\\Pages\\Page;
-use Filament\\Schemas\\Components\\Grid;
-use Filament\\Schemas\\Components\\Section;
-use Filament\\Schemas\\Components\\Utilities\\Set;
-use Filament\\Schemas\\Concerns\\InteractsWithSchemas;
-use Filament\\Schemas\\Concerns\\RestrictsFileUploadsToSchemaComponents;
-use Filament\\Schemas\\Contracts\\HasSchemas;
-use Filament\\Schemas\\Schema;
-use Illuminate\\Support\\Facades\\Auth;
-use Illuminate\\Support\\Facades\\DB;
+use App\Models\TenantPaymentGatewayConfiguration;
+use App\Models\User;
+use App\Services\EntitlementService;
+use App\Services\PaymentGateways\MidtransTenantGatewayClient;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Concerns\InteractsWithSchemas;
+use Filament\Schemas\Concerns\RestrictsFileUploadsToSchemaComponents;
+use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
 use UnitEnum;
@@ -35,7 +35,7 @@ class PaymentGatewaySettings extends Page implements HasSchemas
 
     protected static ?string $navigationLabel = 'Payment Gateway';
 
-    protected static string|\\BackedEnum|null $navigationIcon = 'heroicon-o-credit-card';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-credit-card';
 
     protected static string|UnitEnum|null $navigationGroup = 'Pengaturan';
 
