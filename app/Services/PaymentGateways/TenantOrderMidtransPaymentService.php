@@ -16,6 +16,7 @@ use App\Models\User;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 use Illuminate\Support\Str;
 use RuntimeException;
 
