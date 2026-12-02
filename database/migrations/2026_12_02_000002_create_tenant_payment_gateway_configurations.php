@@ -22,7 +22,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['tenant_id', 'provider', 'environment'], 'tenant_gateway_environment_unique');
-            $table->index(['tenant_id', 'provider', 'is_active']);
+            $table->index(['tenant_id', 'provider', 'is_active'], 'tenant_gateway_active_idx');
         });
     }
 
