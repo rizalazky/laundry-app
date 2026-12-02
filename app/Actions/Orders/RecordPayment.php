@@ -93,10 +93,6 @@ class RecordPayment
                         OrderGatewayPaymentAttempt::STATUS_CREATING,
                         OrderGatewayPaymentAttempt::STATUS_PENDING,
                     ])
-                    ->where(function ($query): void {
-                        $query->whereNull('expires_at')
-                            ->orWhere('expires_at', '>', now());
-                    })
                     ->exists();
 
                 if ($activeGatewayAttemptExists) {
