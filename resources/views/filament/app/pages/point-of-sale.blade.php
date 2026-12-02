@@ -125,10 +125,14 @@
                                 </div>
                             </div>
                         @endforeach
-                        @if ((float) $this->grandTotal() > 0)
+                        @if ((float) $this->grandTotal() > 0 && count($this->paymentMethods()) > 0)
                             <x-filament::button type="button" wire:click="addPaymentLine" class="min-h-11 w-full rounded-lg border border-dashed border-primary-400 text-sm font-semibold text-primary-700 hover:bg-primary-50 dark:text-primary-300 dark:hover:bg-primary-400/10">
                                 + Tambah metode pembayaran
                             </x-filament::button>
+                        @elseif ((float) $this->grandTotal() > 0)
+                            <p class="rounded-lg bg-warning-50 p-3 text-sm text-warning-700 dark:bg-warning-400/10 dark:text-warning-400">
+                                Belum ada metode pembayaran manual yang aktif untuk outlet ini. Order dapat disimpan dengan sisa tagihan.
+                            </p>
                         @else
                             <p class="rounded-lg bg-success-50 p-3 text-sm text-success-700 dark:bg-success-400/10 dark:text-success-400">
                                 Total tagihan Rp 0. Order akan langsung tercatat lunas tanpa pembayaran.

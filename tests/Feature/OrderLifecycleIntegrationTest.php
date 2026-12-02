@@ -8,7 +8,7 @@ use App\Actions\Orders\ChangeOrderItemsStatus;
 use App\Enums\CourierTaskStatus;
 use App\Enums\CourierTaskType;
 use App\Enums\OrderStatus;
-use App\Enums\PaymentMethod;
+use App\Models\TenantPaymentMethod;
 use App\Filament\App\Pages\PointOfSale;
 use App\Filament\App\Pages\WorkshopOperator;
 use App\Models\Branch;
@@ -65,6 +65,11 @@ class OrderLifecycleIntegrationTest extends TestCase
         Filament::setCurrentPanel('app');
         Filament::setTenant($outlet);
 
+        $cashMethod = TenantPaymentMethod::query()
+            ->where('tenant_id', $tenant->getKey())
+            ->where('code', 'cash')
+            ->firstOrFail();
+
         $pos = Livewire::test(PointOfSale::class)
             ->call('selectCustomer', (int) $customer->getKey())
             ->call('addToCart', (int) $service->getKey())
@@ -72,7 +77,7 @@ class OrderLifecycleIntegrationTest extends TestCase
             ->call('updateQuantity', (int) $service->getKey(), '3')
             ->call('openPaymentModal')
             ->assertSet('paymentLines.0.amount', '30000.00')
-            ->set('paymentLines.0.method', PaymentMethod::Cash->value)
+            ->set('paymentLines.0.method', (string) $cashMethod->getKey())
             ->call('createOrder')
             ->assertHasNoErrors()
             ->assertNotified('Order berhasil dibuat');
