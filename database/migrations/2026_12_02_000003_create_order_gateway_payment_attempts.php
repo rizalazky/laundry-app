@@ -29,7 +29,7 @@ return new class extends Migration
             $table->json('provider_metadata')->nullable();
             $table->timestamps();
 
-            $table->index(['tenant_id', 'order_id', 'status']);
+            $table->index(['tenant_id', 'order_id', 'status'], 'order_gateway_order_status_idx');
             $table->index(['tenant_id', 'provider', 'environment', 'status']);
         });
     }
