@@ -27,6 +27,8 @@ class OrderForm
     public static function configure(Schema $schema): Schema
     {
         $tenantId = Auth::user()?->tenant_id;
+        $branch = Filament::getTenant();
+
         return $schema
             ->components([
                 Section::make('Pelanggan')
