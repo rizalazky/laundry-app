@@ -66,8 +66,6 @@ class PointOfSale extends Page implements HasForms
 
     public ?int $lastCreatedOrderId = null;
 
-    public ?int $selectedWorkshopId = null;
-
     public static function canAccess(): bool
     {
         $user = Auth::user();
@@ -178,22 +176,11 @@ class PointOfSale extends Page implements HasForms
             ->statePath('customerForm');
     }
 
-    /**
-     * @return array<int, string>
-     */
-    public function workshopOptions(): array
+    public function currentWorkshopName(): ?string
     {
         $branch = $this->currentBranch();
 
-        if ($branch->is_workshop) {
-            return [];
-        }
-
-        return $branch->workshops()
-            ->where('branches.is_active', true)
-            ->orderBy('branches.name')
-            ->pluck('branches.name', 'branches.id')
-            ->all();
+        return $branch->is_workshop ? null : $branch->defaultWorkshop?->name;
     }
 
     public function currentBranchName(): string
@@ -668,18 +655,11 @@ class PointOfSale extends Page implements HasForms
             'cart.*.notes' => ['nullable', 'string', 'max:5000'],
             'discount' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
             'voucherCode' => ['nullable', 'string', 'max:100'],
-            'selectedWorkshopId' => ['nullable', 'integer'],
             'paymentLines' => ['array'],
             'paymentLines.*.amount' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
             'paymentLines.*.method' => ['required', 'integer', 'min:1'],
             'paymentLines.*.reference' => ['nullable', 'string', 'max:255'],
         ]);
-
-        if (count($this->workshopOptions()) > 1 && $this->selectedWorkshopId === null) {
-            throw ValidationException::withMessages([
-                'selectedWorkshopId' => 'Pilih workshop tujuan untuk order ini.',
-            ]);
-        }
 
         $branch = $this->currentBranch();
         $customer = $this->selectedCustomer();
@@ -739,7 +719,6 @@ class PointOfSale extends Page implements HasForms
                     ),
                     discount: (string) $discount,
                     voucherCode: filled($this->voucherCode) ? $this->voucherCode : null,
-                    workshopId: $this->selectedWorkshopId,
                 );
 
                 foreach ($this->paymentLines as $line) {
