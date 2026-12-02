@@ -584,6 +584,29 @@ class PointOfSaleTest extends TestCase
             ->assertDontSee('Partial / DP');
     }
 
+    public function test_full_settlement_can_split_methods_when_partial_payments_are_disabled(): void
+    {
+        $this->tenant->updateGeneralSettings(['allow_partial_payment' => false]);
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('openPaymentModal')
+            ->set('paymentLines', [
+                ['amount' => '3000', 'method' => (string) $this->paymentMethod('cash')->getKey(), 'reference' => ''],
+                ['amount' => '4000', 'method' => (string) $this->paymentMethod('qris')->getKey(), 'reference' => 'QR-2'],
+            ])
+            ->call('createOrder')
+            ->assertHasNoErrors();
+
+        $order = Order::query()->sole();
+
+        $this->assertSame('7000.00', $order->paid_amount);
+        $this->assertSame('paid', $order->payment_status->value);
+        $this->assertSame(2, $order->payments()->count());
+    }
+
     public function test_zero_total_order_can_be_saved_without_a_payment_line(): void
     {
         $this->actAsCashier();
