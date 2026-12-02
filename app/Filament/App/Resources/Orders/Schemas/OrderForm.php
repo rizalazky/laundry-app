@@ -2,11 +2,11 @@
 
 namespace App\Filament\App\Resources\Orders\Schemas;
 
-use App\Enums\PaymentMethod;
 use App\Enums\ServiceUnit;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Service;
+use App\Models\TenantPaymentMethod;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Filament\Facades\Filament;
@@ -180,7 +180,15 @@ class OrderForm
 
                         Select::make('payment_method')
                             ->label('Metode')
-                            ->options(PaymentMethod::options())
+                            ->options(fn (): array => TenantPaymentMethod::query()
+                                ->where('tenant_id', $tenantId)
+                                ->where('is_active', true)
+                                ->where('processing_type', 'manual')
+                                ->orderBy('name')
+                                ->get()
+                                ->filter(fn (TenantPaymentMethod $method): bool => $branch instanceof Branch && $method->isAvailableAt($branch))
+                                ->mapWithKeys(fn (TenantPaymentMethod $method): array => [$method->getKey() => $method->name])
+                                ->all())
                             ->native(false)
                             ->requiredWith('down_payment'),
 
