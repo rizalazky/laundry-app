@@ -119,7 +119,7 @@ class TenantMidtransPaymentGatewayTest extends TestCase
         $configuration = $this->configuration('sandbox');
 
         Http::fake([
-            'https://api.sandbox.midtrans.com/v2/gateway-connection-check-*/status' => Http::response([
+            'https://api.sandbox.midtrans.com/v2/GTW-*/status' => Http::response([
                 'status_code' => '404',
                 'status_message' => 'Payment not found',
             ], 404),
