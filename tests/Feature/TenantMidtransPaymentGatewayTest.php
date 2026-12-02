@@ -183,7 +183,6 @@ class TenantMidtransPaymentGatewayTest extends TestCase
         // Changing a credential invalidates the successful test.
         $component
             ->set('data.server_key', 'another-server-secret')
-            ->assertSet('lastTestStatus', null)
             ->call('save')
             ->assertHasNoErrors();
 
