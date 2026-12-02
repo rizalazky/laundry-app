@@ -35,6 +35,7 @@ class Branch extends Model implements HasCurrentTenantLabel, HasName
     {
         return [
             'is_workshop' => 'boolean',
+            'default_workshop_id' => 'integer',
             'is_active' => 'boolean',
         ];
     }
@@ -51,7 +52,10 @@ class Branch extends Model implements HasCurrentTenantLabel, HasName
 
     public function defaultWorkshop(): BelongsTo
     {
-        return $this->belongsTo(self::class, 'default_workshop_id');
+        return $this->belongsTo(self::class, 'default_workshop_id')
+            ->where('branches.tenant_id', $this->tenant_id)
+            ->where('branches.is_workshop', true)
+            ->where('branches.is_active', true);
     }
 
     public function users(): BelongsToMany
