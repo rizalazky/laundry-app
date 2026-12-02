@@ -104,7 +104,7 @@ class RecordPayment
 
             $branch = $locked->branch()->withoutGlobalScope('tenant')->first();
 
-            if ($branch === null || ( $type !== PaymentType::Refund && ! $paymentMethod->isAvailableAt($branch))) {
+            if ($branch === null || ($type !== PaymentType::Refund && ! $paymentMethod->isAvailableAt($branch))) {
                 throw new DomainException('Metode pembayaran tidak tersedia di outlet ini.');
             }
 
