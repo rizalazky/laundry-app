@@ -11,6 +11,7 @@ use App\Models\Customer;
 use App\Models\CustomerMembership;
 use App\Models\MemberTier;
 use App\Models\Order;
+use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\Payment;
 use App\Models\Permission;
 use App\Models\Promo;
@@ -18,11 +19,16 @@ use App\Models\RolePermission;
 use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
+use App\Models\TenantPaymentGatewayConfiguration;
 use App\Models\User;
 use App\Models\Voucher;
 use Filament\Facades\Filament;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use App\Actions\Orders\RecordPayment;
+use DomainException;
 use Tests\TestCase;
 
 class PointOfSaleTest extends TestCase
@@ -772,4 +778,181 @@ class PointOfSaleTest extends TestCase
             $order->items()->orderBy('id')->pluck('notes')->all(),
         );
     }
+
+    private function enableMidtrans(): TenantPaymentMethod
+    {
+        $method = $this->paymentMethod('midtrans');
+        $method->forceFill([
+            'category' => PaymentMethod::Gateway,
+            'processing_type' => 'gateway',
+            'is_active' => true,
+            'available_to_all_branches' => true,
+        ])->save();
+
+        TenantPaymentGatewayConfiguration::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'server_key' => 'tenant-sandbox-server-key',
+            'client_key' => 'tenant-sandbox-client-key',
+            'signature_secret_key' => 'tenant-sandbox-signature-secret',
+            'is_active' => true,
+        ]);
+
+        return $method;
+    }
+
+    public function test_pos_creates_snap_session_and_refreshes_payment_from_midtrans_status_api(): void
+    {
+        $this->actAsCashier();
+        $gatewayMethod = $this->enableMidtrans();
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
+                'token' => 'pos-snap-token',
+                'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/pos-snap-token',
+            ], 201),
+        ]);
+
+        $page = Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('continueToSummary')
+            ->call('continueToPayment')
+            ->call('setPaymentChannel', 'gateway')
+            ->assertSet('paymentChannel', 'gateway')
+            ->assertSet('gatewayPaymentMethodId', (string) $gatewayMethod->getKey())
+            ->assertSet('gatewayPaymentAmount', '7000.00')
+            ->call('continueToConfirmation')
+            ->assertSee('Midtrans Snap')
+            ->assertSee('Status pembayaran hanya berubah setelah notifikasi Midtrans')
+            ->call('createOrder')
+            ->assertHasNoErrors()
+            ->assertSet('checkoutStep', 'result')
+            ->assertSee('Buka halaman pembayaran Snap');
+
+        $order = Order::query()->sole();
+        $attempt = OrderGatewayPaymentAttempt::query()->sole();
+
+        $this->assertSame('0.00', $order->paid_amount);
+        $this->assertSame('unpaid', $order->payment_status->value);
+        $this->assertSame('7000.00', $attempt->amount);
+        $this->assertSame(OrderGatewayPaymentAttempt::STATUS_PENDING, $attempt->status);
+        $this->assertSame(0, $order->payments()->count());
+
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://app.sandbox.midtrans.com/snap/v1/transactions'
+            && $request->hasHeader('Authorization', 'Basic '.base64_encode('tenant-sandbox-server-key:'))
+            && $request['transaction_details']['order_id'] === $attempt->provider_reference
+            && $request['transaction_details']['gross_amount'] === 7000);
+
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/'.$attempt->provider_reference.'/status' => Http::response([
+                'order_id' => $attempt->provider_reference,
+                'transaction_status' => 'settlement',
+                'payment_type' => 'bank_transfer',
+                'gross_amount' => '7000.00',
+                'currency' => 'IDR',
+                'settlement_time' => now()->toDateTimeString(),
+            ]),
+        ]);
+
+        $page->call('refreshOrderResult')
+            ->assertSee('Pembayaran gateway telah terkonfirmasi');
+
+        $this->assertSame(OrderGatewayPaymentAttempt::STATUS_SETTLED, $attempt->fresh()->status);
+        $this->assertSame('7000.00', $order->fresh()->paid_amount);
+        $this->assertSame('paid', $order->fresh()->payment_status->value);
+        $this->assertSame(1, $order->payments()->count());
+    }
+
+    public function test_gateway_dp_is_ledgered_only_after_verified_webhook_and_can_be_settled_manually_later(): void
+    {
+        $this->tenant->updateGeneralSettings(['allow_partial_payment' => true]);
+        $cashier = $this->actAsCashier();
+        $gatewayMethod = $this->enableMidtrans();
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
+                'token' => 'pos-dp-snap-token',
+                'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/pos-dp-snap-token',
+            ], 201),
+        ]);
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('continueToSummary')
+            ->call('continueToPayment')
+            ->call('setPaymentMode', 'partial')
+            ->call('setPaymentChannel', 'gateway')
+            ->set('gatewayPaymentMethodId', (string) $gatewayMethod->getKey())
+            ->set('gatewayPaymentAmount', '3000')
+            ->call('continueToConfirmation')
+            ->call('createOrder')
+            ->assertHasNoErrors();
+
+        $order = Order::query()->sole();
+        $attempt = OrderGatewayPaymentAttempt::query()->sole();
+
+        $this->assertSame('3000.00', $attempt->amount);
+        $this->assertSame('0.00', $order->paid_amount);
+        $this->assertSame(0, $order->payments()->count());
+
+        try {
+            app(RecordPayment::class)->handle(
+                order: $order,
+                amount: '7000',
+                method: $this->paymentMethod('cash'),
+                user: $cashier,
+            );
+            $this->fail('Manual payment must not race an active Snap session.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('pembayaran gateway yang menunggu', $exception->getMessage());
+        }
+
+        $payload = [
+            'order_id' => $attempt->provider_reference,
+            'status_code' => '200',
+            'gross_amount' => '3000.00',
+            'transaction_status' => 'settlement',
+        ];
+        $payload['signature_key'] = hash(
+            'sha512',
+            $payload['order_id'].$payload['status_code'].$payload['gross_amount'].'tenant-sandbox-signature-secret',
+        );
+
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/'.$attempt->provider_reference.'/status' => Http::response([
+                'order_id' => $attempt->provider_reference,
+                'transaction_status' => 'settlement',
+                'payment_type' => 'qris',
+                'gross_amount' => '3000.00',
+                'currency' => 'IDR',
+                'settlement_time' => now()->toDateTimeString(),
+            ]),
+        ]);
+
+        $this->postJson(route('webhooks.midtrans'), $payload)
+            ->assertOk()
+            ->assertJsonPath('result', 'paid');
+
+        $this->assertSame(OrderGatewayPaymentAttempt::STATUS_SETTLED, $attempt->fresh()->status);
+        $this->assertSame('3000.00', $order->fresh()->paid_amount);
+        $this->assertSame('4000.00', $order->fresh()->balanceDue());
+        $this->assertSame(1, $order->payments()->count());
+
+        app(RecordPayment::class)->handle(
+            order: $order->fresh(),
+            amount: '4000',
+            method: $this->paymentMethod('cash'),
+            user: $cashier,
+        );
+
+        $this->assertSame('7000.00', $order->fresh()->paid_amount);
+        $this->assertSame('paid', $order->fresh()->payment_status->value);
+        $this->assertSame(2, $order->payments()->count());
+    }
+
 }
