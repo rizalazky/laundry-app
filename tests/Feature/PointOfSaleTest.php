@@ -152,7 +152,7 @@ class PointOfSaleTest extends TestCase
             ->assertHasNoErrors()
             ->assertSet('selectedServiceId', null)
             ->assertSee('Pisahkan pakaian putih')
-            ->assertSee('Layanan ditambahkan ke keranjang');
+            ->assertNotified('Layanan ditambahkan ke keranjang');
     }
 
     public function test_pos_cart_line_can_be_opened_and_edited_after_it_has_been_added(): void
