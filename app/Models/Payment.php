@@ -69,4 +69,15 @@ class Payment extends Model
     {
         return $this->belongsTo(User::class, 'received_by');
     }
+
+    public function paymentMethod(): BelongsTo
+    {
+        return $this->belongsTo(TenantPaymentMethod::class, 'payment_method_id')->withTrashed();
+    }
+
+    public function methodDisplayName(): string
+    {
+        return $this->method_name_snapshot
+            ?: ($this->method?->label() ?? 'Metode tidak diketahui');
+    }
 }
