@@ -140,7 +140,7 @@
             <section class="mx-auto w-full max-w-2xl space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">
                 <div>
                     <h2 class="text-lg font-semibold text-gray-950 dark:text-white">Pilihan pembayaran</h2>
-                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Pilih skema pembayaran dan metode yang tersedia di outlet ini.</p>
+                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Pilih skema pembayaran dan cara pemrosesan yang tersedia di outlet ini.</p>
                 </div>
                 <div class="rounded-xl bg-gray-50 p-4 dark:bg-gray-800">
                     <p class="text-sm text-gray-500 dark:text-gray-400">Total tagihan</p>
@@ -154,10 +154,10 @@
                         </button>
                         @if ($this->canUsePartialPayment() && (float) $this->grandTotal() > 0)
                             <button type="button" wire:click="setPaymentMode('partial')" @class(['rounded-xl border p-3 text-left transition', 'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-400/10' => $paymentMode === 'partial', 'border-gray-200 hover:border-primary-300 dark:border-gray-700' => $paymentMode !== 'partial'])>
-                                <span class="block text-sm font-semibold">Partial / DP</span><span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Catat nominal yang dibayar sekarang</span>
+                                <span class="block text-sm font-semibold">Partial / DP</span><span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Bayar sebagian sekarang</span>
                             </button>
                         @endif
-                        @if (count($this->paymentMethods()) > 0 || (float) $this->grandTotal() === 0.0)
+                        @if (count($this->paymentMethods()) > 0 || count($this->gatewayPaymentMethods()) > 0 || (float) $this->grandTotal() === 0.0)
                             <button type="button" wire:click="setPaymentMode('full')" @class(['rounded-xl border p-3 text-left transition', 'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-400/10' => $paymentMode === 'full', 'border-gray-200 hover:border-primary-300 dark:border-gray-700' => $paymentMode !== 'full'])>
                                 <span class="block text-sm font-semibold">Full Settlement</span><span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Lunasi seluruh tagihan sekarang</span>
                             </button>
@@ -166,44 +166,90 @@
                     @if ($paymentMode === 'pay_later' && (float) $this->grandTotal() > 0)
                         <p class="rounded-lg bg-gray-50 p-3 text-sm text-gray-600 dark:bg-gray-800 dark:text-gray-300">Order akan dibuat dengan status Belum Bayar. Tidak ada transaksi pembayaran yang dicatat sekarang.</p>
                     @elseif ($paymentMode === 'partial')
-                        <p class="rounded-lg bg-warning-50 p-3 text-sm text-warning-700 dark:bg-warning-400/10 dark:text-warning-400">Masukkan nominal DP yang benar-benar diterima. Sisa tagihan dapat dilunasi nanti dengan metode pembayaran berbeda.</p>
+                        <p class="rounded-lg bg-warning-50 p-3 text-sm text-warning-700 dark:bg-warning-400/10 dark:text-warning-400">Masukkan nominal DP yang benar-benar dibayar. Sisa tagihan dapat dilunasi nanti dengan metode yang sama atau berbeda.</p>
                     @endif
                 </div>
+
                 @if ($paymentMode !== 'pay_later' && (float) $this->grandTotal() > 0)
                     <div class="space-y-3">
-                        @foreach ($paymentLines as $index => $line)
-                            <div wire:key="pos-payment-line-{{ $index }}" class="grid gap-2 rounded-xl border border-gray-200 p-3 sm:grid-cols-[1fr_1fr_auto] dark:border-gray-700">
+                        <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">Cara pemrosesan</p>
+                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            @if (count($this->paymentMethods()) > 0)
+                                <button type="button" wire:click="setPaymentChannel('manual')" @class(['rounded-xl border p-3 text-left transition', 'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-400/10' => $paymentChannel === 'manual', 'border-gray-200 hover:border-primary-300 dark:border-gray-700' => $paymentChannel !== 'manual'])>
+                                    <span class="block text-sm font-semibold">Manual</span>
+                                    <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Tunai, transfer, EDC, atau QRIS statis</span>
+                                </button>
+                            @endif
+                            @if (count($this->gatewayPaymentMethods()) > 0)
+                                <button type="button" wire:click="setPaymentChannel('gateway')" @class(['rounded-xl border p-3 text-left transition', 'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-400/10' => $paymentChannel === 'gateway', 'border-gray-200 hover:border-primary-300 dark:border-gray-700' => $paymentChannel !== 'gateway'])>
+                                    <span class="block text-sm font-semibold">Midtrans Snap</span>
+                                    <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Customer menyelesaikan pembayaran di halaman Snap</span>
+                                </button>
+                            @endif
+                        </div>
+
+                        @if ($paymentChannel === 'manual' && count($this->paymentMethods()) > 0)
+                            <div class="space-y-3">
+                                @foreach ($paymentLines as $index => $line)
+                                    <div wire:key="pos-payment-line-{{ $index }}" class="grid gap-2 rounded-xl border border-gray-200 p-3 sm:grid-cols-[1fr_1fr_auto] dark:border-gray-700">
+                                        <div>
+                                            <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Metode pembayaran</label>
+                                            <x-filament::input.select wire:model="paymentLines.{{ $index }}.method" class="text-sm">
+                                                @foreach ($this->paymentMethods() as $method => $label)
+                                                    <option value="{{ $method }}">{{ $label }}</option>
+                                                @endforeach
+                                            </x-filament::input.select>
+                                        </div>
+                                        <div>
+                                            <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Nominal</label>
+                                            <x-filament::input type="number" min="0.01" step="0.01" wire:model.live.debounce.300ms="paymentLines.{{ $index }}.amount" class="text-right text-sm tabular-nums" />
+                                        </div>
+                                        <x-filament::button type="button" color="gray" wire:click="removePaymentLine({{ $index }})" class="mt-5 rounded-lg p-2" aria-label="Hapus metode pembayaran"><x-filament::icon icon="heroicon-o-trash" class="h-5 w-5" /></x-filament::button>
+                                        <div class="sm:col-span-3"><x-filament::input type="text" maxlength="255" placeholder="No. referensi (opsional)" wire:model="paymentLines.{{ $index }}.reference" class="text-sm" /></div>
+                                    </div>
+                                @endforeach
+                                <x-filament::button type="button" color="gray" outlined wire:click="addPaymentLine" class="w-full">+ Tambah metode pembayaran</x-filament::button>
+                            </div>
+                        @elseif ($paymentChannel === 'gateway' && count($this->gatewayPaymentMethods()) > 0)
+                            <div class="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
                                 <div>
-                                    <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Metode pembayaran</label>
-                                    <x-filament::input.select wire:model="paymentLines.{{ $index }}.method" class="text-sm">
-                                        @foreach ($this->paymentMethods() as $method => $label)
+                                    <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Metode gateway</label>
+                                    <x-filament::input.select wire:model="gatewayPaymentMethodId" class="text-sm">
+                                        @foreach ($this->gatewayPaymentMethods() as $method => $label)
                                             <option value="{{ $method }}">{{ $label }}</option>
                                         @endforeach
                                     </x-filament::input.select>
                                 </div>
-                                <div>
-                                    <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Nominal</label>
-                                    <x-filament::input type="number" min="0.01" step="0.01" wire:model.live.debounce.300ms="paymentLines.{{ $index }}.amount" class="text-right text-sm tabular-nums" />
-                                </div>
-                                <x-filament::button type="button" color="gray" wire:click="removePaymentLine({{ $index }})" class="mt-5 rounded-lg p-2" aria-label="Hapus metode pembayaran"><x-filament::icon icon="heroicon-o-trash" class="h-5 w-5" /></x-filament::button>
-                                <div class="sm:col-span-3"><x-filament::input type="text" maxlength="255" placeholder="No. referensi (opsional)" wire:model="paymentLines.{{ $index }}.reference" class="text-sm" /></div>
+                                @if ($paymentMode === 'partial')
+                                    <div>
+                                        <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Nominal DP (IDR)</label>
+                                        <x-filament::input type="number" min="1" step="1" wire:model.live.debounce.300ms="gatewayPaymentAmount" class="text-right tabular-nums" />
+                                    </div>
+                                @else
+                                    <div class="flex items-center justify-between text-sm">
+                                        <span class="text-gray-600 dark:text-gray-300">Nominal pembayaran Snap</span>
+                                        <strong class="tabular-nums">Rp {{ number_format((float) $this->grandTotal(), 0, ',', '.') }}</strong>
+                                    </div>
+                                @endif
+                                <p class="text-xs text-gray-500 dark:text-gray-400">Sesi Snap dibuat setelah order disimpan. Status pembayaran hanya berubah setelah notifikasi Midtrans diverifikasi oleh backend.</p>
                             </div>
-                        @endforeach
-                        @if (count($this->paymentMethods()) > 0)
-                            <x-filament::button type="button" color="gray" outlined wire:click="addPaymentLine" class="w-full">+ Tambah metode pembayaran</x-filament::button>
+                        @else
+                            <p class="rounded-lg bg-warning-50 p-3 text-sm text-warning-700 dark:bg-warning-400/10 dark:text-warning-400">Belum ada metode pembayaran yang aktif dan tersedia untuk outlet ini.</p>
                         @endif
                     </div>
-                @elseif ($paymentMode !== 'pay_later' && (float) $this->grandTotal() > 0)
-                    <p class="rounded-lg bg-warning-50 p-3 text-sm text-warning-700 dark:bg-warning-400/10 dark:text-warning-400">Belum ada metode pembayaran manual yang aktif untuk outlet ini.</p>
                 @elseif ((float) $this->grandTotal() === 0.0)
                     <p class="rounded-lg bg-success-50 p-3 text-sm text-success-700 dark:bg-success-400/10 dark:text-success-400">Total tagihan Rp 0. Order akan langsung tercatat lunas tanpa pembayaran.</p>
                 @endif
+
                 <div class="space-y-2 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <div class="flex justify-between text-sm text-gray-600 dark:text-gray-300"><span>Total dibayar</span><span class="font-semibold tabular-nums">Rp {{ number_format((float) $this->paymentTotal(), 0, ',', '.') }}</span></div>
+                    <div class="flex justify-between text-sm text-gray-600 dark:text-gray-300"><span>Total dibayar / diajukan</span><span class="font-semibold tabular-nums">Rp {{ number_format((float) $this->paymentTotal(), 0, ',', '.') }}</span></div>
                     <div class="flex justify-between text-sm text-gray-600 dark:text-gray-300"><span>Sisa tagihan</span><span class="font-semibold tabular-nums">Rp {{ number_format(max(0, (float) $this->paymentRemaining()), 0, ',', '.') }}</span></div>
                     @error('paymentMode') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
+                    @error('paymentChannel') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                     @error('paymentLines') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                     @error('paymentLines.*.amount') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
+                    @error('gatewayPaymentMethodId') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
+                    @error('gatewayPaymentAmount') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
                 <div class="flex flex-col-reverse justify-between gap-2 sm:flex-row">
                     <x-filament::button type="button" color="gray" outlined wire:click="backToSummary">Kembali ke Ringkasan</x-filament::button>
@@ -214,8 +260,8 @@
         @elseif ($checkoutStep === 'confirmation')
             <section class="mx-auto w-full max-w-2xl space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">
                 <div>
-                    <h2 class="text-lg font-semibold text-gray-950 dark:text-white">Konfirmasi order</h2>
-                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Periksa kembali pelanggan, item, dan pembayaran sebelum order disimpan.</p>
+                    <h2 class="text-lg font-semibold text-gray-950 dark:text-white">Konfirmasi order dan pembayaran</h2>
+                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Pastikan detail order dan instruksi pembayaran sudah benar sebelum melanjutkan.</p>
                 </div>
                 <div class="rounded-xl bg-gray-50 p-4 dark:bg-gray-800">
                     <p class="font-semibold text-gray-950 dark:text-white">{{ $this->selectedCustomer()?->name }}</p>
@@ -223,15 +269,45 @@
                 </div>
                 <div class="space-y-2">
                     <div class="flex justify-between text-sm"><span>Skema pembayaran</span><strong>{{ ['pay_later' => 'Pay Later', 'partial' => 'Partial / DP', 'full' => 'Full Settlement'][$paymentMode] ?? '—' }}</strong></div>
-                    @foreach ($paymentLines as $line)
-                        <div class="flex justify-between gap-3 text-sm"><span>{{ $this->paymentMethods()[$line['method'] ?? ''] ?? 'Metode tidak tersedia' }}</span><span class="font-semibold tabular-nums">Rp {{ number_format((float) ($line['amount'] ?? 0), 0, ',', '.') }}</span></div>
-                    @endforeach
-                    <div class="flex justify-between border-t border-gray-200 pt-3 text-sm dark:border-gray-700"><span>Total dibayar</span><strong>Rp {{ number_format((float) $this->paymentTotal(), 0, ',', '.') }}</strong></div>
+                    @if ($paymentMode !== 'pay_later' && (float) $this->grandTotal() > 0)
+                        @if ($paymentChannel === 'gateway')
+                            @php($gatewayMethod = $this->selectedGatewayPaymentMethod())
+                            <div class="rounded-xl border border-primary-200 bg-primary-50 p-4 dark:border-primary-500/30 dark:bg-primary-400/10">
+                                <p class="font-semibold text-primary-800 dark:text-primary-300">{{ $gatewayMethod?->name ?? 'Midtrans Snap' }}</p>
+                                <p class="mt-1 text-sm text-primary-700 dark:text-primary-400">Nominal Snap: Rp {{ number_format((float) $this->gatewayPaymentAmount, 0, ',', '.') }}</p>
+                                <p class="mt-2 text-xs text-primary-700 dark:text-primary-400">Order akan tersimpan terlebih dahulu. Order belum dianggap lunas sampai backend menerima dan memverifikasi notifikasi pembayaran dari Midtrans.</p>
+                            </div>
+                        @else
+                            @foreach ($paymentLines as $line)
+                                @php($method = $this->manualPaymentMethodForConfirmation($line['method'] ?? null))
+                                <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
+                                    <div class="flex justify-between gap-3 text-sm">
+                                        <strong>{{ $method?->name ?? 'Metode tidak tersedia' }}</strong>
+                                        <span class="font-semibold tabular-nums">Rp {{ number_format((float) ($line['amount'] ?? 0), 0, ',', '.') }}</span>
+                                    </div>
+                                    @if ($method?->bank_name || $method?->account_number || $method?->account_holder)
+                                        <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+                                            @if ($method->bank_name)<dt class="text-gray-500 dark:text-gray-400">Bank</dt><dd class="font-medium">{{ $method->bank_name }}</dd>@endif
+                                            @if ($method->account_number)<dt class="text-gray-500 dark:text-gray-400">No. rekening</dt><dd class="font-medium">{{ $method->account_number }}</dd>@endif
+                                            @if ($method->account_holder)<dt class="text-gray-500 dark:text-gray-400">Atas nama</dt><dd class="font-medium">{{ $method->account_holder }}</dd>@endif
+                                        </dl>
+                                    @endif
+                                    @if (filled($method?->instructions))
+                                        <p class="mt-2 whitespace-pre-line text-xs text-gray-600 dark:text-gray-300">{{ $method->instructions }}</p>
+                                    @endif
+                                    <p class="mt-2 text-xs text-warning-700 dark:text-warning-400">Pastikan pembayaran benar-benar sudah diterima atau terverifikasi sebelum mengonfirmasi transaksi ini.</p>
+                                </div>
+                            @endforeach
+                        @endif
+                    @else
+                        <p class="rounded-lg bg-gray-50 p-3 text-sm text-gray-600 dark:bg-gray-800 dark:text-gray-300">Tidak ada pembayaran yang dicatat saat order dibuat.</p>
+                    @endif
+                    <div class="flex justify-between border-t border-gray-200 pt-3 text-sm dark:border-gray-700"><span>Total dibayar / diajukan</span><strong>Rp {{ number_format((float) $this->paymentTotal(), 0, ',', '.') }}</strong></div>
                     <div class="flex justify-between text-sm"><span>Sisa tagihan</span><strong>Rp {{ number_format(max(0, (float) $this->paymentRemaining()), 0, ',', '.') }}</strong></div>
                 </div>
                 <div class="flex flex-col-reverse justify-between gap-2 border-t border-gray-200 pt-4 sm:flex-row dark:border-gray-700">
                     <x-filament::button type="button" color="gray" outlined wire:click="backToPayment">Kembali ke Pembayaran</x-filament::button>
-                    <x-filament::button type="button" color="success" icon="heroicon-o-check" wire:click="createOrder" wire:loading.attr="disabled" wire:target="createOrder">Konfirmasi & Simpan Order</x-filament::button>
+                    <x-filament::button type="button" color="success" icon="heroicon-o-check" wire:click="createOrder" wire:loading.attr="disabled" wire:target="createOrder">{{ $paymentChannel === 'gateway' && $paymentMode !== 'pay_later' ? 'Buat Order & Lanjut ke Midtrans' : 'Konfirmasi & Simpan Order' }}</x-filament::button>
                 </div>
             </section>
 
@@ -249,6 +325,29 @@
                         <div><p class="text-gray-500 dark:text-gray-400">Status pembayaran</p><p class="font-semibold">{{ $order->payment_status->label() }}</p></div>
                         <div><p class="text-gray-500 dark:text-gray-400">Sisa tagihan</p><p class="font-semibold">Rp {{ number_format((float) $order->balanceDue(), 0, ',', '.') }}</p></div>
                     </div>
+                    @if ($this->lastCreatedGatewayMethodId !== null)
+                        @php($attempt = $this->lastCreatedGatewayAttempt())
+                        <div class="space-y-3 rounded-xl border border-primary-200 bg-primary-50 p-4 dark:border-primary-500/30 dark:bg-primary-400/10">
+                            <div>
+                                <p class="font-semibold text-primary-800 dark:text-primary-300">Pembayaran Midtrans Snap</p>
+                                @if ($attempt)
+                                    <p class="mt-1 text-sm text-primary-700 dark:text-primary-400">Status sesi: {{ ucfirst($attempt->status) }} · Rp {{ number_format((float) $attempt->amount, 0, ',', '.') }}</p>
+                                @endif
+                                @if ($order->payment_status->value !== 'paid')
+                                    <p class="mt-1 text-xs text-primary-700 dark:text-primary-400">Status order akan berubah setelah notifikasi pembayaran diverifikasi backend. Menutup halaman Snap tidak membuat order menjadi lunas.</p>
+                                @endif
+                            </div>
+                            @if ($attempt?->status === 'pending' && filled($attempt->redirect_url))
+                                <a href="{{ $attempt->redirect_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 sm:w-auto">Buka halaman pembayaran Snap</a>
+                                <x-filament::button type="button" color="gray" outlined wire:click="refreshOrderResult">Perbarui status pembayaran</x-filament::button>
+                            @elseif ($attempt?->status === 'settled')
+                                <p class="text-sm font-semibold text-success-700 dark:text-success-400">Pembayaran gateway telah terkonfirmasi.</p>
+                            @elseif ($gatewayStartError || $attempt === null || in_array($attempt->status, ['failed', 'expired', 'cancelled'], true))
+                                <p class="text-sm text-danger-700 dark:text-danger-400">{{ $gatewayStartError ?: 'Sesi pembayaran tidak aktif. Order tetap tersimpan dan belum lunas.' }}</p>
+                                <x-filament::button type="button" color="warning" wire:click="startGatewayPayment" wire:loading.attr="disabled" wire:target="startGatewayPayment">Coba buat sesi Snap lagi</x-filament::button>
+                            @endif
+                        </div>
+                    @endif
                     <div class="flex flex-col-reverse justify-center gap-2 sm:flex-row">
                         <x-filament::button type="button" color="gray" outlined wire:click="startNewOrder">Buat order berikutnya</x-filament::button>
                         <a href="{{ $this->receiptUrl($order) }}" target="_blank" rel="noopener" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-success-600 px-4 py-2 text-sm font-semibold text-white hover:bg-success-700">
