@@ -93,7 +93,7 @@ class PaymentMethodResource extends Resource
                         ->native(false)
                         ->disabled(fn (?TenantPaymentMethod $record): bool => $record?->is_builtin ?? false),
 
-                    Hidden::make('processing_type')->default('manual')->dehydrated(),
+                    Select::make('processing_type')\n                        ->label('Jenis Pemrosesan')\n                        ->options(['manual' => 'Manual', 'gateway' => 'Payment Gateway (Midtrans Snap)'])\n                        ->default('manual')\n                        ->required()\n                        ->native(false)\n                        ->helperText('Gunakan Payment Gateway untuk metode Pembayaran Online (Midtrans).'),
 
                     Textarea::make('instructions')
                         ->label('Instruksi Pembayaran')
