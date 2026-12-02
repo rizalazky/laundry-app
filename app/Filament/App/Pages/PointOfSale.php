@@ -1060,6 +1060,18 @@ class PointOfSale extends Page implements HasForms
         };
     }
 
+    public function selectManualPaymentMethod(string $methodId): void
+    {
+        $method = $this->resolvePaymentMethod($methodId);
+        $this->paymentChannel = 'manual';
+        $this->gatewayPaymentAmount = '0.00';
+        $this->paymentLines = [[
+            'amount' => $this->paymentMode === 'partial' ? '' : $this->grandTotal(),
+            'method' => (string) $method->getKey(),
+            'reference' => '',
+        ]];
+    }
+
     public function setPaymentChannel(string $channel): void
     {
         if (! in_array($channel, ['manual', 'gateway'], true)) {

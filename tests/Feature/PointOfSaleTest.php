@@ -595,11 +595,33 @@ class PointOfSaleTest extends TestCase
             ->call('selectCustomer', $this->customer->getKey())
             ->call('addToCart', $this->service->getKey())
             ->call('openPaymentModal')
+            ->assertSee('Metode pembayaran')
+            ->assertDontSee('Cara pemrosesan')
             ->assertSee('Tunai')
             ->assertDontSee('Transfer Bank')
             ->assertDontSee('QRIS Statis')
             ->assertDontSee('Pembayaran Online (Midtrans)')
             ->assertSet('paymentLines.0.method', (string) $this->paymentMethod('cash')->getKey());
+    }
+
+    public function test_payment_selector_shows_manual_and_midtrans_methods_together(): void
+    {
+        $gatewayMethod = $this->enableMidtrans();
+
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->getKey())
+            ->call('addToCart', $this->service->getKey())
+            ->call('openPaymentModal')
+            ->assertSee('Metode pembayaran')
+            ->assertSee('Tunai')
+            ->assertSee('Pembayaran Online (Midtrans)')
+            ->assertDontSee('Cara pemrosesan')
+            ->assertDontSee('Midtrans Snap')
+            ->call('setPaymentChannel', 'gateway')
+            ->assertSet('paymentChannel', 'gateway')
+            ->assertSet('gatewayPaymentMethodId', (string) $gatewayMethod->getKey());
     }
 
     public function test_pos_rejects_a_payment_method_from_another_tenant(): void
