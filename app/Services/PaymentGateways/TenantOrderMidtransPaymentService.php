@@ -45,7 +45,7 @@ class TenantOrderMidtransPaymentService
             throw new RuntimeException('Order tidak memiliki tagihan yang dapat dibayar.');
         }
 
-        if (! $method->is_active || $method->processing_type !== 'gateway' || ! $method->isAvailableAt($order->branch)) {
+        if (! $method->is_active || $method->processing_type !== 'gateway' || $method->category?->value !== 'gateway' || ! $method->isAvailableAt($order->branch)) {
             throw new RuntimeException('Metode gateway tidak tersedia di outlet ini.');
         }
 
