@@ -387,6 +387,16 @@ class PointOfSale extends Page implements HasForms
                 throw ValidationException::withMessages(['paymentLines' => $exception->getMessage()]);
             }
 
+            if ($this->paymentChannel === 'gateway') {
+                try {
+                    BigDecimal::of($this->gatewayPaymentAmount)->toScale(0, RoundingMode::Unnecessary);
+                } catch (\\Throwable) {
+                    throw ValidationException::withMessages([
+                        'gatewayPaymentAmount' => 'Nominal pembayaran Snap harus berupa bilangan bulat IDR.',
+                    ]);
+                }
+            }
+
             $paymentTotal = BigDecimal::of($this->paymentTotal());
             $grandTotal = BigDecimal::of($this->grandTotal());
 
@@ -1045,6 +1055,16 @@ class PointOfSale extends Page implements HasForms
                 : null;
 
             $gatewayAmount = (string) BigDecimal::of($this->gatewayPaymentAmount)->toScale(2);
+
+            if ($gatewayMethod !== null) {
+                try {
+                    BigDecimal::of($gatewayAmount)->toScale(0, RoundingMode::Unnecessary);
+                } catch (\\Throwable) {
+                    throw ValidationException::withMessages([
+                        'gatewayPaymentAmount' => 'Nominal pembayaran Snap harus berupa bilangan bulat IDR.',
+                    ]);
+                }
+            }
 
             $order = DB::transaction(function () use ($branch, $customer, $lines, $discount, $paymentMode, $paymentChannel): Order {
                 $order = app(CreateOrderAction::class)->handle(
