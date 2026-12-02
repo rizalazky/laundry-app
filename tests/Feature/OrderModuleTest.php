@@ -19,6 +19,7 @@ use App\Models\Order;
 use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Service;
+use App\Models\TenantPaymentMethod;
 use App\Models\Tenant;
 use App\Models\User;
 use DomainException;
@@ -303,7 +304,7 @@ class OrderModuleTest extends TestCase
                 'items' => [['service_id' => $this->service->id, 'quantity' => 5]],
                 'discount' => 5000,
                 'down_payment' => 10000,
-                'payment_method' => 'qris',
+                'payment_method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'qris')->value('id'),
             ])
             ->call('create')
             ->assertHasNoFormErrors();
@@ -356,7 +357,7 @@ class OrderModuleTest extends TestCase
                 'customer_id' => $this->customer->id,
                 'items' => [['service_id' => $this->service->id, 'quantity' => 1]],
                 'down_payment' => 999999,
-                'payment_method' => 'cash',
+                'payment_method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->value('id'),
             ])
             ->call('create');
 
@@ -371,11 +372,11 @@ class OrderModuleTest extends TestCase
 
         $page = Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()]);
 
-        $page->callAction('recordPayment', ['amount' => 20000, 'method' => 'cash', 'idempotency_key' => 'k-1'])
+        $page->callAction('recordPayment', ['amount' => 20000, 'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->value('id'), 'idempotency_key' => 'k-1'])
             ->assertNotified('Pembayaran dicatat');
         $this->assertSame(PaymentStatus::Partial, $order->fresh()->payment_status);
 
-        $page->callAction('recordPayment', ['amount' => 50000, 'method' => 'transfer', 'reference' => 'TRX-9', 'idempotency_key' => 'k-2'])
+        $page->callAction('recordPayment', ['amount' => 50000, 'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'transfer')->value('id'), 'reference' => 'TRX-9', 'idempotency_key' => 'k-2'])
             ->assertNotified('Pembayaran dicatat');
 
         $order->refresh();
@@ -391,7 +392,7 @@ class OrderModuleTest extends TestCase
         $order = $this->makeOrder(by: $cashier);
 
         Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
-            ->callAction('recordPayment', ['amount' => 70001, 'method' => 'cash'])
+            ->callAction('recordPayment', ['amount' => 70001, 'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->value('id')])
             ->assertHasActionErrors(['amount']);
 
         $this->assertSame(0, $order->payments()->count());
@@ -608,7 +609,7 @@ class OrderModuleTest extends TestCase
                 'items' => [['service_id' => $this->service->id, 'quantity' => 5]],
                 'discount' => 5000,
                 'down_payment' => 10000,
-                'payment_method' => PaymentMethod::EdcDebit->value,
+                'payment_method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'edc_debit')->value('id'),
             ])
             ->call('create')
             ->assertHasNoFormErrors();
