@@ -606,11 +606,13 @@ class PointOfSale extends Page implements HasForms
             return;
         }
 
-        $this->paymentLines = BigDecimal::of($this->grandTotal())->isZero()
+        $defaultMethodId = $this->defaultPaymentMethodId();
+
+        $this->paymentLines = BigDecimal::of($this->grandTotal())->isZero() || $defaultMethodId === null
             ? []
             : [[
                 'amount' => $this->grandTotal(),
-                'method' => $this->defaultPaymentMethodId() ?? '',
+                'method' => $defaultMethodId,
                 'reference' => '',
             ]];
 
@@ -623,9 +625,20 @@ class PointOfSale extends Page implements HasForms
 
     public function addPaymentLine(): void
     {
+        $defaultMethodId = $this->defaultPaymentMethodId();
+
+        if ($defaultMethodId === null) {
+            Notification::make()
+                ->title('Belum ada metode pembayaran manual yang tersedia di outlet ini')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
         $this->paymentLines[] = [
             'amount' => max(0, (float) $this->paymentRemaining()),
-            'method' => $this->defaultPaymentMethodId() ?? '',
+            'method' => $defaultMethodId,
             'reference' => '',
         ];
     }
