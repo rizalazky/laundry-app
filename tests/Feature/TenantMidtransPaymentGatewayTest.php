@@ -2,13 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Filament\App\Pages\PaymentGatewaySettings;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Models\TenantPaymentGatewayConfiguration;
 use App\Services\PaymentGateways\MidtransTenantGatewayClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class TenantMidtransPaymentGatewayTest extends TestCase
@@ -145,6 +148,62 @@ class TenantMidtransPaymentGatewayTest extends TestCase
 
         $this->assertTrue($client->verifyWebhook($configuration, $payload));
         $this->assertFalse($client->verifyWebhook($configuration, [...$payload, 'gross_amount' => '1.00']));
+    }
+
+    public function test_owner_can_test_unsaved_credentials_and_must_retest_after_changing_them_before_saving(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/GTW-*/status' => Http::response([
+                'status_code' => '404',
+                'status_message' => 'Payment not found',
+            ], 404),
+        ]);
+
+        $component = Livewire::actingAs($owner)
+            ->test(PaymentGatewaySettings::class)
+            ->set('data.server_key', 'sandbox-server-secret')
+            ->set('data.client_key', 'sandbox-client-public')
+            ->set('data.signature_secret_key', 'sandbox-signature-secret')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseCount('tenant_payment_gateway_configurations', 0);
+
+        $component
+            ->call('testConnection')
+            ->assertHasNoErrors()
+            ->assertSet('lastTestStatus', 'connected');
+
+        // Testing the draft credentials must not persist them.
+        $this->assertDatabaseCount('tenant_payment_gateway_configurations', 0);
+
+        // Changing a credential invalidates the successful test.
+        $component
+            ->set('data.server_key', 'another-server-secret')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseCount('tenant_payment_gateway_configurations', 0);
+
+        $component
+            ->call('testConnection')
+            ->assertHasNoErrors()
+            ->assertSet('lastTestStatus', 'connected')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $configuration = TenantPaymentGatewayConfiguration::query()
+            ->where('tenant_id', $tenant->getKey())
+            ->where('environment', 'sandbox')
+            ->firstOrFail();
+
+        $this->assertSame('another-server-secret', $configuration->server_key);
+        $this->assertSame('sandbox-client-public', $configuration->client_key);
+        $this->assertSame('sandbox-signature-secret', $configuration->signature_secret_key);
+        $this->assertSame('connected', $configuration->last_connection_test_status);
     }
 
     private function configuration(string $environment): TenantPaymentGatewayConfiguration
