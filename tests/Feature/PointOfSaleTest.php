@@ -566,7 +566,7 @@ class PointOfSaleTest extends TestCase
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
-            ->assertSee('Lanjut ke Ringkasan')
+            ->assertSee('Lanjut checkout')
             ->call('continueToSummary')
             ->assertSet('checkoutStep', 'summary')
             ->assertSee('Ringkasan order')
