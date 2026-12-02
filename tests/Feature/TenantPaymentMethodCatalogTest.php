@@ -209,4 +209,35 @@ class TenantPaymentMethodCatalogTest extends TestCase
         $this->assertSame('Pembayaran Manual Lainnya', $payment->method_name_snapshot);
     }
 
+
+    public function test_refund_can_reference_a_method_that_has_since_been_deactivated(): void
+    {
+        $method = TenantPaymentMethod::query()
+            ->where('tenant_id', $this->tenant->getKey())
+            ->where('code', 'cash')
+            ->firstOrFail();
+
+        $order = $this->createOrder();
+        app(RecordPayment::class)->handle(
+            order: $order,
+            amount: 5000,
+            method: $method,
+            user: $this->cashier,
+        );
+
+        $method->forceFill(['is_active' => false])->save();
+        $owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
+
+        $refund = app(RecordPayment::class)->handle(
+            order: $order->fresh(),
+            amount: 2000,
+            method: $method,
+            user: $owner,
+            type: \App\Enums\PaymentType::Refund,
+        );
+
+        $this->assertSame('Tunai', $refund->method_name_snapshot);
+        $this->assertSame('3000.00', $order->fresh()->paid_amount);
+    }
+
 }
