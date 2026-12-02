@@ -17,7 +17,7 @@ class MidtransTenantGatewayClient
         // A synthetic, non-existent order should return 404 when the server
         // key is accepted. A 401 indicates invalid credentials.
         $response = $this->request($configuration)->get(
-            '/v2/gateway-connection-check-'.Str::uuid().'/status',
+            '/v2/GTW-'.Str::ulid().'/status',
         );
 
         if ($response->status() === 401) {
