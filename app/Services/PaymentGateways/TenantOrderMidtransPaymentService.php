@@ -178,7 +178,7 @@ class TenantOrderMidtransPaymentService
                     ? 'https://app.midtrans.com/snap/snap.js'
                     : 'https://app.sandbox.midtrans.com/snap/snap.js',
             ];
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             $attempt->forceFill([
                 'status' => OrderGatewayPaymentAttempt::STATUS_FAILED,
                 'failure_reason' => 'Snap session creation failed.',
