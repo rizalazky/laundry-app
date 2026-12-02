@@ -64,6 +64,9 @@ class PointOfSale extends Page implements HasForms
 
     public array $paymentLines = [];
 
+    /** pay_later | partial | full */
+    public string $paymentMode = 'pay_later';
+
     public ?int $lastCreatedOrderId = null;
 
     public static function canAccess(): bool
@@ -594,14 +597,19 @@ class PointOfSale extends Page implements HasForms
         }
 
         $defaultMethodId = $this->defaultPaymentMethodId();
+        $this->paymentMode = $defaultMethodId === null && BigDecimal::of($this->grandTotal())->isGreaterThan(0)
+            ? 'pay_later'
+            : 'full';
 
-        $this->paymentLines = BigDecimal::of($this->grandTotal())->isZero() || $defaultMethodId === null
-            ? []
-            : [[
+        $this->paymentLines = $this->paymentMode === 'full'
+            && $defaultMethodId !== null
+            && BigDecimal::of($this->grandTotal())->isGreaterThan(0)
+            ? [[
                 'amount' => $this->grandTotal(),
                 'method' => $defaultMethodId,
                 'reference' => '',
-            ]];
+            ]]
+            : [];
 
         $this->paymentModalOpen = true;
 
@@ -610,8 +618,63 @@ class PointOfSale extends Page implements HasForms
         }
     }
 
+    public function canUsePartialPayment(): bool
+    {
+        return $this->currentBranch()->tenant->allowsPartialPayment()
+            && $this->paymentMethods() !== [];
+    }
+
+    public function setPaymentMode(string $mode): void
+    {
+        if (! in_array($mode, ['pay_later', 'partial', 'full'], true)) {
+            throw ValidationException::withMessages(['paymentMode' => 'Skema pembayaran tidak valid.']);
+        }
+
+        $defaultMethodId = $this->defaultPaymentMethodId();
+
+        if ($mode !== 'pay_later' && BigDecimal::of($this->grandTotal())->isGreaterThan(0) && $defaultMethodId === null) {
+            Notification::make()
+                ->title('Belum ada metode pembayaran manual yang tersedia di outlet ini')
+                ->body('Pilih Pay Later atau atur metode pembayaran pada pengaturan tenant.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        if ($mode === 'partial' && ! $this->canUsePartialPayment()) {
+            Notification::make()
+                ->title('Pembayaran DP tidak tersedia')
+                ->body('Pembayaran sebagian sedang dinonaktifkan untuk perusahaan ini.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        $this->paymentMode = $mode;
+
+        $this->paymentLines = match ($mode) {
+            'pay_later' => [],
+            'partial' => [[
+                'amount' => '',
+                'method' => $defaultMethodId,
+                'reference' => '',
+            ]],
+            'full' => BigDecimal::of($this->grandTotal())->isZero() ? [] : [[
+                'amount' => $this->grandTotal(),
+                'method' => $defaultMethodId,
+                'reference' => '',
+            ]],
+        };
+    }
+
     public function addPaymentLine(): void
     {
+        if ($this->paymentMode === 'pay_later') {
+            return;
+        }
+
         $defaultMethodId = $this->defaultPaymentMethodId();
 
         if ($defaultMethodId === null) {
@@ -624,7 +687,7 @@ class PointOfSale extends Page implements HasForms
         }
 
         $this->paymentLines[] = [
-            'amount' => max(0, (float) $this->paymentRemaining()),
+            'amount' => $this->paymentMode === 'partial' ? '' : max(0, (float) $this->paymentRemaining()),
             'method' => $defaultMethodId,
             'reference' => '',
         ];
@@ -647,6 +710,11 @@ class PointOfSale extends Page implements HasForms
 
         $this->normalizeLegacyCartState();
 
+        if ($this->paymentMode === 'pay_later') {
+            // Pay Later is intentionally represented by no ledger rows at all.
+            $this->paymentLines = [];
+        }
+
         $this->validate([
             'customerId' => ['required', 'integer'],
             'cart' => ['required', 'array', 'min:1'],
@@ -655,9 +723,10 @@ class PointOfSale extends Page implements HasForms
             'cart.*.notes' => ['nullable', 'string', 'max:5000'],
             'discount' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
             'voucherCode' => ['nullable', 'string', 'max:100'],
+            'paymentMode' => ['required', 'in:pay_later,partial,full'],
             'paymentLines' => ['array'],
-            'paymentLines.*.amount' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
-            'paymentLines.*.method' => ['required', 'integer', 'min:1'],
+            'paymentLines.*.amount' => ['required_if:paymentMode,partial,full', 'numeric', 'gt:0', 'decimal:0,2'],
+            'paymentLines.*.method' => ['required_if:paymentMode,partial,full', 'integer', 'min:1'],
             'paymentLines.*.reference' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -686,25 +755,40 @@ class PointOfSale extends Page implements HasForms
         $discount = BigDecimal::of($this->discountAmount());
         $total = BigDecimal::of($this->grandTotal());
         $paymentTotal = BigDecimal::of($this->paymentTotal());
+        $paymentMode = $this->paymentMode;
 
         if ($discount->isGreaterThan($subtotal)) {
             throw ValidationException::withMessages(['discount' => 'Diskon tidak boleh melebihi subtotal.']);
+        }
+
+        if ($this->paymentMode === 'full' && ! $paymentTotal->isEqualTo($total)) {
+            throw ValidationException::withMessages([
+                'paymentLines' => 'Full Settlement harus membayar seluruh total tagihan.',
+            ]);
+        }
+
+        if ($this->paymentMode === 'partial') {
+            if (! $branch->tenant->allowsPartialPayment()) {
+                throw ValidationException::withMessages(['paymentMode' => 'Pembayaran sebagian dinonaktifkan.']);
+            }
+
+            if ($paymentTotal->isLessThanOrEqualTo(0) || ! $paymentTotal->isLessThan($total)) {
+                throw ValidationException::withMessages([
+                    'paymentLines' => 'Nominal DP harus lebih dari Rp 0 dan kurang dari total tagihan.',
+                ]);
+            }
+        }
+
+        if ($this->paymentMode === 'pay_later' && $paymentTotal->isGreaterThan(0)) {
+            throw ValidationException::withMessages(['paymentLines' => 'Pay Later tidak boleh mencatat pembayaran saat ini.']);
         }
 
         if ($paymentTotal->isGreaterThan($total)) {
             throw ValidationException::withMessages(['paymentLines' => 'Total pembayaran melebihi total tagihan.']);
         }
 
-        if (
-            $paymentTotal->isGreaterThan(0)
-            && $paymentTotal->isLessThan($total)
-            && ! $branch->tenant->allowsPartialPayment()
-        ) {
-            throw ValidationException::withMessages(['paymentLines' => 'Pembayaran sebagian dinonaktifkan.']);
-        }
-
         try {
-            $order = DB::transaction(function () use ($branch, $customer, $lines, $discount): Order {
+            $order = DB::transaction(function () use ($branch, $customer, $lines, $discount, $paymentMode): Order {
                 $order = app(CreateOrderAction::class)->handle(
                     branch: $branch,
                     user: Auth::user(),
@@ -731,6 +815,7 @@ class PointOfSale extends Page implements HasForms
                             reference: filled($line['reference'] ?? null) ? $line['reference'] : null,
                             notes: 'Pembayaran melalui Kasir POS',
                             idempotencyKey: (string) Str::uuid(),
+                            partOfFullSettlement: $paymentMode === 'full',
                         );
                     }
                 }
@@ -754,6 +839,7 @@ class PointOfSale extends Page implements HasForms
         $this->customerId = null;
         $this->customerForm = ['customerId' => null];
         $this->paymentLines = [];
+        $this->paymentMode = 'pay_later';
         $this->paymentModalOpen = false;
 
         Notification::make()

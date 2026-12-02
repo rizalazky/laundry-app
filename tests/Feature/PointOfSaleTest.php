@@ -11,6 +11,7 @@ use App\Models\Customer;
 use App\Models\CustomerMembership;
 use App\Models\MemberTier;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Permission;
 use App\Models\Promo;
 use App\Models\RolePermission;
@@ -465,6 +466,7 @@ class PointOfSaleTest extends TestCase
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->getKey())
             ->call('addToCart', $this->service->getKey())
+            ->set('paymentMode', 'full')
             ->set('paymentLines', [[
                 'amount' => '7000',
                 'method' => (string) $foreignMethod->getKey(),
@@ -498,6 +500,7 @@ class PointOfSaleTest extends TestCase
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
+            ->set('paymentMode', 'partial')
             ->set('paymentLines', [
                 ['amount' => '3000', 'method' => (string) $this->paymentMethod('transfer')->getKey(), 'reference' => 'BANK-1'],
             ])
@@ -508,6 +511,100 @@ class PointOfSaleTest extends TestCase
 
         $this->assertSame('7000.00', $order->total);
         $this->assertSame('3000.00', $order->paid_amount);
+    }
+
+    public function test_pay_later_creates_an_unpaid_order_without_any_payment_ledger_row(): void
+    {
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('openPaymentModal')
+            ->call('setPaymentMode', 'pay_later')
+            ->assertSet('paymentLines', [])
+            ->call('createOrder')
+            ->assertHasNoErrors();
+
+        $order = Order::query()->sole();
+
+        $this->assertSame('7000.00', $order->total);
+        $this->assertSame('0.00', $order->paid_amount);
+        $this->assertSame('unpaid', $order->payment_status->value);
+        $this->assertSame('7000.00', $order->balanceDue());
+        $this->assertSame(0, $order->payments()->count());
+    }
+
+    public function test_full_settlement_requires_the_exact_order_total(): void
+    {
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->set('paymentMode', 'full')
+            ->set('paymentLines', [
+                ['amount' => '3000', 'method' => (string) $this->paymentMethod('cash')->getKey(), 'reference' => ''],
+            ])
+            ->call('createOrder')
+            ->assertHasErrors(['paymentLines']);
+
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(0, Payment::query()->count());
+    }
+
+    public function test_partial_settlement_must_be_greater_than_zero_and_less_than_total(): void
+    {
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->set('paymentMode', 'partial')
+            ->set('paymentLines', [
+                ['amount' => '7000', 'method' => (string) $this->paymentMethod('cash')->getKey(), 'reference' => ''],
+            ])
+            ->call('createOrder')
+            ->assertHasErrors(['paymentLines']);
+
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    public function test_partial_payment_choice_is_not_rendered_when_disabled_for_the_tenant(): void
+    {
+        $this->tenant->updateGeneralSettings(['allow_partial_payment' => false]);
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('openPaymentModal')
+            ->assertSee('Pay Later')
+            ->assertSee('Full Settlement')
+            ->assertDontSee('Partial / DP');
+    }
+
+    public function test_full_settlement_can_split_methods_when_partial_payments_are_disabled(): void
+    {
+        $this->tenant->updateGeneralSettings(['allow_partial_payment' => false]);
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('openPaymentModal')
+            ->set('paymentLines', [
+                ['amount' => '3000', 'method' => (string) $this->paymentMethod('cash')->getKey(), 'reference' => ''],
+                ['amount' => '4000', 'method' => (string) $this->paymentMethod('qris')->getKey(), 'reference' => 'QR-2'],
+            ])
+            ->call('createOrder')
+            ->assertHasNoErrors();
+
+        $order = Order::query()->sole();
+
+        $this->assertSame('7000.00', $order->paid_amount);
+        $this->assertSame('paid', $order->payment_status->value);
+        $this->assertSame(2, $order->payments()->count());
     }
 
     public function test_zero_total_order_can_be_saved_without_a_payment_line(): void
@@ -539,6 +636,7 @@ class PointOfSaleTest extends TestCase
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
+            ->set('paymentMode', 'partial')
             ->set('paymentLines', [
                 ['amount' => '3000', 'method' => (string) $this->paymentMethod('cash')->getKey(), 'reference' => ''],
             ])
@@ -555,6 +653,7 @@ class PointOfSaleTest extends TestCase
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
+            ->set('paymentMode', 'full')
             ->set('paymentLines', [
                 ['amount' => '9000', 'method' => (string) $this->paymentMethod('cash')->getKey(), 'reference' => ''],
             ])
