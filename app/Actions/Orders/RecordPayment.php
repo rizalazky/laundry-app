@@ -8,6 +8,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
 use App\Models\Order;
+use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\Payment;
 use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
@@ -80,6 +81,26 @@ class RecordPayment
                     app(PostPaymentToAccounting::class)->handle($existing);
 
                     return $existing;
+                }
+            }
+
+            if ($type === PaymentType::Payment) {
+                $activeGatewayAttemptExists = OrderGatewayPaymentAttempt::query()
+                    ->withoutGlobalScope('tenant')
+                    ->where('tenant_id', $locked->tenant_id)
+                    ->where('order_id', $locked->getKey())
+                    ->whereIn('status', [
+                        OrderGatewayPaymentAttempt::STATUS_CREATING,
+                        OrderGatewayPaymentAttempt::STATUS_PENDING,
+                    ])
+                    ->where(function ($query): void {
+                        $query->whereNull('expires_at')
+                            ->orWhere('expires_at', '>', now());
+                    })
+                    ->exists();
+
+                if ($activeGatewayAttemptExists) {
+                    throw new DomainException('Masih ada pembayaran gateway yang menunggu. Selesaikan atau tunggu kedaluwarsa sebelum mencatat pembayaran manual.');
                 }
             }
 
