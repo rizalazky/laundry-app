@@ -141,7 +141,7 @@ class PointOfSale extends Page implements HasForms
         return $schema
             ->components([
                 Select::make('customerId')
-                    ->label('Pelanggan')
+                    ->label(false)
                     ->placeholder('Cari nama atau nomor HP pelanggan...')
                     ->searchable()
                     ->allowHtml()
