@@ -625,7 +625,7 @@ class PointOfSale extends Page implements HasForms
     {
         $this->paymentLines[] = [
             'amount' => max(0, (float) $this->paymentRemaining()),
-            'method' => PaymentMethod::Cash->value,
+            'method' => $this->defaultPaymentMethodId() ?? '',
             'reference' => '',
         ];
     }
