@@ -150,7 +150,7 @@ class PointOfSaleTest extends TestCase
             ->assertSee('Cuci Kiloan')
             ->call('beginAddService', $this->service->id)
             ->assertSet('selectedServiceId', $this->service->id)
-            ->assertSee('Spesifikasi layanan')
+            ->assertSee('Reguler')
             ->assertSee('aria-modal="true"', false)
             ->set('serviceFormQuantity', '2.5')
             ->set('serviceFormNotes', 'Pisahkan pakaian putih')
@@ -175,6 +175,7 @@ class PointOfSaleTest extends TestCase
             ->call('selectCustomer', $this->customer->id)
             ->assertSee('data-pos-cart-summary', false)
             ->assertSee('fixed inset-x-0 bottom-0', false)
+            ->assertSee('class="w-full px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6"', false)
             ->assertDontSee('aria-label="Hapus ', false)
             ->call('addToCart', $this->service->id);
 
