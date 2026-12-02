@@ -19,9 +19,6 @@ class MidtransWebhookController extends Controller
 {
     public function __invoke(
         Request $request,
-        PaymentGatewayInterface $gateway,
-        SubscriptionPaymentService $payments,
-        PaymentWebhookEventRecorder $events,
         TenantOrderMidtransPaymentService $tenantOrderPayments,
     ): JsonResponse {
         $payload = $request->json()->all();
@@ -61,6 +58,10 @@ class MidtransWebhookController extends Controller
         if (config('services.payment_gateway.driver') !== 'midtrans') {
             return response()->json(['message' => 'Payment provider is not available.'], 503);
         }
+
+        $gateway = app(PaymentGatewayInterface::class);
+        $payments = app(SubscriptionPaymentService::class);
+        $events = app(PaymentWebhookEventRecorder::class);
 
         if (! $gateway->verifyWebhook($payload, $request->headers->all())) {
             Log::warning('Midtrans subscription webhook signature verification failed.', [
