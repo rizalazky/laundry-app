@@ -11,6 +11,7 @@ use App\Models\Customer;
 use App\Models\CustomerMembership;
 use App\Models\MemberTier;
 use App\Models\Order;
+use App\Models\OrderItemPhoto;
 use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\Payment;
 use App\Models\Permission;
@@ -25,6 +26,8 @@ use App\Models\Voucher;
 use Filament\Facades\Filament;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use App\Actions\Orders\RecordPayment;
@@ -127,16 +130,75 @@ class PointOfSaleTest extends TestCase
         $this->assertNotNull($page->get('lastCreatedOrderId'));
     }
 
-    public function test_pos_requires_a_customer_before_showing_the_service_catalog(): void
+    public function test_pos_requires_a_customer_and_keeps_service_catalog_hidden_until_search_is_opened(): void
     {
         $this->actAsCashier();
 
         Livewire::test(PointOfSale::class)
             ->assertSee('Pilih pelanggan terlebih dahulu')
+            ->assertDontSee('Tahapan checkout')
             ->assertDontSee('Cuci Kiloan')
             ->call('selectCustomer', $this->customer->id)
+            ->assertSee('Cari layanan')
+            ->assertDontSee('Cuci Kiloan')
+            ->call('openServiceSearch')
             ->assertSee('Cuci Kiloan')
-            ->assertDontSee('Pilih pelanggan terlebih dahulu');
+            ->call('beginAddService', $this->service->id)
+            ->assertSet('selectedServiceId', $this->service->id)
+            ->assertSee('Spesifikasi layanan')
+            ->set('serviceFormQuantity', '2.5')
+            ->set('serviceFormNotes', 'Pisahkan pakaian putih')
+            ->call('saveServiceToCart')
+            ->assertHasNoErrors()
+            ->assertSet('selectedServiceId', null)
+            ->assertSee('Pisahkan pakaian putih')
+            ->assertNotified('Layanan ditambahkan ke keranjang');
+    }
+
+    public function test_pos_cart_line_can_be_opened_and_edited_after_it_has_been_added(): void
+    {
+        $this->actAsCashier();
+
+        $page = Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id);
+
+        $lineKey = array_key_first($page->get('cart'));
+
+        $page->call('editCartLine', $lineKey)
+            ->assertSet('editingCartLineKey', $lineKey)
+            ->assertSet('serviceFormQuantity', '1.00')
+            ->set('serviceFormQuantity', '3.5')
+            ->set('serviceFormNotes', 'Noda membandel di kerah')
+            ->call('saveServiceToCart')
+            ->assertHasNoErrors();
+
+        $this->assertSame('3.5', $page->get('cart')[$lineKey]['quantity']);
+        $this->assertSame('Noda membandel di kerah', $page->get('cart')[$lineKey]['notes']);
+    }
+
+    public function test_pos_stores_cart_item_intake_photos_when_order_is_created(): void
+    {
+        Storage::fake('local');
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('beginAddService', $this->service->id)
+            ->set('serviceFormQuantity', '1.5')
+            ->set('serviceFormNotes', 'Ada noda pada bagian lengan')
+            ->set('serviceFormPhotos', [UploadedFile::fake()->image('sleeve.png', 80, 60)])
+            ->call('saveServiceToCart')
+            ->assertHasNoErrors()
+            ->call('createOrder')
+            ->assertHasNoErrors()
+            ->assertSet('checkoutStep', 'result');
+
+        $photo = OrderItemPhoto::query()->sole();
+        $this->assertSame('image/png', $photo->mime_type);
+        Storage::disk('local')->assertExists($photo->path);
+        Storage::disk('local')->assertExists($photo->thumbnail_path);
+        $this->assertSame('Ada noda pada bagian lengan', Order::query()->sole()->items()->sole()->notes);
     }
 
     public function test_pos_uses_the_outlet_default_workshop_without_asking_the_cashier(): void
@@ -296,6 +358,9 @@ class PointOfSaleTest extends TestCase
             ])
             ->assertHasNoErrors()
             ->assertSet('customerId', Customer::query()->where('name', 'Pelanggan Walk In')->value('id'))
+            ->assertSee('Cari layanan')
+            ->assertDontSee('Cuci Kiloan')
+            ->call('openServiceSearch')
             ->assertSee('Cuci Kiloan');
 
         $this->assertDatabaseHas('customers', [
@@ -394,6 +459,8 @@ class PointOfSaleTest extends TestCase
 
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
+            ->assertDontSee($this->service->name)
+            ->call('openServiceSearch')
             ->assertSee($this->service->name)
             ->assertDontSee($inactive->name)
             ->assertDontSee($foreign->name);
@@ -1097,5 +1164,7 @@ class PointOfSaleTest extends TestCase
             ->assertSee('Nomor WhatsApp pelanggan belum tersedia.')
             ->assertDontSee('wa.me');
     }
+
+
 
 }

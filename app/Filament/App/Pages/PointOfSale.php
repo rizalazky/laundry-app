@@ -7,6 +7,7 @@ use App\Actions\Orders\RecordPayment;
 use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\TenantPaymentGatewayConfiguration;
 use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
+use App\Services\OrderItemPhotoService;
 use Closure;
 use App\Enums\ServiceUnit;
 use App\Models\Branch;
@@ -30,14 +31,18 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Livewire\WithFileUploads;
+use Throwable;
 use UnitEnum;
 use BackedEnum;
 
 class PointOfSale extends Page implements HasForms
 {
     use InteractsWithForms;
+    use WithFileUploads;
 
     protected string $view = 'filament.app.pages.point-of-sale';
 
@@ -58,6 +63,15 @@ class PointOfSale extends Page implements HasForms
     public ?int $customerId = null;
 
     public array $cart = [];
+
+    public bool $serviceSearchOpen = false;
+    public string $serviceSearch = '';
+    public ?int $selectedServiceId = null;
+    public ?string $editingCartLineKey = null;
+    public string $serviceFormQuantity = '1.00';
+    public string $serviceFormNotes = '';
+    public array $serviceFormPhotos = [];
+    public array $cartPhotos = [];
 
     public string $discount = '0';
 
@@ -202,9 +216,23 @@ class PointOfSale extends Page implements HasForms
         return Service::query()
             ->where('tenant_id', $branch->tenant_id)
             ->where('is_active', true)
+            ->when(filled($this->serviceSearch), fn ($query) => $query->where('name', 'like', '%'.trim($this->serviceSearch).'%'))
             ->with(['branchPrices' => fn ($query) => $query->where('branch_id', $branch->getKey())])
             ->orderBy('name')
+            ->limit(30)
             ->get();
+    }
+
+    public function serviceForEditor(): ?Service
+    {
+        if ($this->selectedServiceId === null) {
+            return null;
+        }
+
+        return Service::query()
+            ->where('tenant_id', $this->currentBranch()->tenant_id)
+            ->where('is_active', true)
+            ->find($this->selectedServiceId);
     }
 
     public function selectedCustomer(): ?Customer
@@ -442,6 +470,10 @@ class PointOfSale extends Page implements HasForms
         $this->customerId = null;
         $this->customerForm = ['customerId' => null];
         $this->cart = [];
+        $this->cartPhotos = [];
+        $this->serviceSearchOpen = false;
+        $this->serviceSearch = '';
+        $this->resetServiceEditor();
         $this->discount = '0';
         $this->voucherCode = '';
         $this->paymentLines = [];
@@ -451,6 +483,104 @@ class PointOfSale extends Page implements HasForms
         $this->gatewayPaymentAmount = '0.00';
         $this->paymentModalOpen = false;
         $this->checkoutStep = 'customer';
+    }
+
+    public function openServiceSearch(): void
+    {
+        $this->ensureCustomerSelected();
+        $this->serviceSearchOpen = true;
+        $this->serviceSearch = '';
+        $this->resetServiceEditor();
+    }
+
+    public function closeServiceSearch(): void
+    {
+        $this->serviceSearchOpen = false;
+        $this->serviceSearch = '';
+        $this->resetServiceEditor();
+    }
+
+    public function beginAddService(int $serviceId): void
+    {
+        $service = $this->availableService($serviceId);
+        $this->editingCartLineKey = null;
+        $this->serviceSearchOpen = false;
+        $this->selectedServiceId = (int) $service->getKey();
+        $this->serviceFormQuantity = '1.00';
+        $this->serviceFormNotes = '';
+        $this->serviceFormPhotos = [];
+    }
+
+    public function editCartLine(string $lineKey): void
+    {
+        $this->ensureCustomerSelected();
+        $lineKey = $this->resolveCartLineKey($lineKey);
+
+        if ($lineKey === null) {
+            throw ValidationException::withMessages(['cart' => 'Item keranjang tidak ditemukan.']);
+        }
+
+        $line = $this->cart[$lineKey];
+        $service = $this->availableService((int) $line['service_id']);
+
+        $this->editingCartLineKey = $lineKey;
+        $this->selectedServiceId = (int) $service->getKey();
+        $this->serviceFormQuantity = (string) ($line['quantity'] ?? '1.00');
+        $this->serviceFormNotes = (string) ($line['notes'] ?? '');
+        $this->serviceFormPhotos = $this->cartPhotos[$lineKey] ?? [];
+        $this->serviceSearchOpen = false;
+    }
+
+    public function saveServiceToCart(): void
+    {
+        $this->ensureCustomerSelected();
+        $service = $this->availableService((int) $this->selectedServiceId);
+
+        $this->validate([
+            'serviceFormQuantity' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
+            'serviceFormNotes' => ['nullable', 'string', 'max:5000'],
+            'serviceFormPhotos' => ['array', 'max:5'],
+            'serviceFormPhotos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+
+        if ($service->unit === ServiceUnit::Piece
+            && (float) $this->serviceFormQuantity !== (float) (int) $this->serviceFormQuantity) {
+            throw ValidationException::withMessages([
+                'serviceFormQuantity' => 'Layanan PCS harus menggunakan jumlah bulat.',
+            ]);
+        }
+
+        $isEditing = $this->editingCartLineKey !== null;
+        $lineKey = $this->editingCartLineKey ?? (string) Str::uuid();
+        $this->cart[$lineKey] = [
+            'service_id' => (int) $service->getKey(),
+            'quantity' => $this->serviceFormQuantity,
+            'notes' => trim($this->serviceFormNotes),
+        ];
+        $this->cartPhotos[$lineKey] = $this->serviceFormPhotos;
+
+        $this->resetServiceEditor();
+        $this->serviceSearchOpen = false;
+        $this->serviceSearch = '';
+
+        Notification::make()
+            ->title($isEditing ? 'Spesifikasi layanan diperbarui' : 'Layanan ditambahkan ke keranjang')
+            ->success()
+            ->send();
+    }
+
+    public function clearServicePhotos(): void
+    {
+        $this->serviceFormPhotos = [];
+    }
+
+    private function resetServiceEditor(): void
+    {
+        $this->selectedServiceId = null;
+        $this->editingCartLineKey = null;
+        $this->serviceFormQuantity = '1.00';
+        $this->serviceFormNotes = '';
+        $this->serviceFormPhotos = [];
     }
 
     public function addToCart(int $serviceId): void
@@ -481,7 +611,7 @@ class PointOfSale extends Page implements HasForms
         $value = is_scalar($quantity) ? trim((string) $quantity) : '';
 
         if ($value === '' || ! is_numeric($value) || (float) $value <= 0) {
-            unset($this->cart[$lineKey]);
+            unset($this->cart[$lineKey], $this->cartPhotos[$lineKey]);
 
             return;
         }
@@ -521,7 +651,11 @@ class PointOfSale extends Page implements HasForms
         $lineKey = $this->resolveCartLineKey($lineKey);
 
         if ($lineKey !== null) {
-            unset($this->cart[$lineKey]);
+            unset($this->cart[$lineKey], $this->cartPhotos[$lineKey]);
+
+            if ($this->editingCartLineKey === $lineKey) {
+                $this->resetServiceEditor();
+            }
         }
     }
 
@@ -611,6 +745,7 @@ class PointOfSale extends Page implements HasForms
                     'price' => (string) $price,
                     'subtotal' => (string) $subtotal,
                     'notes' => (string) ($cartItem['notes'] ?? ''),
+                    'photo_count' => count($this->cartPhotos[$lineKey] ?? []),
                 ];
             })
             ->filter()
@@ -1075,7 +1210,9 @@ class PointOfSale extends Page implements HasForms
                 }
             }
 
-            $order = DB::transaction(function () use ($branch, $customer, $lines, $discount, $paymentMode, $paymentChannel): Order {
+            $storedPhotoPaths = [];
+
+            $order = DB::transaction(function () use ($branch, $customer, $lines, $discount, $paymentMode, $paymentChannel, &$storedPhotoPaths): Order {
                 $order = app(CreateOrderAction::class)->handle(
                     branch: $branch,
                     user: Auth::user(),
@@ -1091,6 +1228,19 @@ class PointOfSale extends Page implements HasForms
                     discount: (string) $discount,
                     voucherCode: filled($this->voucherCode) ? $this->voucherCode : null,
                 );
+
+                $orderItems = $order->items()->orderBy('id')->get();
+
+                foreach ($orderItems as $index => $orderItem) {
+                    $uploads = $this->cartPhotos[$lines[$index]['line_key']] ?? [];
+
+                    if ($uploads !== []) {
+                        $storedPhotoPaths = array_merge(
+                            $storedPhotoPaths,
+                            app(OrderItemPhotoService::class)->storeForItem($orderItem, Auth::user(), $uploads),
+                        );
+                    }
+                }
 
                 if ($paymentChannel === 'manual') {
                     foreach ($this->paymentLines as $line) {
@@ -1112,6 +1262,10 @@ class PointOfSale extends Page implements HasForms
                 return $order->fresh();
             });
         } catch (DomainException $exception) {
+            if (($storedPhotoPaths ?? []) !== []) {
+                Storage::disk('local')->delete($storedPhotoPaths);
+            }
+
             Notification::make()
                 ->title('Order gagal dibuat')
                 ->body($exception->getMessage())
@@ -1119,6 +1273,12 @@ class PointOfSale extends Page implements HasForms
                 ->send();
 
             return;
+        } catch (\Throwable $exception) {
+            if (($storedPhotoPaths ?? []) !== []) {
+                Storage::disk('local')->delete($storedPhotoPaths);
+            }
+
+            throw $exception;
         }
 
         $this->lastCreatedOrderId = (int) $order->getKey();
@@ -1127,6 +1287,10 @@ class PointOfSale extends Page implements HasForms
         $this->lastCreatedGatewayAttemptId = null;
         $this->gatewayStartError = null;
         $this->cart = [];
+        $this->cartPhotos = [];
+        $this->serviceSearchOpen = false;
+        $this->serviceSearch = '';
+        $this->resetServiceEditor();
         $this->discount = '0';
         $this->voucherCode = '';
         $this->customerId = null;
