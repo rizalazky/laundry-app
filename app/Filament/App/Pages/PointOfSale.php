@@ -35,6 +35,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\WithFileUploads;
+use Throwable;
 use UnitEnum;
 use BackedEnum;
 
@@ -605,7 +606,7 @@ class PointOfSale extends Page implements HasForms
         $value = is_scalar($quantity) ? trim((string) $quantity) : '';
 
         if ($value === '' || ! is_numeric($value) || (float) $value <= 0) {
-            unset($this->cart[$lineKey]);
+            unset($this->cart[$lineKey], $this->cartPhotos[$lineKey]);
 
             return;
         }
