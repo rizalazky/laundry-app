@@ -5,7 +5,6 @@ namespace App\Actions\Orders;
 use App\Actions\Accounting\PostOrderRevenue;
 use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
-use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\ServiceUnit;
 use App\Models\Branch;
@@ -15,6 +14,7 @@ use App\Models\MemberTier;
 use App\Models\Order;
 use App\Models\OrderStatusLog;
 use App\Models\Service;
+use App\Models\TenantPaymentMethod;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use Brick\Math\BigDecimal;
@@ -35,7 +35,7 @@ class CreateOrder
 
     /**
      * @param  list<array{service_id: int|string, quantity: int|string|float, notes?: string|null}>  $items
-     * @param  array{amount: int|string|float, method: PaymentMethod, reference?: string|null}|null  $initialPayment
+     * @param  array{amount: int|string|float, method: TenantPaymentMethod, reference?: string|null}|null  $initialPayment
      *
      * @throws DomainException
      */
