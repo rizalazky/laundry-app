@@ -23,7 +23,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['provider', 'provider_event_id'], 'order_gateway_webhook_event_unique');
-            $table->index(['tenant_id', 'provider_reference']);
+            $table->index(['tenant_id', 'provider_reference'], 'order_gateway_webhook_ref_idx');
         });
     }
 
