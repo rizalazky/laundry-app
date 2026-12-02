@@ -1267,7 +1267,7 @@ class PointOfSale extends Page implements HasForms
                 ->send();
 
             return;
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if (($storedPhotoPaths ?? []) !== []) {
                 Storage::disk('local')->delete($storedPhotoPaths);
             }
