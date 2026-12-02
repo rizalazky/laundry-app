@@ -223,6 +223,21 @@ class TenantOrderMidtransPaymentService
 
             $providerAmount = BigDecimal::of((string) ($providerStatus['gross_amount'] ?? '0'))->toScale(2);
             if (! $providerAmount->isEqualTo(BigDecimal::of((string) $attempt->amount)->toScale(2))) {
+                DB::transaction(function () use ($attempt): void {
+                    $lockedAttempt = OrderGatewayPaymentAttempt::query()
+                        ->withoutGlobalScope('tenant')
+                        ->whereKey($attempt->getKey())
+                        ->lockForUpdate()
+                        ->firstOrFail();
+
+                    if ($lockedAttempt->status !== OrderGatewayPaymentAttempt::STATUS_SETTLED) {
+                        $lockedAttempt->forceFill([
+                            'status' => OrderGatewayPaymentAttempt::STATUS_FAILED,
+                            'failure_reason' => 'Midtrans amount did not match the payment attempt.',
+                        ])->save();
+                    }
+                });
+
                 $event->forceFill(['status' => 'ignored', 'processed_at' => now(), 'last_error' => 'amount_mismatch'])->save();
 
                 return 'amount_mismatch';
