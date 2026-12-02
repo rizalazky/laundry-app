@@ -1065,7 +1065,8 @@ class PointOfSaleTest extends TestCase
 
         $package = $order->packages()->sole();
 
-        $page->assertSee('Pratinjau nota')
+        $page->call('refreshOrderResult')
+            ->assertSee('Pratinjau nota')
             ->assertSee(route('orders.receipt', $order), false)
             ->assertSee('Paket Harian')
             ->assertSee(route('orders.packages.label', ['order' => $order, 'package' => $package]), false)
