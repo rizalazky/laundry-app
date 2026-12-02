@@ -2,10 +2,12 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Actions\Orders\AssignOrderItemStageWorker;
 use App\Enums\OrderStatus;
 use App\Models\Branch;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\OrderItemStageAssignment;
 use App\Models\ProductionLog;
 use App\Models\User;
 use DomainException;
@@ -45,6 +47,9 @@ class WorkshopOperator extends Page
     public string $machineCode = '';
 
     public string $note = '';
+
+    /** @var array<int, int|string|null> */
+    public array $itemWorkerIds = [];
 
     public static function canAccess(): bool
     {
@@ -265,6 +270,81 @@ class WorkshopOperator extends Page
         ));
     }
 
+
+    public function assignItemWorker(int $itemId): void
+    {
+        $order = $this->selectedOrder();
+
+        abort_if($order === null, 404);
+
+        $item = $order->items->firstWhere('id', $itemId);
+        abort_if($item === null, 404);
+
+        $stage = $item->progress?->status;
+
+        if (! in_array($stage, [
+            OrderStatus::Washing,
+            OrderStatus::Drying,
+            OrderStatus::Ironing,
+            OrderStatus::Packing,
+        ], true)) {
+            throw ValidationException::withMessages([
+                'itemWorkerIds.'.$itemId => 'Item belum berada pada tahap yang dapat diberi petugas.',
+            ]);
+        }
+
+        $this->validate([
+            'itemWorkerIds.'.$itemId => ['required', 'integer', 'min:1'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $assignment = app(AssignOrderItemStageWorker::class)->handle(
+                order: $order,
+                itemId: $itemId,
+                stage: $stage,
+                workerId: (int) $this->itemWorkerIds[$itemId],
+                user: Auth::user(),
+                note: filled($this->note) ? $this->note : null,
+            );
+        } catch (DomainException $exception) {
+            Notification::make()
+                ->title('Penugasan tidak dapat disimpan')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $this->note = '';
+
+        Notification::make()
+            ->title('Petugas item ditetapkan')
+            ->body($assignment->worker_name_snapshot.' ditugaskan pada tahap '.$stage->label().'.')
+            ->success()
+            ->send();
+    }
+
+
+    public function stageLabel(string $stage): string
+    {
+        return OrderStatus::tryFrom($stage)?->label() ?? $stage;
+    }
+
+    public function activeStageAssignment(OrderItem $item): ?OrderItemStageAssignment
+    {
+        $stage = $item->progress?->status?->value;
+
+        if ($stage === null) {
+            return null;
+        }
+
+        return $item->stageAssignments
+            ->first(fn (OrderItemStageAssignment $assignment): bool => $assignment->stage === $stage
+                && $assignment->finished_at === null);
+    }
+
     /**
      * @return array<string, string>
      */
@@ -334,7 +414,7 @@ class WorkshopOperator extends Page
         }
 
         return $this->ordersForCurrentLocation()
-            ->with(['customer', 'items.progress', 'productionLogs.worker'])
+            ->with(['customer', 'items.progress', 'items.stageAssignments', 'productionLogs.worker'])
             ->find($this->selectedOrderId);
     }
 
@@ -345,14 +425,17 @@ class WorkshopOperator extends Page
     {
         $branch = $this->currentBranch();
 
-        return User::query()
+        $query = User::query()
             ->where('tenant_id', $branch->tenant_id)
             ->where('role', 'operator')
             ->where('is_active', true)
-            ->whereHas('branches', fn (Builder $query): Builder => $query->whereKey($branch->getKey()))
-            ->orderBy('name')
-            ->get(['id', 'name'])
-            ->all();
+            ->whereHas('branches', fn (Builder $query): Builder => $query->whereKey($branch->getKey()));
+
+        if (Auth::user()->role === 'operator') {
+            $query->whereKey(Auth::id());
+        }
+
+        return $query->orderBy('name')->get(['id', 'name'])->all();
     }
 
     /**
