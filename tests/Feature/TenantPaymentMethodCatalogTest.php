@@ -71,10 +71,16 @@ class TenantPaymentMethodCatalogTest extends TestCase
             $methods->keys()->all(),
         );
 
-        $this->assertTrue($methods->except('midtrans')->every(fn (TenantPaymentMethod $method): bool => $method->is_builtin
-            && $method->is_active
-            && $method->available_to_all_branches
-            && $method->processing_type === 'manual'));
+        foreach ($methods as $code => $method) {
+            if ($code === 'midtrans') {
+                continue;
+            }
+
+            $this->assertTrue($method->is_builtin, $code.' should be built-in.');
+            $this->assertTrue($method->is_active, $code.' should be active.');
+            $this->assertTrue($method->available_to_all_branches, $code.' should be available to all outlets.');
+            $this->assertSame('manual', $method->processing_type, $code.' should be manual.');
+        }
 
         $this->assertTrue($methods['midtrans']->is_builtin);
         $this->assertFalse($methods['midtrans']->is_active);
