@@ -39,6 +39,10 @@ class EditPaymentMethod extends EditRecord
             $data['is_builtin'] = $record->is_builtin;
             $data['processing_type'] = $record->processing_type;
 
+            if ($record->is_builtin) {
+                $data['category'] = $record->category->value;
+            }
+
             $record->fill($data)->save();
             $record->syncAvailableBranches($branchIds);
 
