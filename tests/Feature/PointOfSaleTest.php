@@ -430,6 +430,55 @@ class PointOfSaleTest extends TestCase
             ->assertSee('Sisa tagihan');
     }
 
+    public function test_payment_selector_uses_active_manual_methods_available_at_the_current_outlet(): void
+    {
+        $transfer = $this->paymentMethod('transfer');
+        $otherOutlet = Branch::factory()->for($this->tenant)->create(['code' => 'POS-02']);
+        $transfer->forceFill(['available_to_all_branches' => false])->save();
+        $transfer->syncAvailableBranches([$otherOutlet->getKey()]);
+
+        $this->paymentMethod('qris')->forceFill(['is_active' => false])->save();
+        $this->paymentMethod('midtrans')->forceFill(['is_active' => true])->save();
+
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->getKey())
+            ->call('addToCart', $this->service->getKey())
+            ->call('openPaymentModal')
+            ->assertSee('Tunai')
+            ->assertDontSee('Transfer Bank')
+            ->assertDontSee('QRIS Statis')
+            ->assertDontSee('Pembayaran Online (Midtrans)')
+            ->assertSet('paymentLines.0.method', (string) $this->paymentMethod('cash')->getKey());
+    }
+
+    public function test_pos_rejects_a_payment_method_from_another_tenant(): void
+    {
+        $foreignTenant = Tenant::factory()->create();
+        $foreignMethod = TenantPaymentMethod::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $foreignTenant->getKey())
+            ->where('code', 'cash')
+            ->firstOrFail();
+
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->getKey())
+            ->call('addToCart', $this->service->getKey())
+            ->set('paymentLines', [[
+                'amount' => '7000',
+                'method' => (string) $foreignMethod->getKey(),
+                'reference' => '',
+            ]])
+            ->call('createOrder')
+            ->assertNotified('Order gagal dibuat');
+
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('payments', 0);
+    }
+
     public function test_payment_amount_field_uses_live_binding_and_remaining_balance_updates(): void
     {
         $this->actAsCashier();
@@ -493,7 +542,7 @@ class PointOfSaleTest extends TestCase
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
             ->set('paymentLines', [
-                ['amount' => '3000', 'method' => PaymentMethod::Cash->value, 'reference' => ''],
+                ['amount' => '3000', 'method' => (string) $this->paymentMethod('cash')->getKey(), 'reference' => ''],
             ])
             ->call('createOrder')
             ->assertHasErrors();
@@ -509,7 +558,7 @@ class PointOfSaleTest extends TestCase
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
             ->set('paymentLines', [
-                ['amount' => '9000', 'method' => PaymentMethod::Cash->value, 'reference' => ''],
+                ['amount' => '9000', 'method' => (string) $this->paymentMethod('cash')->getKey(), 'reference' => ''],
             ])
             ->call('createOrder')
             ->assertHasErrors();
