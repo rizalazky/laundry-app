@@ -955,4 +955,79 @@ class PointOfSaleTest extends TestCase
         $this->assertSame(2, $order->payments()->count());
     }
 
+
+    public function test_manual_confirmation_displays_selected_transfer_instructions_and_account_details(): void
+    {
+        $transfer = $this->paymentMethod('transfer');
+        $transfer->forceFill([
+            'name' => 'Transfer BCA',
+            'bank_name' => 'BCA',
+            'account_number' => '1234567890',
+            'account_holder' => 'Laundry Owner',
+            'instructions' => 'Cantumkan nomor invoice pada berita transfer.',
+        ])->save();
+
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('continueToSummary')
+            ->call('continueToPayment')
+            ->set('paymentLines', [[
+                'amount' => '7000',
+                'method' => (string) $transfer->getKey(),
+                'reference' => '',
+            ]])
+            ->call('continueToConfirmation')
+            ->assertSet('checkoutStep', 'confirmation')
+            ->assertSee('Transfer BCA')
+            ->assertSee('BCA')
+            ->assertSee('1234567890')
+            ->assertSee('Laundry Owner')
+            ->assertSee('Cantumkan nomor invoice pada berita transfer.')
+            ->assertSee('Pastikan pembayaran benar-benar sudah diterima atau terverifikasi');
+    }
+
+    public function test_snap_status_404_before_channel_selection_keeps_gateway_attempt_pending(): void
+    {
+        $this->actAsCashier();
+        $this->enableMidtrans();
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
+                'token' => 'pos-pending-snap-token',
+                'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/pos-pending-snap-token',
+            ], 201),
+        ]);
+
+        $page = Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('continueToSummary')
+            ->call('continueToPayment')
+            ->call('setPaymentChannel', 'gateway')
+            ->call('continueToConfirmation')
+            ->call('createOrder')
+            ->assertHasNoErrors();
+
+        $order = Order::query()->sole();
+        $attempt = OrderGatewayPaymentAttempt::query()->sole();
+
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/'.$attempt->provider_reference.'/status' => Http::response([
+                'status_code' => '404',
+                'status_message' => 'Payment not found',
+            ], 404),
+        ]);
+
+        $page->call('refreshOrderResult')
+            ->assertSee('Status sesi: Pending');
+
+        $this->assertSame(OrderGatewayPaymentAttempt::STATUS_PENDING, $attempt->fresh()->status);
+        $this->assertSame('0.00', $order->fresh()->paid_amount);
+        $this->assertSame(0, $order->payments()->count());
+    }
+
 }
