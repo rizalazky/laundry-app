@@ -826,7 +826,7 @@ class PointOfSaleTest extends TestCase
             ->assertSet('gatewayPaymentAmount', '7000.00')
             ->call('continueToConfirmation')
             ->assertSee('Midtrans Snap')
-            ->assertSee('Status pembayaran hanya berubah setelah notifikasi Midtrans')
+            ->assertSee('Order belum dianggap lunas sampai backend menerima dan memverifikasi notifikasi pembayaran dari Midtrans')
             ->call('createOrder')
             ->assertHasNoErrors()
             ->assertSet('checkoutStep', 'result')
