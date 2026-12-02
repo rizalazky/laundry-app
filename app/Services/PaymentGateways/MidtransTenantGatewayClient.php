@@ -101,6 +101,16 @@ class MidtransTenantGatewayClient
             '/v2/'.rawurlencode($providerReference).'/status',
         );
 
+        if ($response->notFound()) {
+            // Snap can return 404 before the customer chooses a payment channel.
+            // Treat this as pending; never infer settlement from the browser flow.
+            return [
+                'order_id' => $providerReference,
+                'transaction_status' => 'pending',
+                '_status_not_found' => true,
+            ];
+        }
+
         if (! $response->successful()) {
             throw new RuntimeException('Midtrans gagal memeriksa status transaksi (HTTP '.$response->status().').');
         }
