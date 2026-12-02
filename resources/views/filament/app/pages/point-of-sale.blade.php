@@ -57,7 +57,7 @@
                                         <span class="block font-semibold text-gray-950 dark:text-white">{{ $service->name }}</span>
                                         <span class="text-xs text-gray-500 dark:text-gray-400">{{ $service->unit->label() }}</span>
                                     </span>
-                                    <span class="shrink-0 font-semibold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $service->priceForBranch(\\Filament\\Facades\\Filament::getTenant()), 0, ',', '.') }}</span>
+                                    <span class="shrink-0 font-semibold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $service->priceForBranch($this->currentBranch()), 0, ',', '.') }}</span>
                                 </button>
                             @empty
                                 <p class="rounded-lg bg-white p-4 text-center text-sm text-gray-500 dark:bg-gray-900 dark:text-gray-400">Layanan tidak ditemukan.</p>
@@ -67,7 +67,7 @@
                 @endif
 
                 @if ($selectedServiceId !== null)
-                    @php($editingService = \\App\\Models\\Service::query()->where('tenant_id', auth()->user()->tenant_id)->find($selectedServiceId))
+                    @php($editingService = $this->serviceForEditor())
                     @if ($editingService)
                         <div class="space-y-4 rounded-xl border border-primary-300 bg-white p-4 shadow-sm dark:border-primary-500/50 dark:bg-gray-900">
                             <div class="flex items-start justify-between gap-3">
