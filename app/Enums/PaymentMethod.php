@@ -10,6 +10,7 @@ enum PaymentMethod: string
     case EdcDebit = 'edc_debit';
     case EdcCredit = 'edc_credit';
     case Other = 'other';
+    case Gateway = 'gateway';
 
     public function label(): string
     {
@@ -20,6 +21,7 @@ enum PaymentMethod: string
             self::EdcDebit => 'EDC Debit',
             self::EdcCredit => 'EDC Credit',
             self::Other => 'Lainnya',
+            self::Gateway => 'Payment Gateway',
         };
     }
 

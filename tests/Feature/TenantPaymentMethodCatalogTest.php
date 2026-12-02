@@ -12,6 +12,11 @@ use App\Models\Payment;
 use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
+use App\Models\TenantPaymentGatewayConfiguration;
+use App\Models\OrderGatewayPaymentAttempt;
+use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use App\Models\User;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -62,14 +67,24 @@ class TenantPaymentMethodCatalogTest extends TestCase
             ->keyBy('code');
 
         $this->assertSame(
-            ['cash', 'edc_credit', 'edc_debit', 'qris', 'transfer'],
+            ['cash', 'edc_credit', 'edc_debit', 'midtrans', 'qris', 'transfer'],
             $methods->keys()->all(),
         );
 
-        $this->assertTrue($methods->every(fn (TenantPaymentMethod $method): bool => $method->is_builtin
-            && $method->is_active
-            && $method->available_to_all_branches
-            && $method->processing_type === 'manual'));
+        foreach ($methods as $code => $method) {
+            if ($code === 'midtrans') {
+                continue;
+            }
+
+            $this->assertTrue($method->is_builtin, $code.' should be built-in.');
+            $this->assertTrue($method->is_active, $code.' should be active.');
+            $this->assertTrue($method->available_to_all_branches, $code.' should be available to all outlets.');
+            $this->assertSame('manual', $method->processing_type, $code.' should be manual.');
+        }
+
+        $this->assertTrue($methods['midtrans']->is_builtin);
+        $this->assertFalse($methods['midtrans']->is_active);
+        $this->assertSame('gateway', $methods['midtrans']->processing_type);
     }
 
     public function test_payment_ledger_keeps_method_name_and_details_snapshot_after_catalog_edit(): void
@@ -239,5 +254,96 @@ class TenantPaymentMethodCatalogTest extends TestCase
         $this->assertSame('Tunai', $refund->method_name_snapshot);
         $this->assertSame('3000.00', $order->fresh()->paid_amount);
     }
+
+
+    public function test_settled_tenant_midtrans_webhook_posts_one_order_payment(): void
+    {
+        Http::preventStrayRequests();
+
+        $order = $this->createOrder();
+        $method = TenantPaymentMethod::query()
+            ->where('tenant_id', $this->tenant->getKey())
+            ->where('code', 'midtrans')
+            ->firstOrFail();
+        $method->forceFill(['is_active' => true])->save();
+
+        TenantPaymentGatewayConfiguration::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'server_key' => 'tenant-server-key',
+            'client_key' => 'tenant-client-key',
+            'signature_secret_key' => 'tenant-signature-secret',
+            'is_active' => true,
+        ]);
+
+        $providerReference = null;
+        $amount = null;
+
+        Http::fake(function (Request $request) use (&$providerReference, &$amount) {
+            if (str_contains($request->url(), '/snap/v1/transactions')) {
+                return Http::response([
+                    'token' => 'tenant-snap-token',
+                    'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/tenant-snap-token',
+                ], 201);
+            }
+
+            if (str_contains($request->url(), '/status')) {
+                return Http::response([
+                    'order_id' => $providerReference,
+                    'transaction_status' => 'settlement',
+                    'payment_type' => 'qris',
+                    'gross_amount' => $amount,
+                    'currency' => 'IDR',
+                    'settlement_time' => now()->toDateTimeString(),
+                ]);
+            }
+
+            return Http::response([], 404);
+        });
+
+        $checkout = app(TenantOrderMidtransPaymentService::class)->start(
+            order: $order,
+            method: $method,
+            user: $this->cashier,
+        );
+
+        /** @var OrderGatewayPaymentAttempt $attempt */
+        $attempt = $checkout['attempt'];
+        $providerReference = $attempt->provider_reference;
+        $amount = $attempt->amount;
+
+        $payload = [
+            'order_id' => $providerReference,
+            'status_code' => '200',
+            'gross_amount' => $amount,
+        ];
+        $payload['signature_key'] = hash(
+            'sha512',
+            $payload['order_id'].$payload['status_code'].$payload['gross_amount'].'tenant-signature-secret',
+        );
+
+        $this->postJson(route('webhooks.midtrans'), $payload)
+            ->assertOk()
+            ->assertJsonPath('result', 'paid');
+
+        $this->assertSame('settled', $attempt->fresh()->status);
+        $this->assertSame('10000.00', $order->fresh()->paid_amount);
+        $this->assertDatabaseHas('payments', [
+            'order_id' => $order->getKey(),
+            'method' => PaymentMethod::Gateway->value,
+            'method_name_snapshot' => 'Pembayaran Online (Midtrans)',
+            'amount' => '10000.00',
+            'idempotency_key' => 'midtrans:'.$attempt->getKey(),
+        ]);
+
+        $this->postJson(route('webhooks.midtrans'), $payload)
+            ->assertOk()
+            ->assertJsonPath('result', 'already_processed');
+
+        $this->assertSame(1, Payment::query()->where('order_id', $order->getKey())->count());
+        Http::assertSentCount(2);
+    }
+
 
 }

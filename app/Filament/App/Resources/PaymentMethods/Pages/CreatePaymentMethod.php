@@ -8,6 +8,7 @@ use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
 
 class CreatePaymentMethod extends CreateRecord
@@ -24,7 +25,11 @@ class CreatePaymentMethod extends CreateRecord
 
             $data['tenant_id'] = Auth::user()->tenant_id;
             $data['code'] = 'custom_'.Str::lower(Str::random(16));
-            $data['processing_type'] = 'manual';
+            $data['processing_type'] = $data['processing_type'] ?? 'manual';
+
+            if ($data['processing_type'] === 'gateway' && $data['category'] !== 'gateway') {
+                throw ValidationException::withMessages(['data.category' => 'Metode gateway harus menggunakan kategori Payment Gateway.']);
+            }
             $data['is_builtin'] = false;
 
             $method = TenantPaymentMethod::query()->create($data);

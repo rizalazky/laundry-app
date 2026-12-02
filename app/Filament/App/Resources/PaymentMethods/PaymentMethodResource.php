@@ -11,7 +11,6 @@ use App\Models\TenantPaymentMethod;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -93,7 +92,13 @@ class PaymentMethodResource extends Resource
                         ->native(false)
                         ->disabled(fn (?TenantPaymentMethod $record): bool => $record?->is_builtin ?? false),
 
-                    Hidden::make('processing_type')->default('manual')->dehydrated(),
+                    Select::make('processing_type')
+                        ->label('Jenis Pemrosesan')
+                        ->options(['manual' => 'Manual', 'gateway' => 'Payment Gateway (Midtrans Snap)'])
+                        ->default('manual')
+                        ->required()
+                        ->native(false)
+                        ->helperText('Gunakan Payment Gateway untuk metode Pembayaran Online (Midtrans).'),
 
                     Textarea::make('instructions')
                         ->label('Instruksi Pembayaran')

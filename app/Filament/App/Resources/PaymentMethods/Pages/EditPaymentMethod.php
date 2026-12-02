@@ -8,6 +8,7 @@ use Filament\Resources\Pages\EditRecord;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class EditPaymentMethod extends EditRecord
 {
@@ -37,7 +38,11 @@ class EditPaymentMethod extends EditRecord
             $data['tenant_id'] = Auth::user()->tenant_id;
             $data['code'] = $record->code;
             $data['is_builtin'] = $record->is_builtin;
-            $data['processing_type'] = $record->processing_type;
+            $data['processing_type'] = $data['processing_type'] ?? $record->processing_type;
+
+            if ($data['processing_type'] === 'gateway' && $data['category'] !== 'gateway') {
+                throw ValidationException::withMessages(['data.category' => 'Metode gateway harus menggunakan kategori Payment Gateway.']);
+            }
 
             if ($record->is_builtin) {
                 $data['category'] = $record->category->value;

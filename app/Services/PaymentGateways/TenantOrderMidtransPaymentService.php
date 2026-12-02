@@ -1,0 +1,376 @@
+<?php
+
+namespace App\Services\PaymentGateways;
+
+use App\Actions\Accounting\PostOrderRevenue;
+use App\Actions\Accounting\PostPaymentToAccounting;
+use App\Enums\OrderStatus;
+use App\Enums\PaymentType;
+use App\Models\Order;
+use App\Models\OrderGatewayPaymentAttempt;
+use App\Models\OrderGatewayWebhookEvent;
+use App\Models\Payment;
+use App\Models\TenantPaymentGatewayConfiguration;
+use App\Models\TenantPaymentMethod;
+use App\Models\User;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
+use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+use Illuminate\Support\Str;
+use RuntimeException;
+
+class TenantOrderMidtransPaymentService
+{
+    public function __construct(private MidtransTenantGatewayClient $gateway)
+    {
+    }
+
+    /**
+     * @return array{attempt: OrderGatewayPaymentAttempt, snap_token: string, client_key: string, snap_url: string}
+     */
+    public function start(Order $order, TenantPaymentMethod $method, User $user): array
+    {
+        if ((int) $user->tenant_id !== (int) $order->tenant_id
+            || (int) $method->tenant_id !== (int) $order->tenant_id) {
+            throw new RuntimeException('Order atau metode pembayaran tidak termasuk tenant ini.');
+        }
+
+        if (! $user->is_active || ! in_array($user->role, ['tenant_owner', 'branch_manager', 'cashier'], true)) {
+            throw new RuntimeException('Akun tidak memiliki akses untuk memproses pembayaran.');
+        }
+
+        $order->loadMissing('branch');
+
+        if ($order->status === OrderStatus::Cancelled || BigDecimal::of($order->balanceDue())->isLessThanOrEqualTo(0)) {
+            throw new RuntimeException('Order tidak memiliki tagihan yang dapat dibayar.');
+        }
+
+        if (! $method->is_active || $method->processing_type !== 'gateway' || $method->category?->value !== 'gateway' || ! $method->isAvailableAt($order->branch)) {
+            throw new RuntimeException('Metode gateway tidak tersedia di outlet ini.');
+        }
+
+        $configuration = TenantPaymentGatewayConfiguration::query()
+            ->where('tenant_id', $order->tenant_id)
+            ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
+            ->where('is_active', true)
+            ->first();
+
+        if ($configuration === null || ! $configuration->isConfigured()) {
+            throw new RuntimeException('Payment gateway tenant belum aktif atau credential belum lengkap.');
+        }
+
+        $amount = BigDecimal::of($order->balanceDue())->toScale(0, RoundingMode::Unnecessary);
+        if ($amount->isLessThanOrEqualTo(0)) {
+            throw new RuntimeException('Nominal pembayaran tidak valid.');
+        }
+
+        $providerReference = 'LND-'.$order->tenant_id.'-'.Str::ulid();
+
+        $attempt = DB::transaction(function () use ($order, $method, $configuration, $providerReference, $amount): OrderGatewayPaymentAttempt {
+            $lockedOrder = Order::query()
+                ->withoutGlobalScope('tenant')
+                ->where('tenant_id', $order->tenant_id)
+                ->whereKey($order->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedOrder->status === OrderStatus::Cancelled
+                || BigDecimal::of($lockedOrder->balanceDue())->isLessThan($amount)) {
+                throw new RuntimeException('Sisa tagihan order sudah berubah. Muat ulang order sebelum membuat pembayaran.');
+            }
+
+            $activeAttemptExists = OrderGatewayPaymentAttempt::query()
+                ->where('tenant_id', $lockedOrder->tenant_id)
+                ->where('order_id', $lockedOrder->getKey())
+                ->whereIn('status', [
+                    OrderGatewayPaymentAttempt::STATUS_CREATING,
+                    OrderGatewayPaymentAttempt::STATUS_PENDING,
+                ])
+                ->exists();
+
+            if ($activeAttemptExists) {
+                throw new RuntimeException('Masih ada pembayaran Midtrans yang menunggu penyelesaian untuk order ini.');
+            }
+
+            return OrderGatewayPaymentAttempt::query()->create([
+                'tenant_id' => $lockedOrder->tenant_id,
+                'branch_id' => $lockedOrder->branch_id,
+                'order_id' => $lockedOrder->getKey(),
+                'payment_method_id' => $method->getKey(),
+                'provider' => TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS,
+                'environment' => $configuration->environment,
+                'provider_reference' => $providerReference,
+                'amount' => (string) $amount,
+                'currency' => 'IDR',
+                'status' => OrderGatewayPaymentAttempt::STATUS_CREATING,
+            ]);
+        });
+
+        try {
+            $snap = $this->gateway->createSnapTransaction($configuration, [
+                'transaction_details' => [
+                    'order_id' => $providerReference,
+                    'gross_amount' => (int) (string) $amount,
+                ],
+                'expiry' => [
+                    'unit' => 'hour',
+                    'duration' => 24,
+                ],
+                'item_details' => [[
+                    'id' => 'ORDER-'.$order->getKey(),
+                    'price' => (int) (string) $amount,
+                    'quantity' => 1,
+                    'name' => 'Pembayaran order '.$order->invoice_no,
+                ]],
+            ]);
+
+            $attempt->forceFill([
+                'status' => OrderGatewayPaymentAttempt::STATUS_PENDING,
+                'redirect_url' => $snap['redirect_url'],
+                'provider_metadata' => ['snap_token_created' => true],
+            ])->save();
+
+            return [
+                'attempt' => $attempt,
+                'snap_token' => $snap['token'],
+                'client_key' => (string) $configuration->client_key,
+                'snap_url' => $configuration->environment === TenantPaymentGatewayConfiguration::ENVIRONMENT_PRODUCTION
+                    ? 'https://app.midtrans.com/snap/snap.js'
+                    : 'https://app.sandbox.midtrans.com/snap/snap.js',
+            ];
+        } catch (\Throwable $exception) {
+            $attempt->forceFill([
+                'status' => OrderGatewayPaymentAttempt::STATUS_FAILED,
+                'failure_reason' => 'Snap session creation failed.',
+            ])->save();
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Verify the tenant signature, then reconcile only against Midtrans' status API.
+     *
+     * @param array<string, mixed> $payload
+     */
+    public function handleWebhook(array $payload): string
+    {
+        $providerReference = (string) ($payload['order_id'] ?? '');
+
+        $attempt = OrderGatewayPaymentAttempt::query()
+            ->withoutGlobalScope('tenant')
+            ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
+            ->where('provider_reference', $providerReference)
+            ->first();
+
+        if ($attempt === null) {
+            return 'unknown_payment';
+        }
+
+        $configuration = TenantPaymentGatewayConfiguration::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $attempt->tenant_id)
+            ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
+            ->where('environment', $attempt->environment)
+            ->first();
+
+        if ($configuration === null || ! $this->gateway->verifyWebhook($configuration, $payload)) {
+            throw new InvalidArgumentException('Invalid Midtrans tenant webhook signature.');
+        }
+
+        $identity = [];
+        foreach (['order_id', 'transaction_id', 'transaction_status', 'status_code', 'gross_amount', 'currency', 'payment_type', 'fraud_status'] as $field) {
+            if (array_key_exists($field, $payload) && is_scalar($payload[$field])) {
+                $identity[$field] = (string) $payload[$field];
+            }
+        }
+        ksort($identity);
+        $eventId = hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR));
+
+        $safePayload = array_intersect_key($payload, array_flip([
+            'order_id', 'transaction_id', 'transaction_status', 'status_code',
+            'gross_amount', 'currency', 'payment_type', 'fraud_status',
+            'transaction_time', 'settlement_time', 'merchant_id',
+        ]));
+
+        $event = OrderGatewayWebhookEvent::query()->firstOrCreate(
+            ['provider' => 'midtrans', 'provider_event_id' => $eventId],
+            [
+                'tenant_id' => $attempt->tenant_id,
+                'provider_reference' => $providerReference,
+                'event_type' => (string) ($payload['transaction_status'] ?? 'notification'),
+                'payload' => $safePayload,
+                'status' => 'received',
+            ],
+        );
+
+        if ($event->status === 'processed') {
+            return 'already_processed';
+        }
+
+        $event->forceFill([
+            'status' => 'processing',
+            'processing_attempts' => $event->processing_attempts + 1,
+        ])->save();
+
+        try {
+            $providerStatus = $this->gateway->getTransactionStatus($configuration, $providerReference);
+
+            if ((string) ($providerStatus['order_id'] ?? '') !== $providerReference) {
+                throw new RuntimeException('Midtrans status response order reference mismatch.');
+            }
+
+            $providerAmount = BigDecimal::of((string) ($providerStatus['gross_amount'] ?? '0'))->toScale(2);
+            if (! $providerAmount->isEqualTo(BigDecimal::of((string) $attempt->amount)->toScale(2))) {
+                DB::transaction(function () use ($attempt): void {
+                    $lockedAttempt = OrderGatewayPaymentAttempt::query()
+                        ->withoutGlobalScope('tenant')
+                        ->whereKey($attempt->getKey())
+                        ->lockForUpdate()
+                        ->firstOrFail();
+
+                    if ($lockedAttempt->status !== OrderGatewayPaymentAttempt::STATUS_SETTLED) {
+                        $lockedAttempt->forceFill([
+                            'status' => OrderGatewayPaymentAttempt::STATUS_FAILED,
+                            'failure_reason' => 'Midtrans amount did not match the payment attempt.',
+                        ])->save();
+                    }
+                });
+
+                $event->forceFill(['status' => 'ignored', 'processed_at' => now(), 'last_error' => 'amount_mismatch'])->save();
+
+                return 'amount_mismatch';
+            }
+
+            $status = (string) ($providerStatus['transaction_status'] ?? 'pending');
+            $fraudStatus = (string) ($providerStatus['fraud_status'] ?? '');
+            $result = $this->reconcileStatus($attempt, $providerStatus, $status, $fraudStatus);
+
+            $event->forceFill([
+                'status' => 'processed',
+                'processed_at' => now(),
+                'last_error' => null,
+            ])->save();
+
+            return $result;
+        } catch (\Throwable $exception) {
+            $event->forceFill([
+                'status' => 'failed',
+                'last_error' => class_basename($exception),
+            ])->save();
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $providerStatus
+     */
+    private function reconcileStatus(
+        OrderGatewayPaymentAttempt $attempt,
+        array $providerStatus,
+        string $providerStatusName,
+        string $fraudStatus,
+    ): string {
+        $mappedStatus = match ($providerStatusName) {
+            'settlement' => OrderGatewayPaymentAttempt::STATUS_SETTLED,
+            'capture' => $fraudStatus === 'accept'
+                ? OrderGatewayPaymentAttempt::STATUS_SETTLED
+                : OrderGatewayPaymentAttempt::STATUS_PENDING,
+            'pending' => OrderGatewayPaymentAttempt::STATUS_PENDING,
+            'expire' => OrderGatewayPaymentAttempt::STATUS_EXPIRED,
+            'cancel' => OrderGatewayPaymentAttempt::STATUS_CANCELLED,
+            'deny', 'failure' => OrderGatewayPaymentAttempt::STATUS_FAILED,
+            default => OrderGatewayPaymentAttempt::STATUS_PENDING,
+        };
+
+        return DB::transaction(function () use ($attempt, $providerStatus, $mappedStatus): string {
+            $lockedAttempt = OrderGatewayPaymentAttempt::query()
+                ->withoutGlobalScope('tenant')
+                ->whereKey($attempt->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedAttempt->status === OrderGatewayPaymentAttempt::STATUS_SETTLED) {
+                return 'already_settled';
+            }
+
+            if ($mappedStatus === OrderGatewayPaymentAttempt::STATUS_PENDING
+                && in_array($lockedAttempt->status, [
+                    OrderGatewayPaymentAttempt::STATUS_FAILED,
+                    OrderGatewayPaymentAttempt::STATUS_EXPIRED,
+                    OrderGatewayPaymentAttempt::STATUS_CANCELLED,
+                ], true)) {
+                return 'stale_notification_ignored';
+            }
+
+            if ($mappedStatus === OrderGatewayPaymentAttempt::STATUS_SETTLED) {
+                $order = Order::query()
+                    ->withoutGlobalScope('tenant')
+                    ->where('tenant_id', $lockedAttempt->tenant_id)
+                    ->whereKey($lockedAttempt->order_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $method = TenantPaymentMethod::query()
+                    ->withoutGlobalScope('tenant')
+                    ->where('tenant_id', $lockedAttempt->tenant_id)
+                    ->findOrFail($lockedAttempt->payment_method_id);
+
+                $payment = Payment::query()
+                    ->withoutGlobalScope('tenant')
+                    ->firstOrCreate(
+                        [
+                            'order_id' => $order->getKey(),
+                            'idempotency_key' => 'midtrans:'.$lockedAttempt->getKey(),
+                        ],
+                        [
+                            'tenant_id' => $lockedAttempt->tenant_id,
+                            'branch_id' => $lockedAttempt->branch_id,
+                            'order_id' => $order->getKey(),
+                            'received_by' => null,
+                            'type' => PaymentType::Payment,
+                            'method' => $method->category,
+                            'payment_method_id' => $method->getKey(),
+                            'method_name_snapshot' => $method->name,
+                            'method_details_snapshot' => $method->snapshotDetails(),
+                            'amount' => $lockedAttempt->amount,
+                            'change_amount' => '0.00',
+                            'paid_at' => now(),
+                            'reference' => $lockedAttempt->provider_reference,
+                            'notes' => 'Midtrans '.strtoupper($lockedAttempt->environment),
+                            'idempotency_key' => 'midtrans:'.$lockedAttempt->getKey(),
+                        ],
+                    );
+
+                app(PostOrderRevenue::class)->handle($order);
+                app(PostPaymentToAccounting::class)->handle($payment);
+                $order->recalculatePayment();
+
+                $lockedAttempt->forceFill([
+                    'status' => OrderGatewayPaymentAttempt::STATUS_SETTLED,
+                    'provider_transaction_id' => $providerStatus['transaction_id'] ?? null,
+                    'payment_type' => $providerStatus['payment_type'] ?? null,
+                    'paid_at' => $providerStatus['settlement_time'] ?? now(),
+                    'failure_reason' => null,
+                ])->save();
+
+                return 'paid';
+            }
+
+            $lockedAttempt->forceFill([
+                'status' => $mappedStatus,
+                'provider_transaction_id' => $providerStatus['transaction_id'] ?? $lockedAttempt->provider_transaction_id,
+                'payment_type' => $providerStatus['payment_type'] ?? $lockedAttempt->payment_type,
+                'failure_reason' => in_array($mappedStatus, [
+                    OrderGatewayPaymentAttempt::STATUS_FAILED,
+                    OrderGatewayPaymentAttempt::STATUS_EXPIRED,
+                    OrderGatewayPaymentAttempt::STATUS_CANCELLED,
+                ], true) ? (string) ($providerStatus['status_message'] ?? $mappedStatus) : null,
+            ])->save();
+
+            return $mappedStatus;
+        });
+    }
+}

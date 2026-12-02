@@ -1,0 +1,164 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Tenant;
+use App\Models\TenantPaymentGatewayConfiguration;
+use App\Services\PaymentGateways\MidtransTenantGatewayClient;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class TenantMidtransPaymentGatewayTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Http::preventStrayRequests();
+    }
+
+    public function test_tenant_gateway_credentials_are_encrypted_at_rest_and_hidden_from_serialization(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $configuration = TenantPaymentGatewayConfiguration::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'server_key' => 'SB-server-secret',
+            'client_key' => 'SB-client-public',
+            'signature_secret_key' => 'SB-signature-secret',
+        ]);
+
+        $stored = DB::table('tenant_payment_gateway_configurations')
+            ->where('id', $configuration->id)
+            ->first();
+
+        $this->assertNotSame('SB-server-secret', $stored->server_key);
+        $this->assertNotSame('SB-client-public', $stored->client_key);
+        $this->assertNotSame('SB-signature-secret', $stored->signature_secret_key);
+        $this->assertSame('SB-server-secret', $configuration->fresh()->server_key);
+        $this->assertArrayNotHasKey('server_key', $configuration->toArray());
+        $this->assertArrayNotHasKey('client_key', $configuration->toArray());
+        $this->assertArrayNotHasKey('signature_secret_key', $configuration->toArray());
+    }
+
+    public function test_each_tenant_can_store_independent_sandbox_and_production_credentials(): void
+    {
+        $firstTenant = Tenant::factory()->create();
+        $secondTenant = Tenant::factory()->create();
+
+        foreach ([
+            [$firstTenant, 'sandbox', 'first-sandbox'],
+            [$firstTenant, 'production', 'first-production'],
+            [$secondTenant, 'sandbox', 'second-sandbox'],
+        ] as [$tenant, $environment, $key]) {
+            TenantPaymentGatewayConfiguration::query()->create([
+                'tenant_id' => $tenant->id,
+                'provider' => 'midtrans',
+                'environment' => $environment,
+                'server_key' => $key,
+                'client_key' => $key.'-client',
+                'signature_secret_key' => $key.'-signature',
+            ]);
+        }
+
+        $this->assertSame(3, TenantPaymentGatewayConfiguration::query()->count());
+        $this->assertSame(
+            'first-production',
+            TenantPaymentGatewayConfiguration::query()
+                ->where('tenant_id', $firstTenant->id)
+                ->where('environment', 'production')
+                ->value('server_key'),
+        );
+        $this->assertSame(
+            'second-sandbox',
+            TenantPaymentGatewayConfiguration::query()
+                ->where('tenant_id', $secondTenant->id)
+                ->where('environment', 'sandbox')
+                ->value('server_key'),
+        );
+    }
+
+    public function test_it_creates_snap_session_using_the_selected_tenant_server_key(): void
+    {
+        $configuration = $this->configuration('sandbox');
+
+        Http::fake([
+            'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
+                'token' => 'snap-token-tenant-a',
+                'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token-tenant-a',
+            ], 201),
+        ]);
+
+        $result = app(MidtransTenantGatewayClient::class)->createSnapTransaction($configuration, [
+            'transaction_details' => [
+                'order_id' => 'LND-1-01JXYZ',
+                'gross_amount' => 125000,
+            ],
+        ]);
+
+        $this->assertSame('snap-token-tenant-a', $result['token']);
+        $this->assertSame(
+            'https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token-tenant-a',
+            $result['redirect_url'],
+        );
+
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://app.sandbox.midtrans.com/snap/v1/transactions'
+            && $request->hasHeader('Authorization', 'Basic '.base64_encode('sandbox-server-secret:'))
+            && $request['transaction_details']['order_id'] === 'LND-1-01JXYZ'
+            && $request['transaction_details']['gross_amount'] === 125000);
+    }
+
+    public function test_connection_check_accepts_midtrans_payment_not_found_response_as_valid_credentials(): void
+    {
+        $configuration = $this->configuration('sandbox');
+
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/GTW-*/status' => Http::response([
+                'status_code' => '404',
+                'status_message' => 'Payment not found',
+            ], 404),
+        ]);
+
+        $this->assertTrue(app(MidtransTenantGatewayClient::class)->testConnection($configuration));
+    }
+
+    public function test_webhook_signature_uses_tenant_signature_secret_key(): void
+    {
+        $configuration = $this->configuration('sandbox');
+        $payload = [
+            'order_id' => 'LND-1-01JXYZ',
+            'status_code' => '200',
+            'gross_amount' => '125000.00',
+        ];
+        $payload['signature_key'] = hash(
+            'sha512',
+            $payload['order_id'].$payload['status_code'].$payload['gross_amount'].'sandbox-signature-secret',
+        );
+
+        $client = app(MidtransTenantGatewayClient::class);
+
+        $this->assertTrue($client->verifyWebhook($configuration, $payload));
+        $this->assertFalse($client->verifyWebhook($configuration, [...$payload, 'gross_amount' => '1.00']));
+    }
+
+    private function configuration(string $environment): TenantPaymentGatewayConfiguration
+    {
+        $tenant = Tenant::factory()->create();
+
+        return TenantPaymentGatewayConfiguration::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'midtrans',
+            'environment' => $environment,
+            'server_key' => 'sandbox-server-secret',
+            'client_key' => 'sandbox-client-public',
+            'signature_secret_key' => 'sandbox-signature-secret',
+            'is_active' => true,
+        ]);
+    }
+}
