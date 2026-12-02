@@ -374,7 +374,7 @@ class PaymentGatewaySettings extends Page implements HasSchemas
         return $this->lastTestStatus === 'connected'
             && filled($this->testedConfigurationFingerprint)
             && hash_equals(
-                $this->configurationFingerprint($data, $configuration),
+                $this->configurationFingerprint($configuration),
                 $this->testedConfigurationFingerprint,
             );
     }
