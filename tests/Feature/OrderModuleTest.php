@@ -104,7 +104,7 @@ class OrderModuleTest extends TestCase
         Filament::setTenant($branch ?? $this->branch);
     }
 
-    public function test_order_is_automatically_assigned_when_outlet_has_one_active_workshop(): void
+    public function test_order_uses_the_outlet_default_workshop_when_only_one_is_mapped(): void
     {
         $workshop = Branch::factory()->for($this->tenant)->create([
             'code' => 'WSH-01',
@@ -112,12 +112,13 @@ class OrderModuleTest extends TestCase
         ]);
         $this->branch->syncWorkshops([$workshop->id]);
 
+        $this->assertSame($workshop->id, $this->branch->fresh()->default_workshop_id);
         $order = $this->makeOrder();
 
         $this->assertSame($workshop->id, $order->workshop_id);
     }
 
-    public function test_order_requires_an_explicit_workshop_when_outlet_has_multiple_workshops(): void
+    public function test_order_requires_a_default_workshop_when_multiple_workshops_are_mapped(): void
     {
         $firstWorkshop = Branch::factory()->for($this->tenant)->create([
             'code' => 'WSH-01',
@@ -131,20 +132,42 @@ class OrderModuleTest extends TestCase
 
         try {
             $this->makeOrder();
-            $this->fail('An order must require an explicit workshop when multiple workshops are mapped.');
+            $this->fail('An order must not be created until a default workshop is configured.');
         } catch (DomainException $exception) {
-            $this->assertSame('Pilih workshop tujuan untuk order ini.', $exception->getMessage());
+            $this->assertSame('Atur workshop default pada Pengaturan Cabang sebelum membuat order.', $exception->getMessage());
         }
 
-        $order = app(CreateOrderAction::class)->handle(
-            branch: $this->branch,
-            user: $this->staff('cashier'),
-            customerId: $this->customer->id,
-            items: [['service_id' => $this->service->id, 'quantity' => 1]],
-            workshopId: $secondWorkshop->id,
-        );
+        $this->branch->forceFill(['default_workshop_id' => $secondWorkshop->id])->save();
+        $order = $this->makeOrder();
 
         $this->assertSame($secondWorkshop->id, $order->workshop_id);
+    }
+
+    public function test_order_cannot_override_the_outlet_default_workshop(): void
+    {
+        $firstWorkshop = Branch::factory()->for($this->tenant)->create([
+            'code' => 'WSH-01',
+            'is_workshop' => true,
+        ]);
+        $secondWorkshop = Branch::factory()->for($this->tenant)->create([
+            'code' => 'WSH-02',
+            'is_workshop' => true,
+        ]);
+        $this->branch->syncWorkshops([$firstWorkshop->id, $secondWorkshop->id]);
+        $this->branch->forceFill(['default_workshop_id' => $firstWorkshop->id])->save();
+
+        try {
+            app(CreateOrderAction::class)->handle(
+                branch: $this->branch,
+                user: $this->staff('cashier'),
+                customerId: $this->customer->id,
+                items: [['service_id' => $this->service->id, 'quantity' => 1]],
+                workshopId: $secondWorkshop->id,
+            );
+            $this->fail('An order must not override the outlet default workshop.');
+        } catch (DomainException $exception) {
+            $this->assertSame('Workshop tujuan order mengikuti pengaturan default outlet.', $exception->getMessage());
+        }
     }
 
     public function test_order_cannot_be_assigned_to_a_workshop_not_mapped_to_its_outlet(): void
