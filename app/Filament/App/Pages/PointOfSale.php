@@ -698,7 +698,7 @@ class PointOfSale extends Page implements HasForms
         $this->paymentMode = ! $hasPaymentMethod && BigDecimal::of($this->grandTotal())->isGreaterThan(0)
             ? 'pay_later'
             : 'full';
-        $this->paymentChannel = $defaultMethodId !== null ? 'manual' : 'gateway';
+        $this->paymentChannel = $defaultMethodId !== null || $defaultGatewayMethodId === null ? 'manual' : 'gateway';
         $this->gatewayPaymentMethodId = $defaultGatewayMethodId;
         $this->gatewayPaymentAmount = $this->paymentChannel === 'gateway' && $this->paymentMode === 'full'
             ? $this->grandTotal()
