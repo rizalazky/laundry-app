@@ -62,14 +62,18 @@ class TenantPaymentMethodCatalogTest extends TestCase
             ->keyBy('code');
 
         $this->assertSame(
-            ['cash', 'edc_credit', 'edc_debit', 'qris', 'transfer'],
+            ['cash', 'edc_credit', 'edc_debit', 'midtrans', 'qris', 'transfer'],
             $methods->keys()->all(),
         );
 
-        $this->assertTrue($methods->every(fn (TenantPaymentMethod $method): bool => $method->is_builtin
+        $this->assertTrue($methods->except('midtrans')->every(fn (TenantPaymentMethod $method): bool => $method->is_builtin
             && $method->is_active
             && $method->available_to_all_branches
             && $method->processing_type === 'manual'));
+
+        $this->assertTrue($methods['midtrans']->is_builtin);
+        $this->assertFalse($methods['midtrans']->is_active);
+        $this->assertSame('gateway', $methods['midtrans']->processing_type);
     }
 
     public function test_payment_ledger_keeps_method_name_and_details_snapshot_after_catalog_edit(): void
