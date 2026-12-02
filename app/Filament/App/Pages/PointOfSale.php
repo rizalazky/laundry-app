@@ -120,6 +120,11 @@ class PointOfSale extends Page implements HasForms
         return [];
     }
 
+    public function getHeading(): string
+    {
+        return $this->currentBranchName();
+    }
+
     public function mount(): void
     {
         abort_unless(static::canAccess(), 403);
@@ -141,7 +146,7 @@ class PointOfSale extends Page implements HasForms
         return $schema
             ->components([
                 Select::make('customerId')
-                    ->label(false)
+                    ->hiddenLabel()
                     ->placeholder('Cari nama atau nomor HP pelanggan...')
                     ->searchable()
                     ->allowHtml()
@@ -595,6 +600,24 @@ class PointOfSale extends Page implements HasForms
             'quantity' => '1.00',
             'notes' => '',
         ];
+    }
+
+    public function adjustCartQuantity(string $lineKey, int $direction): void
+    {
+        $this->ensureCustomerSelected();
+        $lineKey = $this->resolveCartLineKey($lineKey);
+
+        if ($lineKey === null || ! in_array($direction, [-1, 1], true)) {
+            return;
+        }
+
+        $service = $this->availableService((int) $this->cart[$lineKey]['service_id']);
+        $current = (float) ($this->cart[$lineKey]['quantity'] ?? 1);
+        $step = $service->unit === ServiceUnit::Piece ? 1.0 : 0.5;
+        $minimum = $service->unit === ServiceUnit::Piece ? 1.0 : 0.01;
+        $next = max($minimum, round($current + ($step * $direction), 2));
+
+        $this->updateQuantity($lineKey, number_format($next, 2, '.', ''));
     }
 
     public function updateQuantity(string|int $lineKey, mixed $quantity): void
