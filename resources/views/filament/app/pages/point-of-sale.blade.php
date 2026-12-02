@@ -66,7 +66,7 @@
                                 </div>
                                 <div>
                                     <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Spesifikasi (opsional)</label>
-                                    <textarea rows="3" maxlength="5000" wire:model="serviceFormNotes" class="w-full rounded-lg border-gray-300 text-sm shadow-sm dark:border-gray-700 dark:bg-gray-950" placeholder="Contoh: pisahkan pakaian putih, noda di bagian kerah..."></textarea>
+                                    {{ $this->serviceEditorForm }}
                                     @error('serviceFormNotes') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
                                 </div>
                             </div>
