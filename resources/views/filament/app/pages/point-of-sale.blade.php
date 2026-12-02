@@ -355,6 +355,64 @@
                             @endif
                         </div>
                     @endif
+                    <section class="space-y-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900/40">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h3 class="font-semibold text-gray-950 dark:text-white">Pratinjau nota</h3>
+                                <p class="text-xs text-gray-500 dark:text-gray-400">Tampilan struk 80mm yang akan dibuka saat dicetak.</p>
+                            </div>
+                            <a href="{{ $this->receiptUrl($order) }}" target="_blank" rel="noopener noreferrer" class="text-sm font-medium text-primary-600 hover:underline dark:text-primary-400">Buka nota penuh</a>
+                        </div>
+                        <iframe
+                            title="Pratinjau nota {{ $order->invoice_no }}"
+                            src="{{ $this->receiptUrl($order) }}"
+                            loading="lazy"
+                            class="h-[560px] w-full rounded-lg border border-gray-200 bg-white dark:border-gray-700"
+                        ></iframe>
+                    </section>
+
+                    <section class="space-y-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900/40">
+                        <div>
+                            <h3 class="font-semibold text-gray-950 dark:text-white">Label produksi</h3>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">Cetak label sesuai pembagian paket produksi order ini.</p>
+                        </div>
+                        @php($productionPackages = $this->productionPackages($order))
+                        @if ($productionPackages->isNotEmpty())
+                            <div class="grid gap-2 sm:grid-cols-2">
+                                @foreach ($productionPackages as $package)
+                                    <a
+                                        href="{{ route('orders.packages.label', ['order' => $order, 'package' => $package]) }}"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        class="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800"
+                                    >
+                                        <span>{{ $package->code }} · {{ $package->name }}</span>
+                                        <span class="shrink-0 text-xs text-gray-500">{{ $package->items_count }} item</span>
+                                    </a>
+                                @endforeach
+                            </div>
+                        @else
+                            <p class="rounded-lg bg-gray-50 p-3 text-sm text-gray-600 dark:bg-gray-800 dark:text-gray-300">Belum ada paket produksi untuk order ini. Paket dapat diatur dari halaman detail order.</p>
+                        @endif
+                    </section>
+
+                    <section class="rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900/40">
+                        <h3 class="font-semibold text-gray-950 dark:text-white">Kirim informasi ke pelanggan</h3>
+                        @if ($whatsappUrl = $this->whatsappUrl($order))
+                            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Pesan WhatsApp sudah disiapkan dengan nomor nota, total, status pembayaran, estimasi selesai, dan link tracking yang masih aktif.</p>
+                            <a
+                                href="{{ $whatsappUrl }}"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#16a34a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#15803d]"
+                            >
+                                <x-filament::icon icon="heroicon-o-chat-bubble-left-right" class="h-4 w-4" /> Kirim via WhatsApp
+                            </a>
+                        @else
+                            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Nomor WhatsApp pelanggan belum tersedia. Lengkapi nomor HP pelanggan untuk mengirim informasi order.</p>
+                        @endif
+                    </section>
+
                     <div class="flex flex-col-reverse justify-center gap-2 sm:flex-row">
                         <x-filament::button type="button" color="gray" outlined wire:click="startNewOrder">Buat order berikutnya</x-filament::button>
                         <a href="{{ $this->receiptUrl($order) }}" target="_blank" rel="noopener" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-success-600 px-4 py-2 text-sm font-semibold text-white hover:bg-success-700">

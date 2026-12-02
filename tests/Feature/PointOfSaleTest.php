@@ -28,6 +28,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use App\Actions\Orders\RecordPayment;
+use App\Actions\Orders\ManageOrderPackages;
 use DomainException;
 use Tests\TestCase;
 
@@ -1028,6 +1029,73 @@ class PointOfSaleTest extends TestCase
         $this->assertSame(OrderGatewayPaymentAttempt::STATUS_PENDING, $attempt->fresh()->status);
         $this->assertSame('0.00', $order->fresh()->paid_amount);
         $this->assertSame(0, $order->payments()->count());
+    }
+
+
+
+    public function test_pos_result_shows_receipt_preview_package_labels_and_prefilled_whatsapp_message(): void
+    {
+        $cashier = $this->actAsCashier();
+
+        $page = Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('createOrder')
+            ->assertHasNoErrors()
+            ->assertSet('checkoutStep', 'result');
+
+        $order = Order::query()->sole();
+        $item = $order->items()->sole();
+        $owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
+
+        auth()->logout();
+
+        app(ManageOrderPackages::class)->handle(
+            order: $order,
+            packages: [[
+                'name' => 'Paket Harian',
+                'item_ids' => [(int) $item->getKey()],
+            ]],
+            user: $owner,
+        );
+
+        $this->actingAs($cashier);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($this->branch);
+
+        $package = $order->packages()->sole();
+
+        $page->call('refreshOrderResult')
+            ->assertSee('Pratinjau nota')
+            ->assertSee(route('orders.receipt', $order), false)
+            ->assertSee('Paket Harian')
+            ->assertSee(route('orders.packages.label', ['order' => $order, 'package' => $package]), false)
+            ->assertSee('Kirim via WhatsApp')
+            ->assertSee('https://wa.me/6281234567890?text=', false);
+
+        $whatsappUrl = $page->instance()->whatsappUrl($order);
+        $this->assertNotNull($whatsappUrl);
+        parse_str((string) parse_url($whatsappUrl, PHP_URL_QUERY), $query);
+        $this->assertStringContainsString($order->invoice_no, $query['text']);
+        $this->assertStringContainsString(
+            route('customer.orders.track', ['token' => $order->tracking_token]),
+            $query['text'],
+        );
+    }
+
+    public function test_pos_result_explains_when_customer_whatsapp_number_and_production_packages_are_missing(): void
+    {
+        $this->customer->update(['phone' => null]);
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('createOrder')
+            ->assertHasNoErrors()
+            ->assertSee('Belum ada paket produksi untuk order ini.')
+            ->assertSee('Nomor WhatsApp pelanggan belum tersedia.')
+            ->assertDontSee('wa.me');
     }
 
 }

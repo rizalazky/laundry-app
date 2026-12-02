@@ -13,6 +13,7 @@ use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\CustomerMembership;
 use App\Models\Order;
+use App\Models\OrderPackage;
 use App\Models\Service;
 use App\Models\TenantPaymentMethod;
 use App\Models\User;
@@ -1172,6 +1173,50 @@ class PointOfSale extends Page implements HasForms
         );
 
         return route('orders.receipt', $order);
+    }
+
+    /**
+     * @return \Illuminate\Database\Eloquent\Collection<int, OrderPackage>
+     */
+    public function productionPackages(Order $order): \Illuminate\Database\Eloquent\Collection
+    {
+        $this->receiptUrl($order);
+
+        return $order->packages()
+            ->whereHas('items')
+            ->withCount('items')
+            ->get();
+    }
+
+    public function whatsappUrl(Order $order): ?string
+    {
+        $this->receiptUrl($order);
+
+        $phone = Customer::normalizePhone($order->customer?->phone);
+
+        if ($phone === null) {
+            return null;
+        }
+
+        $message = [
+            'Halo '.($order->customer?->name ?? 'Pelanggan').', order laundry Anda telah kami terima.',
+            'No. order: '.$order->invoice_no,
+            'Total: Rp '.number_format((float) $order->total, 0, ',', '.'),
+            'Status pembayaran: '.$order->payment_status->label(),
+        ];
+
+        if ($order->due_at !== null) {
+            $message[] = 'Estimasi selesai: '.$order->due_at->format('d/m/Y H:i');
+        }
+
+        if ($order->tracking_revoked_at === null
+            && ($order->tracking_expires_at === null || $order->tracking_expires_at->isFuture())) {
+            $message[] = 'Cek status cucian: '.route('customer.orders.track', ['token' => $order->tracking_token]);
+        }
+
+        $message[] = 'Terima kasih telah mempercayakan laundry Anda kepada '.$order->tenant->name.'.';
+
+        return 'https://wa.me/'.$phone.'?text='.rawurlencode(implode("\n", $message));
     }
 
     /**
