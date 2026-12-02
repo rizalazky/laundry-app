@@ -147,7 +147,7 @@
                                 <span class="font-semibold text-gray-900 dark:text-white">Subtotal</span>
                                 <span class="text-xl font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $this->subtotal(), 0, ',', '.') }}</span>
                             </div>
-                            <x-filament::button type="button" size="xl" class="w-full" wire:click="continueToSummary" :disabled="count($this->cartLines()) === 0">Lanjut ke Ringkasan</x-filament::button>
+                            <x-filament::button type="button" size="xl" class="w-full" wire:click="continueToSummary" :disabled="count($this->cartLines()) === 0">Lanjut checkout</x-filament::button>
                         </div>
                     </div>
                 </div>
