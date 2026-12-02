@@ -842,6 +842,7 @@ class PointOfSale extends Page implements HasForms
             ->where('tenant_id', $branch->tenant_id)
             ->where('is_active', true)
             ->where('processing_type', 'manual')
+            ->orderByRaw("CASE WHEN code = 'cash' THEN 0 ELSE 1 END")
             ->orderBy('name')
             ->get()
             ->filter(fn (TenantPaymentMethod $method): bool => $method->isAvailableAt($branch))
