@@ -30,7 +30,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['tenant_id', 'order_id', 'status'], 'order_gateway_order_status_idx');
-            $table->index(['tenant_id', 'provider', 'environment', 'status']);
+            $table->index(['tenant_id', 'provider', 'environment', 'status'], 'order_gateway_attempt_status_idx');
         });
     }
 
