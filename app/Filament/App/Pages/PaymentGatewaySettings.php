@@ -18,7 +18,6 @@ use Filament\\Schemas\\Concerns\\InteractsWithSchemas;
 use Filament\\Schemas\\Concerns\\RestrictsFileUploadsToSchemaComponents;
 use Filament\\Schemas\\Contracts\\HasSchemas;
 use Filament\\Schemas\\Schema;
-use Illuminate\\Http\\Client\\ConnectionException;
 use Illuminate\\Support\\Facades\\Auth;
 use Illuminate\\Support\\Facades\\DB;
 use RuntimeException;
@@ -257,7 +256,7 @@ class PaymentGatewaySettings extends Page implements HasSchemas
 
         try {
             $connected = app(MidtransTenantGatewayClient::class)->testConnection($configuration);
-        } catch (ConnectionException|RuntimeException|Throwable) {
+        } catch (Throwable) {
             $connected = false;
         }
 
