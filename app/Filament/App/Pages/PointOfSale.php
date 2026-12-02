@@ -390,7 +390,7 @@ class PointOfSale extends Page implements HasForms
             if ($this->paymentChannel === 'gateway') {
                 try {
                     BigDecimal::of($this->gatewayPaymentAmount)->toScale(0, RoundingMode::Unnecessary);
-                } catch (\\Throwable) {
+                } catch (\Throwable) {
                     throw ValidationException::withMessages([
                         'gatewayPaymentAmount' => 'Nominal pembayaran Snap harus berupa bilangan bulat IDR.',
                     ]);
@@ -1059,7 +1059,7 @@ class PointOfSale extends Page implements HasForms
             if ($gatewayMethod !== null) {
                 try {
                     BigDecimal::of($gatewayAmount)->toScale(0, RoundingMode::Unnecessary);
-                } catch (\\Throwable) {
+                } catch (\Throwable) {
                     throw ValidationException::withMessages([
                         'gatewayPaymentAmount' => 'Nominal pembayaran Snap harus berupa bilangan bulat IDR.',
                     ]);
