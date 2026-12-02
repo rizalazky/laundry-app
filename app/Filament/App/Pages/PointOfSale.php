@@ -1283,7 +1283,7 @@ class PointOfSale extends Page implements HasForms
         ], true)) {
             try {
                 app(TenantOrderMidtransPaymentService::class)->refreshStatus($attempt, Auth::user());
-            } catch (\\Throwable $exception) {
+            } catch (\Throwable $exception) {
                 report($exception);
 
                 Notification::make()
