@@ -151,6 +151,8 @@ class PointOfSaleTest extends TestCase
             ->call('beginAddService', $this->service->id)
             ->assertSet('selectedServiceId', $this->service->id)
             ->assertSee('Cuci Kiloan')
+            ->assertSee('serviceEditorForm', false)
+            ->assertDontSee('<textarea', false)
             ->assertSee('aria-modal="true"', false)
             ->set('serviceFormQuantity', '2.5')
             ->set('serviceFormNotes', 'Pisahkan pakaian putih')
