@@ -569,6 +569,11 @@ class PointOfSale extends Page implements HasForms
             ->send();
     }
 
+    public function clearServicePhotos(): void
+    {
+        $this->serviceFormPhotos = [];
+    }
+
     private function resetServiceEditor(): void
     {
         $this->selectedServiceId = null;
