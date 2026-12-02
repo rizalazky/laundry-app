@@ -66,18 +66,45 @@ class TenantOrderMidtransPaymentService
 
         $providerReference = 'LND-'.$order->tenant_id.'-'.Str::ulid();
 
-        $attempt = OrderGatewayPaymentAttempt::query()->create([
-            'tenant_id' => $order->tenant_id,
-            'branch_id' => $order->branch_id,
-            'order_id' => $order->getKey(),
-            'payment_method_id' => $method->getKey(),
-            'provider' => TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS,
-            'environment' => $configuration->environment,
-            'provider_reference' => $providerReference,
-            'amount' => (string) $amount,
-            'currency' => 'IDR',
-            'status' => OrderGatewayPaymentAttempt::STATUS_CREATING,
-        ]);
+        $attempt = DB::transaction(function () use ($order, $method, $configuration, $providerReference, $amount): OrderGatewayPaymentAttempt {
+            $lockedOrder = Order::query()
+                ->withoutGlobalScope('tenant')
+                ->where('tenant_id', $order->tenant_id)
+                ->whereKey($order->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedOrder->status === OrderStatus::Cancelled
+                || BigDecimal::of($lockedOrder->balanceDue())->isLessThan($amount)) {
+                throw new RuntimeException('Sisa tagihan order sudah berubah. Muat ulang order sebelum membuat pembayaran.');
+            }
+
+            $activeAttemptExists = OrderGatewayPaymentAttempt::query()
+                ->where('tenant_id', $lockedOrder->tenant_id)
+                ->where('order_id', $lockedOrder->getKey())
+                ->whereIn('status', [
+                    OrderGatewayPaymentAttempt::STATUS_CREATING,
+                    OrderGatewayPaymentAttempt::STATUS_PENDING,
+                ])
+                ->exists();
+
+            if ($activeAttemptExists) {
+                throw new RuntimeException('Masih ada pembayaran Midtrans yang menunggu penyelesaian untuk order ini.');
+            }
+
+            return OrderGatewayPaymentAttempt::query()->create([
+                'tenant_id' => $lockedOrder->tenant_id,
+                'branch_id' => $lockedOrder->branch_id,
+                'order_id' => $lockedOrder->getKey(),
+                'payment_method_id' => $method->getKey(),
+                'provider' => TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS,
+                'environment' => $configuration->environment,
+                'provider_reference' => $providerReference,
+                'amount' => (string) $amount,
+                'currency' => 'IDR',
+                'status' => OrderGatewayPaymentAttempt::STATUS_CREATING,
+            ]);
+        });
 
         try {
             $snap = $this->gateway->createSnapTransaction($configuration, [
