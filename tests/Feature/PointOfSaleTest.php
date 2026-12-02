@@ -145,7 +145,7 @@ class PointOfSaleTest extends TestCase
             ->call('selectCustomer', $this->customer->id)
             ->assertSee('Cari layanan...')
             ->assertDontSee('Cuci Kiloan')
-            ->call('openServiceSearch')
+            ->set('serviceSearchOpen', true)
             ->set('serviceSearch', 'Cuci')
             ->assertSee('Cuci Kiloan')
             ->call('beginAddService', $this->service->id)
@@ -396,7 +396,7 @@ class PointOfSaleTest extends TestCase
             ->assertSet('customerId', Customer::query()->where('name', 'Pelanggan Walk In')->value('id'))
             ->assertSee('Cari layanan...')
             ->assertDontSee('Cuci Kiloan')
-            ->call('openServiceSearch')
+            ->set('serviceSearchOpen', true)
             ->set('serviceSearch', 'Cuci')
             ->assertSee('Cuci Kiloan');
 
@@ -497,7 +497,7 @@ class PointOfSaleTest extends TestCase
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->assertDontSee($this->service->name)
-            ->call('openServiceSearch')
+            ->set('serviceSearchOpen', true)
             ->set('serviceSearch', 'Cuci')
             ->assertSee($this->service->name)
             ->assertDontSee($inactive->name)
