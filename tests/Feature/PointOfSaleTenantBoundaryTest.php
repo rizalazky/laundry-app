@@ -97,10 +97,14 @@ class PointOfSaleTenantBoundaryTest extends TestCase
 
     public function test_order_creation_rejects_a_foreign_tenant_workshop_assignment(): void
     {
+        auth()->logout();
+
         $foreignTenant = Tenant::factory()->create();
         $foreignWorkshop = Branch::factory()->for($foreignTenant)->create([
             'is_workshop' => true,
         ]);
+
+        $this->actAsCashier();
 
         $this->expectException(DomainException::class);
 
