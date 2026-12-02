@@ -90,6 +90,36 @@ class PointOfSaleTest extends TestCase
             ->firstOrFail();
     }
 
+    public function test_pos_checkout_uses_dedicated_stages_and_preserves_order_state_between_them(): void
+    {
+        $this->actAsCashier();
+
+        $page = Livewire::test(PointOfSale::class)
+            ->assertSet('checkoutStep', 'customer')
+            ->call('selectCustomer', $this->customer->id)
+            ->assertSet('checkoutStep', 'cart')
+            ->call('addToCart', $this->service->id)
+            ->call('continueToSummary')
+            ->assertSet('checkoutStep', 'summary')
+            ->assertSee('Ringkasan order')
+            ->call('continueToPayment')
+            ->assertSet('checkoutStep', 'payment')
+            ->assertSet('paymentModalOpen', true)
+            ->assertSee('Pilihan pembayaran')
+            ->call('continueToConfirmation')
+            ->assertSet('checkoutStep', 'confirmation')
+            ->assertSee('Konfirmasi order')
+            ->assertSet('customerId', $this->customer->id)
+            ->assertSet('cart', fn (array $cart): bool => count($cart) === 1)
+            ->call('createOrder')
+            ->assertHasNoErrors()
+            ->assertSet('checkoutStep', 'result')
+            ->assertSee('Order berhasil dibuat');
+
+        $this->assertSame(1, Order::query()->count());
+        $this->assertNotNull($page->get('lastCreatedOrderId'));
+    }
+
     public function test_pos_requires_a_customer_before_showing_the_service_catalog(): void
     {
         $this->actAsCashier();
@@ -227,6 +257,7 @@ class PointOfSaleTest extends TestCase
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
+            ->call('continueToSummary')
             ->set('voucherCode', 'HEMAT10')
             ->assertSee('Diskon Membership')
             ->assertSee('Gold')
@@ -406,24 +437,21 @@ class PointOfSaleTest extends TestCase
             ->assertSee($order->invoice_no);
     }
 
-    public function test_mobile_cart_action_closes_before_opening_the_payment_modal(): void
+    public function test_cart_stage_advances_to_summary_and_payment_stage_is_dedicated(): void
     {
         $this->actAsCashier();
 
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
-            ->mountAction('cart')
-            ->assertSee('Lanjut Pembayaran')
-            ->assertSee('close();setTimeout(() => $wire.openPaymentModal(), 200);', false);
-
-        Livewire::test(PointOfSale::class)
-            ->call('selectCustomer', $this->customer->id)
-            ->call('addToCart', $this->service->id)
-            ->call('openPaymentModal')
+            ->assertSee('Lanjut ke Ringkasan')
+            ->call('continueToSummary')
+            ->assertSet('checkoutStep', 'summary')
+            ->assertSee('Ringkasan order')
+            ->call('continueToPayment')
+            ->assertSet('checkoutStep', 'payment')
             ->assertSet('paymentModalOpen', true)
-            ->assertNotDispatched('close-modal')
-            ->assertSee('Pembayaran')
+            ->assertSee('Pilihan pembayaran')
             ->assertSee('Total tagihan')
             ->assertSee('Total dibayar')
             ->assertSee('Sisa tagihan');
