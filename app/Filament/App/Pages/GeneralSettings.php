@@ -5,14 +5,23 @@ namespace App\Filament\App\Pages;
 use App\Models\User;
 use App\Services\EntitlementService;
 use DateTimeZone;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Concerns\InteractsWithSchemas;
+use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rule;
 use UnitEnum;
 
-class GeneralSettings extends Page
+class GeneralSettings extends Page implements HasSchemas
 {
+    use InteractsWithSchemas;
+
     protected string $view = 'filament.app.pages.general-settings';
 
     protected static ?string $slug = 'pengaturan-umum';
@@ -23,15 +32,7 @@ class GeneralSettings extends Page
 
     protected static ?int $navigationSort = 10;
 
-    public string $timezone = 'Asia/Jakarta';
-
-    public string $dateFormat = 'd/m/Y';
-
-    public string $invoicePrefix = '';
-
-    public int $defaultEstimationHours = 24;
-
-    public bool $allowPartialPayment = true;
+    public ?array $data = [];
 
     /** @var array<string, string> */
     public array $timezoneOptions = [];
@@ -72,18 +73,78 @@ class GeneralSettings extends Page
 
         abort_unless($user !== null, 403);
 
-        $tenant = $user->tenant;
-        $settings = $tenant->generalSettings();
-
-        $this->timezone = $settings['timezone'];
-        $this->dateFormat = $settings['date_format'];
-        $this->invoicePrefix = $settings['invoice_prefix'] ?? '';
-        $this->defaultEstimationHours = (int) $settings['default_estimation_hours'];
-        $this->allowPartialPayment = (bool) $settings['allow_partial_payment'];
+        $settings = $user->tenant->generalSettings();
 
         $this->timezoneOptions = collect(DateTimeZone::listIdentifiers())
             ->mapWithKeys(fn (string $timezone): array => [$timezone => $timezone])
             ->all();
+
+        $this->form->fill([
+            'timezone' => $settings['timezone'],
+            'dateFormat' => $settings['date_format'],
+            'invoicePrefix' => $settings['invoice_prefix'] ?? '',
+            'defaultEstimationHours' => (int) $settings['default_estimation_hours'],
+            'allowPartialPayment' => (bool) $settings['allow_partial_payment'],
+        ]);
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Section::make('Regional')
+                    ->description('Atur zona waktu dan format tanggal yang digunakan dalam tampilan aplikasi perusahaan.')
+                    ->schema([
+                        Grid::make(2)
+                            ->schema([
+                                Select::make('timezone')
+                                    ->label('Zona Waktu')
+                                    ->options($this->timezoneOptions)
+                                    ->searchable()
+                                    ->native(false)
+                                    ->required(),
+                                Select::make('dateFormat')
+                                    ->label('Format Tanggal')
+                                    ->options([
+                                        'd/m/Y' => 'DD/MM/YYYY (22/11/2026)',
+                                        'd-m-Y' => 'DD-MM-YYYY (22-11-2026)',
+                                        'm/d/Y' => 'MM/DD/YYYY (11/22/2026)',
+                                        'Y-m-d' => 'YYYY-MM-DD (2026-11-22)',
+                                    ])
+                                    ->native(false)
+                                    ->required(),
+                            ]),
+                    ]),
+                Section::make('Transaksi & Operasional')
+                    ->description('Konfigurasi default yang digunakan ketika membuat order baru.')
+                    ->schema([
+                        TextInput::make('invoicePrefix')
+                            ->label('Prefix Nomor Invoice')
+                            ->placeholder('Kosongkan untuk memakai kode cabang')
+                            ->helperText('Jika diisi, prefix ini ditambahkan sebelum kode cabang agar nomor invoice tetap unik antar cabang. Hanya huruf dan angka.')
+                            ->maxLength(12)
+                            ->regex('/^[A-Za-z0-9]*$/')
+                            ->validationMessages([
+                                'regex' => 'Prefix hanya boleh berisi huruf dan angka.',
+                            ]),
+                        TextInput::make('defaultEstimationHours')
+                            ->label('Estimasi Default (Jam)')
+                            ->helperText('Dipakai sebagai fallback jika layanan dalam order belum memiliki estimasi waktu pengerjaan.')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(1)
+                            ->maxValue(720)
+                            ->required(),
+                    ]),
+                Section::make('Pembayaran')
+                    ->schema([
+                        Toggle::make('allowPartialPayment')
+                            ->label('Izinkan pembayaran sebagian (DP / cicilan)')
+                            ->helperText('Jika dinonaktifkan, order harus dibayar lunas dalam satu pembayaran.')
+                            ->required(),
+                    ]),
+            ])
+            ->statePath('data');
     }
 
     public function save(): void
@@ -98,13 +159,7 @@ class GeneralSettings extends Page
             403,
         );
 
-        $validated = $this->validate([
-            'timezone' => ['required', 'string', Rule::in(DateTimeZone::listIdentifiers())],
-            'dateFormat' => ['required', 'string', Rule::in(['d/m/Y', 'd-m-Y', 'm/d/Y', 'Y-m-d'])],
-            'invoicePrefix' => ['nullable', 'string', 'max:12', 'regex:/^[A-Za-z0-9]*$/'],
-            'defaultEstimationHours' => ['required', 'integer', 'min:1', 'max:720'],
-            'allowPartialPayment' => ['required', 'boolean'],
-        ]);
+        $validated = $this->form->getState();
 
         $tenant = $user->tenant()->firstOrFail();
         app(EntitlementService::class)->assertCanWrite($tenant);
@@ -112,7 +167,9 @@ class GeneralSettings extends Page
         $tenant->updateGeneralSettings([
             'timezone' => $validated['timezone'],
             'date_format' => $validated['dateFormat'],
-            'invoice_prefix' => filled($validated['invoicePrefix']) ? strtoupper($validated['invoicePrefix']) : null,
+            'invoice_prefix' => filled($validated['invoicePrefix'] ?? null)
+                ? strtoupper($validated['invoicePrefix'])
+                : null,
             'default_estimation_hours' => (int) $validated['defaultEstimationHours'],
             'allow_partial_payment' => (bool) $validated['allowPartialPayment'],
         ]);
