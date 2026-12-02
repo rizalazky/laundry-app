@@ -755,6 +755,7 @@ class PointOfSale extends Page implements HasForms
         $discount = BigDecimal::of($this->discountAmount());
         $total = BigDecimal::of($this->grandTotal());
         $paymentTotal = BigDecimal::of($this->paymentTotal());
+        $paymentMode = $this->paymentMode;
 
         if ($discount->isGreaterThan($subtotal)) {
             throw ValidationException::withMessages(['discount' => 'Diskon tidak boleh melebihi subtotal.']);
@@ -787,7 +788,7 @@ class PointOfSale extends Page implements HasForms
         }
 
         try {
-            $order = DB::transaction(function () use ($branch, $customer, $lines, $discount): Order {
+            $order = DB::transaction(function () use ($branch, $customer, $lines, $discount, $paymentMode): Order {
                 $order = app(CreateOrderAction::class)->handle(
                     branch: $branch,
                     user: Auth::user(),
@@ -814,6 +815,7 @@ class PointOfSale extends Page implements HasForms
                             reference: filled($line['reference'] ?? null) ? $line['reference'] : null,
                             notes: 'Pembayaran melalui Kasir POS',
                             idempotencyKey: (string) Str::uuid(),
+                            partOfFullSettlement: $paymentMode === 'full',
                         );
                     }
                 }
