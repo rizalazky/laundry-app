@@ -25,6 +25,9 @@ class Payment extends Model
         'received_by',
         'type',
         'method',
+        'payment_method_id',
+        'method_name_snapshot',
+        'method_details_snapshot',
         'amount',
         'change_amount',
         'paid_at',
@@ -49,6 +52,7 @@ class Payment extends Model
         return [
             'type' => PaymentType::class,
             'method' => PaymentMethod::class,
+            'method_details_snapshot' => 'array',
             'amount' => 'decimal:2',
             'change_amount' => 'decimal:2',
             'paid_at' => 'datetime',
@@ -68,5 +72,16 @@ class Payment extends Model
     public function receiver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'received_by');
+    }
+
+    public function paymentMethod(): BelongsTo
+    {
+        return $this->belongsTo(TenantPaymentMethod::class, 'payment_method_id');
+    }
+
+    public function methodDisplayName(): string
+    {
+        return $this->method_name_snapshot
+            ?: ($this->method?->label() ?? 'Metode tidak diketahui');
     }
 }

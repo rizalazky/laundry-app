@@ -23,6 +23,8 @@ class PostPaymentToAccounting
             PaymentMethod::Qris => '1020',
             PaymentMethod::EdcDebit,
             PaymentMethod::EdcCredit => '1030',
+            // Generic manually received methods default to the cash clearing account.
+            PaymentMethod::Other => '1000',
         };
 
         $order = Order::withoutGlobalScope('tenant')

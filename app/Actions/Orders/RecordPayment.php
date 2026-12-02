@@ -10,6 +10,7 @@ use App\Enums\PaymentType;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Tenant;
+use App\Models\TenantPaymentMethod;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use Brick\Math\BigDecimal;
@@ -35,7 +36,7 @@ class RecordPayment
     public function handle(
         Order $order,
         string|int|float $amount,
-        PaymentMethod $method,
+        PaymentMethod|TenantPaymentMethod $method,
         User $user,
         PaymentType $type = PaymentType::Payment,
         ?CarbonInterface $paidAt = null,
@@ -81,6 +82,37 @@ class RecordPayment
                 }
             }
 
+            $paymentMethod = $method instanceof TenantPaymentMethod
+                ? TenantPaymentMethod::query()
+                    ->withoutGlobalScope('tenant')
+                    ->where('tenant_id', $locked->tenant_id)
+                    ->whereKey($method->getKey())
+                    ->first()
+                : TenantPaymentMethod::query()
+                    ->withoutGlobalScope('tenant')
+                    ->where('tenant_id', $locked->tenant_id)
+                    ->where('code', $method->value)
+                    ->first();
+
+            if ($paymentMethod === null || ($type !== PaymentType::Refund && ! $paymentMethod->is_active)) {
+                throw new DomainException('Metode pembayaran tidak tersedia atau sudah dinonaktifkan.');
+            }
+
+            if ($paymentMethod->processing_type !== 'manual') {
+                throw new DomainException('Metode gateway harus diproses melalui konfirmasi payment gateway.');
+            }
+
+            $branch = $locked->branch()->withoutGlobalScope('tenant')->first();
+
+            if ($branch === null || ($type !== PaymentType::Refund && ! $paymentMethod->isAvailableAt($branch))) {
+                throw new DomainException('Metode pembayaran tidak tersedia di outlet ini.');
+            }
+
+            $methodCategory = $paymentMethod->category;
+            if (! $methodCategory instanceof PaymentMethod) {
+                throw new DomainException('Kategori metode pembayaran tidak valid.');
+            }
+
             if ($locked->status === OrderStatus::Cancelled) {
                 throw new DomainException('Order yang dibatalkan tidak bisa menerima transaksi pembayaran.');
             }
@@ -107,7 +139,10 @@ class RecordPayment
                 'order_id' => $locked->getKey(),
                 'received_by' => $user->getKey(),
                 'type' => $type,
-                'method' => $method,
+                'method' => $methodCategory,
+                'payment_method_id' => $paymentMethod->getKey(),
+                'method_name_snapshot' => $paymentMethod->name,
+                'method_details_snapshot' => $paymentMethod->snapshotDetails(),
                 'amount' => (string) $amount,
                 'change_amount' => '0.00',
                 'paid_at' => $paidAt ?? now(),
@@ -126,7 +161,8 @@ class RecordPayment
                 'invoice_no' => $locked->invoice_no,
                 'branch_id' => $locked->branch_id,
                 'type' => $type->value,
-                'method' => $method->value,
+                'method' => $methodCategory->value,
+                'method_name' => $paymentMethod->name,
                 'amount' => $payment->amount,
                 'paid_at' => $payment->paid_at?->toISOString(),
                 'reference' => $payment->reference,

@@ -2,7 +2,6 @@
 
 namespace App\Filament\App\Resources\Orders\RelationManagers;
 
-use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
 use App\Models\Payment;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -37,9 +36,20 @@ class PaymentsRelationManager extends RelationManager
                     ->formatStateUsing(fn (PaymentType $state): string => $state->label())
                     ->color(fn (PaymentType $state): string => $state->color()),
 
-                TextColumn::make('method')
+                TextColumn::make('method_name_snapshot')
                     ->label('Metode')
-                    ->formatStateUsing(fn (PaymentMethod $state): string => $state->label()),
+                    ->state(fn (Payment $record): string => $record->methodDisplayName()),
+
+                TextColumn::make('method_details_snapshot')
+                    ->label('Detail Metode')
+                    ->state(fn (Payment $record): string => implode(' · ', array_filter([
+                        $record->method_details_snapshot['bank_name'] ?? null,
+                        $record->method_details_snapshot['account_number'] ?? null,
+                        $record->method_details_snapshot['account_holder'] ?? null,
+                        $record->method_details_snapshot['instructions'] ?? null,
+                    ])))
+                    ->placeholder('—')
+                    ->limit(50),
 
                 TextColumn::make('amount')
                     ->label('Nominal')

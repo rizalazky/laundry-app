@@ -3,9 +3,9 @@
 namespace App\Filament\App\Resources\Orders\Pages;
 
 use App\Actions\Orders\CreateOrder as CreateOrderAction;
-use App\Enums\PaymentMethod;
 use App\Filament\App\Resources\Orders\OrderResource;
 use App\Models\Branch;
+use App\Models\TenantPaymentMethod;
 use App\Services\OrderItemPhotoService;
 use Carbon\Carbon;
 use DomainException;
@@ -33,7 +33,12 @@ class CreateOrder extends CreateRecord
         if (filled($data['down_payment'] ?? null) && (float) $data['down_payment'] > 0) {
             $initialPayment = [
                 'amount' => $data['down_payment'],
-                'method' => PaymentMethod::from($data['payment_method']),
+                'method' => TenantPaymentMethod::query()
+                    ->withoutGlobalScope('tenant')
+                    ->where('tenant_id', $branch->tenant_id)
+                    ->where('is_active', true)
+                    ->where('processing_type', 'manual')
+                    ->findOrFail((int) $data['payment_method']),
                 'reference' => $data['payment_reference'] ?? null,
             ];
         }

@@ -14,6 +14,7 @@ use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
 use App\Filament\App\Resources\Orders\OrderResource;
 use App\Models\Order;
+use App\Models\TenantPaymentMethod;
 use App\Models\OrderAdjustment;
 use App\Models\ChartOfAccount;
 use App\Models\BankAccount;
@@ -266,7 +267,11 @@ class ViewOrder extends ViewRecord
             ->modalHeading('Catat Pembayaran')
             ->fillForm(fn (Order $record): array => [
                 'amount' => $record->balanceDue(),
-                'method' => PaymentMethod::Cash->value,
+                'method' => TenantPaymentMethod::query()
+                    ->where('tenant_id', $record->tenant_id)
+                    ->where('code', 'cash')
+                    ->where('is_active', true)
+                    ->value('id'),
                 'idempotency_key' => (string) Str::uuid(),
             ])
             ->schema(fn (Order $record): array => [
@@ -280,8 +285,19 @@ class ViewOrder extends ViewRecord
                     ->required(),
                 Select::make('method')
                     ->label('Metode')
-                    ->options(PaymentMethod::options())
-                    ->default(PaymentMethod::Cash->value)
+                    ->options(fn (): array => TenantPaymentMethod::query()
+                        ->where('tenant_id', $record->tenant_id)
+                        ->where('is_active', true)
+                        ->where('processing_type', 'manual')
+                        ->get()
+                        ->filter(fn (TenantPaymentMethod $method): bool => $method->isAvailableAt($record->branch))
+                        ->mapWithKeys(fn (TenantPaymentMethod $method): array => [$method->getKey() => $method->name])
+                        ->all())
+                    ->default(TenantPaymentMethod::query()
+                        ->where('tenant_id', $record->tenant_id)
+                        ->where('code', 'cash')
+                        ->where('is_active', true)
+                        ->value('id'))
                     ->native(false)
                     ->required(),
                 TextInput::make('reference')->label('No. Referensi')->maxLength(255),
@@ -292,7 +308,11 @@ class ViewOrder extends ViewRecord
                 $this->runLedgerAction(fn () => app(RecordPayment::class)->handle(
                     order: $record,
                     amount: $data['amount'],
-                    method: PaymentMethod::from($data['method']),
+                    method: TenantPaymentMethod::query()
+                        ->where('tenant_id', $record->tenant_id)
+                        ->where('is_active', true)
+                        ->where('processing_type', 'manual')
+                        ->findOrFail((int) $data['method']),
                     user: Auth::user(),
                     reference: $data['reference'] ?? null,
                     notes: $data['notes'] ?? null,
