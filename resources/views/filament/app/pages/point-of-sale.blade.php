@@ -21,8 +21,8 @@
                 <x-filament::button type="button" color="gray" outlined wire:click="backToCustomer">Ganti pelanggan</x-filament::button>
             </div>
 
-            <section class="w-full max-w-4xl space-y-4">
-                <div class="max-w-xl">
+            <section class="flex min-h-[calc(100dvh-12rem)] w-full max-w-4xl flex-col pb-2">
+                <div class="mb-4 max-w-xl">
                     <x-filament::input.wrapper prefix-icon="heroicon-m-magnifying-glass">
                         <x-filament::input
                             type="search"
@@ -52,10 +52,12 @@
                 @if ($selectedServiceId !== null)
                     @php($editingService = $this->serviceForEditor())
                     @if ($editingService)
-                        <div class="space-y-4 rounded-xl border border-primary-300 bg-white p-4 shadow-sm dark:border-primary-500/50 dark:bg-gray-900">
+                        <div class="fixed inset-0 z-[100] flex items-end justify-center bg-gray-950/50 sm:items-center sm:p-4" role="presentation">
+                            <button type="button" class="absolute inset-0 h-full w-full cursor-default" wire:click="closeServiceSearch" aria-label="Tutup dialog spesifikasi"></button>
+                            <div wire:key="pos-service-editor-{{ $selectedServiceId }}-{{ $editingCartLineKey ?? 'new' }}" role="dialog" aria-modal="true" aria-labelledby="pos-service-editor-title" class="relative z-10 max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl dark:bg-gray-900 sm:max-w-xl sm:rounded-2xl sm:p-6">
                             <div class="flex items-start justify-between gap-3">
                                 <div>
-                                    <h4 class="font-semibold text-gray-950 dark:text-white">{{ $editingCartLineKey ? 'Ubah layanan' : 'Spesifikasi layanan' }}</h4>
+                                    <h4 id="pos-service-editor-title" class="font-semibold text-gray-950 dark:text-white">{{ $editingCartLineKey ? 'Ubah layanan' : 'Spesifikasi layanan' }}</h4>
                                     <p class="text-sm text-gray-500 dark:text-gray-400">{{ $editingService->name }} · {{ $editingService->unit->label() }}</p>
                                 </div>
                                 <x-filament::button type="button" size="sm" color="gray" outlined wire:click="closeServiceSearch">Batal</x-filament::button>
@@ -93,11 +95,11 @@
                                 <x-filament::button type="button" color="gray" outlined wire:click="closeServiceSearch">Batal</x-filament::button>
                                 <x-filament::button type="button" wire:click="saveServiceToCart">Simpan ke keranjang</x-filament::button>
                             </div>
-                        </div>
+                            </div>
                     @endif
                 @endif
 
-                <div class="space-y-3">
+                <div class="flex-1 space-y-3">
                     @if ($this->cartLines() !== [])
                         <div class="divide-y divide-gray-100 dark:divide-gray-800">
                             @foreach ($this->cartLines() as $line)
@@ -131,11 +133,11 @@
                             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Cari layanan untuk mulai menambahkan item.</p>
                         </div>
                     @endif
-                    <div class="mt-3 flex items-center justify-between border-t border-gray-200 pt-4 dark:border-gray-700">
-                        <span class="font-semibold text-gray-900 dark:text-white">Subtotal</span>
-                        <span class="text-xl font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $this->subtotal(), 0, ',', '.') }}</span>
-                    </div>
-                    <div class="mt-4">
+                    <div data-pos-cart-summary class="sticky bottom-0 z-30 -mx-4 mt-auto border-t border-gray-200 bg-white/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur dark:border-gray-700 dark:bg-gray-900/95 sm:-mx-6 sm:px-6">
+                        <div class="mb-3 flex items-center justify-between">
+                            <span class="font-semibold text-gray-900 dark:text-white">Subtotal</span>
+                            <span class="text-xl font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $this->subtotal(), 0, ',', '.') }}</span>
+                        </div>
                         <x-filament::button type="button" size="xl" class="w-full" wire:click="continueToSummary" :disabled="count($this->cartLines()) === 0">Lanjut ke Ringkasan</x-filament::button>
                     </div>
                 </div>
