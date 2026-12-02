@@ -5,13 +5,13 @@ namespace App\Filament\App\Pages;
 use App\Actions\Orders\CreateOrder as CreateOrderAction;
 use App\Actions\Orders\RecordPayment;
 use Closure;
-use App\Enums\PaymentMethod;
 use App\Enums\ServiceUnit;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\CustomerMembership;
 use App\Models\Order;
 use App\Models\Service;
+use App\Models\TenantPaymentMethod;
 use App\Models\User;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -610,7 +610,7 @@ class PointOfSale extends Page implements HasForms
             ? []
             : [[
                 'amount' => $this->grandTotal(),
-                'method' => PaymentMethod::Cash->value,
+                'method' => $this->defaultPaymentMethodId() ?? '',
                 'reference' => '',
             ]];
 
@@ -658,7 +658,7 @@ class PointOfSale extends Page implements HasForms
             'selectedWorkshopId' => ['nullable', 'integer'],
             'paymentLines' => ['array'],
             'paymentLines.*.amount' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
-            'paymentLines.*.method' => ['required', 'in:'.implode(',', array_keys(PaymentMethod::options()))],
+            'paymentLines.*.method' => ['required', 'integer', 'min:1'],
             'paymentLines.*.reference' => ['nullable', 'string', 'max:255'],
         ]);
 
@@ -734,7 +734,7 @@ class PointOfSale extends Page implements HasForms
                         app(RecordPayment::class)->handle(
                             order: $order,
                             amount: $line['amount'],
-                            method: PaymentMethod::from($line['method']),
+                            method: $this->resolvePaymentMethod($line['method']),
                             user: Auth::user(),
                             reference: filled($line['reference'] ?? null) ? $line['reference'] : null,
                             notes: 'Pembayaran melalui Kasir POS',
@@ -796,9 +796,59 @@ class PointOfSale extends Page implements HasForms
         return route('orders.receipt', $order);
     }
 
+    /**
+     * Only active manual methods configured for this tenant and available at
+     * the current outlet may be selected in the cashier's manual payment rows.
+     *
+     * @return array<int, string>
+     */
     public function paymentMethods(): array
     {
-        return PaymentMethod::options();
+        return $this->availablePaymentMethods()
+            ->mapWithKeys(fn (TenantPaymentMethod $method): array => [
+                (string) $method->getKey() => $method->name,
+            ])
+            ->all();
+    }
+
+    private function defaultPaymentMethodId(): ?string
+    {
+        $method = $this->availablePaymentMethods()->first();
+
+        return $method ? (string) $method->getKey() : null;
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, TenantPaymentMethod>
+     */
+    private function availablePaymentMethods(): \Illuminate\Support\Collection
+    {
+        $branch = $this->currentBranch();
+
+        return TenantPaymentMethod::query()
+            ->where('tenant_id', $branch->tenant_id)
+            ->where('is_active', true)
+            ->where('processing_type', 'manual')
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (TenantPaymentMethod $method): bool => $method->isAvailableAt($branch))
+            ->values();
+    }
+
+    private function resolvePaymentMethod(mixed $methodId): TenantPaymentMethod
+    {
+        if (! is_scalar($methodId) || ! is_numeric((string) $methodId)) {
+            throw new DomainException('Pilih metode pembayaran yang tersedia.');
+        }
+
+        $method = $this->availablePaymentMethods()
+            ->first(fn (TenantPaymentMethod $candidate): bool => (int) $candidate->getKey() === (int) $methodId);
+
+        if ($method === null) {
+            throw new DomainException('Metode pembayaran tidak tersedia di outlet ini.');
+        }
+
+        return $method;
     }
 
     private function availableService(int $serviceId): Service
