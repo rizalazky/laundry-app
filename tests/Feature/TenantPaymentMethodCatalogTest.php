@@ -18,7 +18,9 @@ use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use App\Models\User;
+use App\Filament\App\Resources\PaymentMethods\Pages\EditPaymentMethod;
 use DomainException;
+use ReflectionMethod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -85,6 +87,34 @@ class TenantPaymentMethodCatalogTest extends TestCase
         $this->assertTrue($methods['midtrans']->is_builtin);
         $this->assertFalse($methods['midtrans']->is_active);
         $this->assertSame('gateway', $methods['midtrans']->processing_type);
+    }
+
+    public function test_builtin_midtrans_method_can_be_activated_when_disabled_category_is_omitted_from_form_state(): void
+    {
+        $owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
+        $method = TenantPaymentMethod::query()
+            ->where('tenant_id', $this->tenant->getKey())
+            ->where('code', 'midtrans')
+            ->firstOrFail();
+
+        $this->actingAs($owner);
+
+        // Filament does not dehydrate disabled fields, including the built-in
+        // Payment Gateway category. The edit handler must use the model value.
+        $page = app(EditPaymentMethod::class);
+        $update = new ReflectionMethod(EditPaymentMethod::class, 'handleRecordUpdate');
+        $update->setAccessible(true);
+
+        $updated = $update->invoke($page, $method, [
+            'name' => $method->name,
+            'processing_type' => 'gateway',
+            'available_to_all_branches' => true,
+            'is_active' => true,
+        ]);
+
+        $this->assertTrue($updated->fresh()->is_active);
+        $this->assertSame('gateway', $updated->fresh()->category->value);
+        $this->assertSame('gateway', $updated->fresh()->processing_type);
     }
 
     public function test_payment_ledger_keeps_method_name_and_details_snapshot_after_catalog_edit(): void
