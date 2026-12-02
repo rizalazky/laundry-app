@@ -23,6 +23,7 @@ use Brick\Math\RoundingMode;
 use DomainException;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -70,6 +71,7 @@ class PointOfSale extends Page implements HasForms
     public ?string $editingCartLineKey = null;
     public string $serviceFormQuantity = '1.00';
     public string $serviceFormNotes = '';
+    public array $serviceEditorData = ['notes' => ''];
     public array $serviceFormPhotos = [];
     public array $cartPhotos = [];
 
@@ -200,6 +202,24 @@ class PointOfSale extends Page implements HasForms
                     ->afterStateUpdated(fn ($state) => $this->syncCustomerSelection($state)),
             ])
             ->statePath('customerForm');
+    }
+
+    protected function getForms(): array
+    {
+        return ['form', 'serviceEditorForm'];
+    }
+
+    public function serviceEditorForm(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Textarea::make('notes')
+                    ->hiddenLabel()
+                    ->placeholder('Contoh: pisahkan pakaian putih, noda di bagian kerah...')
+                    ->rows(3)
+                    ->maxLength(5000),
+            ])
+            ->statePath('serviceEditorData');
     }
 
     public function currentWorkshopName(): ?string
@@ -513,6 +533,7 @@ class PointOfSale extends Page implements HasForms
         $this->selectedServiceId = (int) $service->getKey();
         $this->serviceFormQuantity = '1.00';
         $this->serviceFormNotes = '';
+        $this->serviceEditorData = ['notes' => ''];
         $this->serviceFormPhotos = [];
     }
 
@@ -532,6 +553,7 @@ class PointOfSale extends Page implements HasForms
         $this->selectedServiceId = (int) $service->getKey();
         $this->serviceFormQuantity = (string) ($line['quantity'] ?? '1.00');
         $this->serviceFormNotes = (string) ($line['notes'] ?? '');
+        $this->serviceEditorData = ['notes' => $this->serviceFormNotes];
         $this->serviceFormPhotos = $this->cartPhotos[$lineKey] ?? [];
         $this->serviceSearchOpen = false;
     }
@@ -540,6 +562,7 @@ class PointOfSale extends Page implements HasForms
     {
         $this->ensureCustomerSelected();
         $service = $this->availableService((int) $this->selectedServiceId);
+        $this->serviceFormNotes = (string) ($this->serviceEditorData['notes'] ?? '');
 
         $this->validate([
             'serviceFormQuantity' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
@@ -585,6 +608,7 @@ class PointOfSale extends Page implements HasForms
         $this->editingCartLineKey = null;
         $this->serviceFormQuantity = '1.00';
         $this->serviceFormNotes = '';
+        $this->serviceEditorData = ['notes' => ''];
         $this->serviceFormPhotos = [];
     }
 
