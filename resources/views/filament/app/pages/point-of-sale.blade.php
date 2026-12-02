@@ -22,7 +22,7 @@
         @if ($checkoutStep === 'customer')
             <section class="mx-auto w-full max-w-2xl space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">
                 <div>
-                    <h2 class="text-lg font-semibold text-gray-950 dark:text-white">Pilih pelanggan</h2>
+                    <h2 class="text-lg font-semibold text-gray-950 dark:text-white">Pilih pelanggan terlebih dahulu</h2>
                     <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Cari pelanggan berdasarkan nama atau nomor HP, atau buat pelanggan baru.</p>
                 </div>
                 {{ $this->form }}
@@ -35,6 +35,9 @@
                     <p class="text-xs text-gray-500 dark:text-gray-400">Pelanggan</p>
                     <p class="font-semibold text-gray-950 dark:text-white">{{ $this->selectedCustomer()?->name }}</p>
                     <p class="text-sm text-gray-500 dark:text-gray-400">{{ $this->selectedCustomer()?->phone ?: 'Nomor HP belum diisi' }}</p>
+                    @if ($membership = $this->membershipDiscountDetails())
+                        <p class="mt-1 text-xs font-semibold text-primary-700 dark:text-primary-300">{{ $membership['tier_name'] }} Member</p>
+                    @endif
                 </div>
                 <x-filament::button type="button" color="gray" outlined wire:click="backToCustomer">Ganti pelanggan</x-filament::button>
             </div>
