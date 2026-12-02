@@ -1093,6 +1093,68 @@ class PointOfSale extends Page implements HasForms
             ->values();
     }
 
+    /** @return array<int, string> */
+    public function gatewayPaymentMethods(): array
+    {
+        return $this->availableGatewayPaymentMethods()
+            ->mapWithKeys(fn (TenantPaymentMethod $method): array => [
+                (string) $method->getKey() => $method->name,
+            ])
+            ->all();
+    }
+
+    private function defaultGatewayPaymentMethodId(): ?string
+    {
+        $method = $this->availableGatewayPaymentMethods()->first();
+
+        return $method ? (string) $method->getKey() : null;
+    }
+
+    /** @return \Illuminate\Support\Collection<int, TenantPaymentMethod> */
+    private function availableGatewayPaymentMethods(): \Illuminate\Support\Collection
+    {
+        $branch = $this->currentBranch();
+        $configuration = TenantPaymentGatewayConfiguration::query()
+            ->where('tenant_id', $branch->tenant_id)
+            ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
+            ->where('is_active', true)
+            ->first();
+
+        if ($configuration === null || ! $configuration->isConfigured()) {
+            return collect();
+        }
+
+        return TenantPaymentMethod::query()
+            ->where('tenant_id', $branch->tenant_id)
+            ->where('is_active', true)
+            ->where('processing_type', 'gateway')
+            ->where('category', 'gateway')
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (TenantPaymentMethod $method): bool => $method->isAvailableAt($branch))
+            ->values();
+    }
+
+    public function manualPaymentMethodForConfirmation(mixed $methodId): ?TenantPaymentMethod
+    {
+        if (! is_scalar($methodId) || ! is_numeric((string) $methodId)) {
+            return null;
+        }
+
+        return $this->availablePaymentMethods()
+            ->first(fn (TenantPaymentMethod $method): bool => (int) $method->getKey() === (int) $methodId);
+    }
+
+    public function selectedGatewayPaymentMethod(): ?TenantPaymentMethod
+    {
+        if ($this->gatewayPaymentMethodId === null) {
+            return null;
+        }
+
+        return $this->availableGatewayPaymentMethods()
+            ->first(fn (TenantPaymentMethod $method): bool => (int) $method->getKey() === (int) $this->gatewayPaymentMethodId);
+    }
+
     private function resolvePaymentMethod(mixed $methodId): TenantPaymentMethod
     {
         if (! is_scalar($methodId) || ! is_numeric((string) $methodId)) {
@@ -1108,6 +1170,86 @@ class PointOfSale extends Page implements HasForms
 
         return $method;
     }
+
+    private function resolveGatewayPaymentMethod(mixed $methodId): TenantPaymentMethod
+    {
+        if (! is_scalar($methodId) || ! is_numeric((string) $methodId)) {
+            throw new DomainException('Pilih metode gateway yang tersedia.');
+        }
+
+        $method = $this->availableGatewayPaymentMethods()
+            ->first(fn (TenantPaymentMethod $candidate): bool => (int) $candidate->getKey() === (int) $methodId);
+
+        if ($method === null) {
+            throw new DomainException('Metode Midtrans tidak aktif, belum dikonfigurasi, atau tidak tersedia di outlet ini.');
+        }
+
+        return $method;
+    }
+
+    public function lastCreatedGatewayAttempt(): ?OrderGatewayPaymentAttempt
+    {
+        if ($this->lastCreatedOrderId === null) {
+            return null;
+        }
+
+        $branch = $this->currentBranch();
+        $query = OrderGatewayPaymentAttempt::query()
+            ->where('tenant_id', $branch->tenant_id)
+            ->where('branch_id', $branch->getKey())
+            ->where('order_id', $this->lastCreatedOrderId);
+
+        return $this->lastCreatedGatewayAttemptId !== null
+            ? $query->find($this->lastCreatedGatewayAttemptId)
+            : $query->latest('id')->first();
+    }
+
+    public function startGatewayPayment(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $order = $this->lastCreatedOrder();
+        abort_unless($order !== null && $this->lastCreatedGatewayMethodId !== null, 404);
+
+        try {
+            $method = $this->resolveGatewayPaymentMethod($this->lastCreatedGatewayMethodId);
+            $result = app(TenantOrderMidtransPaymentService::class)->start(
+                $order,
+                $method,
+                Auth::user(),
+                $this->lastCreatedGatewayAmount,
+            );
+
+            $this->lastCreatedGatewayAttemptId = (int) $result['attempt']->getKey();
+            $this->gatewayStartError = null;
+
+            Notification::make()
+                ->title('Sesi pembayaran Midtrans berhasil dibuat')
+                ->body('Lanjutkan pembayaran melalui Snap.')
+                ->success()
+                ->send();
+        } catch (\Throwable $exception) {
+            report($exception);
+            $this->gatewayStartError = 'Sesi Midtrans belum berhasil dibuat. Order tetap tersimpan dan belum dianggap lunas. Silakan coba lagi atau gunakan metode pembayaran lain.';
+
+            Notification::make()
+                ->title('Sesi pembayaran belum berhasil dibuat')
+                ->body($this->gatewayStartError)
+                ->danger()
+                ->send();
+        }
+    }
+
+    public function refreshOrderResult(): void
+    {
+        abort_unless($this->lastCreatedOrder() !== null, 404);
+
+        // The order and attempt are re-queried during render after returning from Snap.
+        $this->lastCreatedOrder()?->refresh();
+        $this->lastCreatedGatewayAttempt()?->refresh();
+    }
+
+
 
     private function availableService(int $serviceId): Service
     {
