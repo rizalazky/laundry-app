@@ -436,24 +436,21 @@ class PointOfSaleTest extends TestCase
             ->assertSee($order->invoice_no);
     }
 
-    public function test_mobile_cart_action_closes_before_opening_the_payment_modal(): void
+    public function test_cart_stage_advances_to_summary_and_payment_stage_is_dedicated(): void
     {
         $this->actAsCashier();
 
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
-            ->mountAction('cart')
-            ->assertSee('Lanjut Pembayaran')
-            ->assertSee('Lanjut ke Ringkasan');
-
-        Livewire::test(PointOfSale::class)
-            ->call('selectCustomer', $this->customer->id)
-            ->call('addToCart', $this->service->id)
-            ->call('openPaymentModal')
+            ->assertSee('Lanjut ke Ringkasan')
+            ->call('continueToSummary')
+            ->assertSet('checkoutStep', 'summary')
+            ->assertSee('Ringkasan order')
+            ->call('continueToPayment')
+            ->assertSet('checkoutStep', 'payment')
             ->assertSet('paymentModalOpen', true)
-            ->assertNotDispatched('close-modal')
-            ->assertSee('Pembayaran')
+            ->assertSee('Pilihan pembayaran')
             ->assertSee('Total tagihan')
             ->assertSee('Total dibayar')
             ->assertSee('Sisa tagihan');
