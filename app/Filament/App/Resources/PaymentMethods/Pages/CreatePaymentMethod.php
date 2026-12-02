@@ -24,7 +24,7 @@ class CreatePaymentMethod extends CreateRecord
 
             $data['tenant_id'] = Auth::user()->tenant_id;
             $data['code'] = 'custom_'.Str::lower(Str::random(16));
-            $data['processing_type'] = 'manual';
+            $data['processing_type'] = $data['processing_type'] ?? 'manual';\n\n            if ($data['processing_type'] === 'gateway' && $data['category'] !== 'gateway') {\n                throw ValidationException::withMessages(['data.category' => 'Metode gateway harus menggunakan kategori Payment Gateway.']);\n            }
             $data['is_builtin'] = false;
 
             $method = TenantPaymentMethod::query()->create($data);
