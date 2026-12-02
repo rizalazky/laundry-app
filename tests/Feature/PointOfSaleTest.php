@@ -136,6 +136,7 @@ class PointOfSaleTest extends TestCase
 
         Livewire::test(PointOfSale::class)
             ->assertSee('Cari nama atau nomor HP pelanggan...')
+            ->assertDontSee('Customer ID')
             ->assertDontSee('Pilih pelanggan terlebih dahulu')
             ->assertDontSee('Cari pelanggan berdasarkan nama atau nomor HP')
             ->assertDontSee('Pelanggan</label>')
@@ -156,6 +157,37 @@ class PointOfSaleTest extends TestCase
             ->assertSet('selectedServiceId', null)
             ->assertSee('Pisahkan pakaian putih')
             ->assertNotified('Layanan ditambahkan ke keranjang');
+    }
+
+    public function test_pos_cart_quantity_controls_adjust_piece_and_weight_services(): void
+    {
+        $piece = Service::factory()->for($this->tenant)->create([
+            'name' => 'Laundry Sepatu',
+            'unit' => ServiceUnit::Piece,
+            'price' => 25000,
+        ]);
+
+        $this->actAsCashier();
+
+        $page = Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id);
+
+        $lineKey = array_key_first($page->get('cart'));
+
+        $page->call('adjustCartQuantity', $lineKey, 1)
+            ->assertSet("cart.{$lineKey}.quantity", '1.50')
+            ->call('adjustCartQuantity', $lineKey, -1)
+            ->assertSet("cart.{$lineKey}.quantity", '1.00');
+
+        $page->call('addToCart', $piece->id);
+        $pieceLineKey = array_key_last($page->get('cart'));
+
+        $page->call('adjustCartQuantity', $pieceLineKey, 1)
+            ->assertSet("cart.{$pieceLineKey}.quantity", '2.00')
+            ->call('adjustCartQuantity', $pieceLineKey, -1)
+            ->assertSet("cart.{$pieceLineKey}.quantity", '1.00')
+            ->assertHasNoErrors();
     }
 
     public function test_pos_cart_line_can_be_opened_and_edited_after_it_has_been_added(): void
