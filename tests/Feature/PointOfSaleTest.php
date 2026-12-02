@@ -1035,7 +1035,7 @@ class PointOfSaleTest extends TestCase
 
     public function test_pos_result_shows_receipt_preview_package_labels_and_prefilled_whatsapp_message(): void
     {
-        $this->actAsCashier();
+        $cashier = $this->actAsCashier();
 
         $page = Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
@@ -1048,6 +1048,8 @@ class PointOfSaleTest extends TestCase
         $item = $order->items()->sole();
         $owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
 
+        auth()->logout();
+
         app(ManageOrderPackages::class)->handle(
             order: $order,
             packages: [[
@@ -1056,6 +1058,10 @@ class PointOfSaleTest extends TestCase
             ]],
             user: $owner,
         );
+
+        $this->actingAs($cashier);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($this->branch);
 
         $package = $order->packages()->sole();
 
