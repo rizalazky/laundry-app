@@ -104,16 +104,19 @@ class PaymentMethodResource extends Resource
                     TextInput::make('bank_name')
                         ->label('Nama Bank')
                         ->maxLength(100)
+                        ->required(fn (Get $get): bool => $get('category') === PaymentMethodCategory::Transfer->value)
                         ->visible(fn (Get $get): bool => $get('category') === PaymentMethodCategory::Transfer->value),
 
                     TextInput::make('account_number')
                         ->label('Nomor Rekening')
                         ->maxLength(100)
+                        ->required(fn (Get $get): bool => $get('category') === PaymentMethodCategory::Transfer->value)
                         ->visible(fn (Get $get): bool => $get('category') === PaymentMethodCategory::Transfer->value),
 
                     TextInput::make('account_holder')
                         ->label('Atas Nama')
                         ->maxLength(100)
+                        ->required(fn (Get $get): bool => $get('category') === PaymentMethodCategory::Transfer->value)
                         ->visible(fn (Get $get): bool => $get('category') === PaymentMethodCategory::Transfer->value),
                 ]),
 
