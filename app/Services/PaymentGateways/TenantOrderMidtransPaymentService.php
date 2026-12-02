@@ -60,7 +60,7 @@ class TenantOrderMidtransPaymentService
             throw new RuntimeException('Payment gateway tenant belum aktif atau credential belum lengkap.');
         }
 
-        $amount = BigDecimal::of($order->balanceDue())->toScale(0, RoundingMode::UNNECESSARY);
+        $amount = BigDecimal::of($order->balanceDue())->toScale(0, RoundingMode::Unnecessary);
         if ($amount->isLessThanOrEqualTo(0)) {
             throw new RuntimeException('Nominal pembayaran tidak valid.');
         }
