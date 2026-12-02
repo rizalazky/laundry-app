@@ -175,8 +175,7 @@ class PointOfSaleTest extends TestCase
             ->call('selectCustomer', $this->customer->id)
             ->assertSee('data-pos-cart-summary', false)
             ->assertSee('fixed inset-x-0 bottom-0', false)
-            ->assertDontSee('heroicon-o-trash')
-            ->assertSee('Hapus layanan')
+            ->assertDontSee('aria-label="Hapus ', false)
             ->call('addToCart', $this->service->id);
 
         $lineKey = array_key_first($page->get('cart'));
@@ -209,6 +208,7 @@ class PointOfSaleTest extends TestCase
         $page->call('editCartLine', $lineKey)
             ->assertSet('editingCartLineKey', $lineKey)
             ->assertSee('aria-modal="true"', false)
+            ->assertSee('Hapus layanan')
             ->assertSet('serviceFormQuantity', '1.00')
             ->set('serviceFormQuantity', '3.5')
             ->set('serviceFormNotes', 'Noda membandel di kerah')
