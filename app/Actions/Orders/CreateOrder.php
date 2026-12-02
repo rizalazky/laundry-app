@@ -63,23 +63,44 @@ class CreateOrder
         );
 
         return DB::transaction(function () use ($branch, $user, $customerId, $items, $discount, $notes, $dueAt, $initialPayment, $voucherCode, $source, $workshopId): Order {
+            // Read the latest outlet configuration while holding a row lock so a
+            // concurrent settings change cannot route this order inconsistently.
+            $branch = Branch::withoutGlobalScope('tenant')
+                ->where('tenant_id', $branch->tenant_id)
+                ->lockForUpdate()
+                ->find($branch->getKey());
+
+            if ($branch === null) {
+                throw new DomainException('Outlet transaksi tidak ditemukan.');
+            }
+
             $mappedWorkshops = $branch->is_workshop
                 ? collect()
                 : $branch->workshops()
                     ->where('branches.is_active', true)
                     ->get(['branches.id', 'branches.name']);
+            $mappedWorkshopIds = $mappedWorkshops->modelKeys();
+            $defaultWorkshopId = $branch->is_workshop || blank($branch->default_workshop_id)
+                ? null
+                : (int) $branch->default_workshop_id;
 
-            if ($workshopId !== null && ! $mappedWorkshops->contains('id', $workshopId)) {
+            if ($workshopId !== null && ! in_array($workshopId, $mappedWorkshopIds, true)) {
                 throw new DomainException('Workshop yang dipilih tidak aktif atau tidak terhubung ke outlet ini.');
             }
 
-            if ($workshopId === null && $mappedWorkshops->count() === 1) {
-                $workshopId = (int) $mappedWorkshops->sole()->getKey();
+            if ($mappedWorkshopIds !== [] && $defaultWorkshopId === null) {
+                throw new DomainException('Atur workshop default pada Pengaturan Cabang sebelum membuat order.');
             }
 
-            if ($workshopId === null && $mappedWorkshops->count() > 1) {
-                throw new DomainException('Pilih workshop tujuan untuk order ini.');
+            if ($defaultWorkshopId !== null && ! in_array($defaultWorkshopId, $mappedWorkshopIds, true)) {
+                throw new DomainException('Workshop default outlet tidak aktif atau tidak lagi terhubung ke outlet ini.');
             }
+
+            if ($workshopId !== null && $workshopId !== $defaultWorkshopId) {
+                throw new DomainException('Workshop tujuan order mengikuti pengaturan default outlet.');
+            }
+
+            $workshopId = $defaultWorkshopId;
 
             $customer = Customer::query()
                 ->withoutGlobalScope('tenant')
