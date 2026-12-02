@@ -21,8 +21,11 @@ return new class extends Migration
         // Outlets with multiple mapped workshops must choose their default
         // explicitly in Branch Settings before accepting new orders.
         $mappings = DB::table('outlet_workshops')
-            ->select('outlet_id', 'workshop_id')
-            ->orderBy('outlet_id')
+            ->join('branches as workshops', 'workshops.id', '=', 'outlet_workshops.workshop_id')
+            ->where('workshops.is_workshop', true)
+            ->where('workshops.is_active', true)
+            ->select('outlet_workshops.outlet_id', 'outlet_workshops.workshop_id')
+            ->orderBy('outlet_workshops.outlet_id')
             ->get()
             ->groupBy('outlet_id');
 
