@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Orders\CreateOrder as CreateOrderAction;
 use App\Filament\App\Pages\PointOfSale;
 use App\Models\Branch;
 use App\Models\Customer;
@@ -12,6 +13,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use DomainException;
 use Filament\Facades\Filament;
 use Tests\TestCase;
 
@@ -93,24 +95,22 @@ class PointOfSaleTenantBoundaryTest extends TestCase
         $this->assertDatabaseCount('orders', 0);
     }
 
-    public function test_pos_rejects_a_workshop_id_from_another_tenant(): void
+    public function test_order_creation_rejects_a_foreign_tenant_workshop_assignment(): void
     {
-        auth()->logout();
-
         $foreignTenant = Tenant::factory()->create();
         $foreignWorkshop = Branch::factory()->for($foreignTenant)->create([
             'is_workshop' => true,
         ]);
 
-        $this->actAsCashier();
+        $this->expectException(DomainException::class);
 
-        Livewire::test(PointOfSale::class)
-            ->set('customerId', $this->customer->id)
-            ->set('cart', [(string) $this->service->id => '1'])
-            ->set('selectedWorkshopId', $foreignWorkshop->id)
-            ->call('createOrder');
-
-        $this->assertDatabaseCount('orders', 0);
+        app(CreateOrderAction::class)->handle(
+            branch: $this->branch,
+            user: $this->cashier,
+            customerId: $this->customer->id,
+            items: [['service_id' => $this->service->id, 'quantity' => 1]],
+            workshopId: $foreignWorkshop->id,
+        );
     }
 
     private function actAsCashier(): void
@@ -120,18 +120,20 @@ class PointOfSaleTenantBoundaryTest extends TestCase
         Filament::setTenant($this->branch);
     }
 
-    public function test_pos_rejects_an_unmapped_workshop_id_from_the_same_tenant(): void
+    public function test_order_creation_rejects_a_workshop_not_mapped_to_the_outlet(): void
     {
         $unmappedWorkshop = Branch::factory()->for($this->tenant)->create([
             'is_workshop' => true,
         ]);
 
-        Livewire::test(PointOfSale::class)
-            ->set('customerId', $this->customer->id)
-            ->set('cart', [(string) $this->service->id => '1'])
-            ->set('selectedWorkshopId', $unmappedWorkshop->id)
-            ->call('createOrder');
+        $this->expectException(DomainException::class);
 
-        $this->assertDatabaseCount('orders', 0);
+        app(CreateOrderAction::class)->handle(
+            branch: $this->branch,
+            user: $this->cashier,
+            customerId: $this->customer->id,
+            items: [['service_id' => $this->service->id, 'quantity' => 1]],
+            workshopId: $unmappedWorkshop->id,
+        );
     }
 }
