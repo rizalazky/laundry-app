@@ -43,6 +43,7 @@ class RecordPayment
         ?string $reference = null,
         ?string $notes = null,
         ?string $idempotencyKey = null,
+        bool $partOfFullSettlement = false,
     ): Payment {
         $roles = $type === PaymentType::Refund
             ? ['tenant_owner', 'branch_manager']
@@ -60,7 +61,7 @@ class RecordPayment
             throw new DomainException('Nominal harus lebih dari 0.');
         }
 
-        return DB::transaction(function () use ($order, $amount, $method, $user, $type, $paidAt, $reference, $notes, $idempotencyKey): Payment {
+        return DB::transaction(function () use ($order, $amount, $method, $user, $type, $paidAt, $reference, $notes, $idempotencyKey, $partOfFullSettlement): Payment {
             $locked = Order::query()
                 ->withoutGlobalScope('tenant')
                 ->whereKey($order->getKey())
@@ -124,7 +125,12 @@ class RecordPayment
 
                 $tenant = Tenant::query()->find($locked->tenant_id);
 
-                if ($tenant !== null && ! $tenant->allowsPartialPayment() && $amount->isLessThan($locked->balanceDue())) {
+                if (
+                    ! $partOfFullSettlement
+                    && $tenant !== null
+                    && ! $tenant->allowsPartialPayment()
+                    && $amount->isLessThan($locked->balanceDue())
+                ) {
                     throw new DomainException('Pembayaran sebagian dinonaktifkan untuk perusahaan ini. Silakan bayar seluruh sisa tagihan.');
                 }
             }
