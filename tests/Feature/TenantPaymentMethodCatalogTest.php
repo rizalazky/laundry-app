@@ -1,0 +1,187 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\Orders\CreateOrder;
+use App\Actions\Orders\RecordPayment;
+use App\Enums\PaymentMethod;
+use App\Models\Branch;
+use App\Models\Customer;
+use App\Models\Order;
+use App\Models\Payment;
+use App\Models\Service;
+use App\Models\Tenant;
+use App\Models\TenantPaymentMethod;
+use App\Models\User;
+use DomainException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class TenantPaymentMethodCatalogTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Tenant $tenant;
+
+    private Branch $branch;
+
+    private User $cashier;
+
+    private Customer $customer;
+
+    private Service $service;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->tenant = Tenant::factory()->create();
+        $this->branch = Branch::factory()->for($this->tenant)->create(['code' => 'PUSAT']);
+        $this->cashier = User::factory()->for($this->tenant)->withRole('cashier')->create();
+        $this->cashier->branches()->attach($this->branch);
+        $this->customer = Customer::factory()->for($this->tenant)->create();
+        $this->service = Service::factory()->for($this->tenant)->create(['price' => 10000]);
+    }
+
+    private function createOrder(?Branch $branch = null): Order
+    {
+        return app(CreateOrder::class)->handle(
+            branch: $branch ?? $this->branch,
+            user: $this->cashier,
+            customerId: $this->customer->getKey(),
+            items: [['service_id' => $this->service->getKey(), 'quantity' => 1]],
+        );
+    }
+
+    public function test_new_tenants_receive_the_builtin_manual_payment_catalog(): void
+    {
+        $methods = TenantPaymentMethod::query()
+            ->where('tenant_id', $this->tenant->getKey())
+            ->orderBy('code')
+            ->get()
+            ->keyBy('code');
+
+        $this->assertSame(
+            ['cash', 'edc_credit', 'edc_debit', 'qris', 'transfer'],
+            $methods->keys()->all(),
+        );
+
+        $this->assertTrue($methods->every(fn (TenantPaymentMethod $method): bool => $method->is_builtin
+            && $method->is_active
+            && $method->available_to_all_branches
+            && $method->processing_type === 'manual'));
+    }
+
+    public function test_payment_ledger_keeps_method_name_and_details_snapshot_after_catalog_edit(): void
+    {
+        $method = TenantPaymentMethod::query()
+            ->where('tenant_id', $this->tenant->getKey())
+            ->where('code', 'transfer')
+            ->firstOrFail();
+
+        $method->forceFill([
+            'name' => 'Transfer BCA',
+            'bank_name' => 'BCA',
+            'account_number' => '1234567890',
+            'account_holder' => 'Laundry Owner',
+            'instructions' => 'Cantumkan nomor invoice.',
+        ])->save();
+
+        $payment = app(RecordPayment::class)->handle(
+            order: $this->createOrder(),
+            amount: 5000,
+            method: $method,
+            user: $this->cashier,
+        );
+
+        $method->forceFill([
+            'name' => 'Transfer Bank',
+            'bank_name' => 'Bank Baru',
+            'account_number' => '999999',
+        ])->save();
+
+        $payment->refresh();
+
+        $this->assertSame('Transfer BCA', $payment->method_name_snapshot);
+        $this->assertSame('BCA', $payment->method_details_snapshot['bank_name']);
+        $this->assertSame('1234567890', $payment->method_details_snapshot['account_number']);
+        $this->assertSame('Cantumkan nomor invoice.', $payment->method_details_snapshot['instructions']);
+        $this->assertSame(PaymentMethod::Transfer, $payment->method);
+    }
+
+    public function test_payment_method_must_be_available_at_the_order_outlet(): void
+    {
+        $method = TenantPaymentMethod::query()
+            ->where('tenant_id', $this->tenant->getKey())
+            ->where('code', 'transfer')
+            ->firstOrFail();
+
+        $method->forceFill(['available_to_all_branches' => false])->save();
+        $method->syncAvailableBranches([$this->branch->getKey()]);
+
+        $otherBranch = Branch::factory()->for($this->tenant)->create(['code' => 'DGO']);
+        $this->cashier->branches()->attach($otherBranch);
+        $otherOrder = $this->createOrder($otherBranch);
+
+        try {
+            app(RecordPayment::class)->handle(
+                order: $otherOrder,
+                amount: 5000,
+                method: $method,
+                user: $this->cashier,
+            );
+
+            $this->fail('A method unavailable at this outlet must be rejected.');
+        } catch (DomainException $exception) {
+            $this->assertSame('Metode pembayaran tidak tersedia di outlet ini.', $exception->getMessage());
+        }
+
+        $this->assertSame(0, Payment::query()->where('order_id', $otherOrder->getKey())->count());
+    }
+
+    public function test_inactive_or_foreign_tenant_payment_methods_are_rejected(): void
+    {
+        $order = $this->createOrder();
+        $inactive = TenantPaymentMethod::query()
+            ->where('tenant_id', $this->tenant->getKey())
+            ->where('code', 'cash')
+            ->firstOrFail();
+
+        $inactive->forceFill(['is_active' => false])->save();
+
+        try {
+            app(RecordPayment::class)->handle(
+                order: $order,
+                amount: 1000,
+                method: $inactive,
+                user: $this->cashier,
+            );
+
+            $this->fail('Inactive methods must be rejected.');
+        } catch (DomainException $exception) {
+            $this->assertSame('Metode pembayaran tidak tersedia atau sudah dinonaktifkan.', $exception->getMessage());
+        }
+
+        $foreignTenant = Tenant::factory()->create();
+        $foreignMethod = TenantPaymentMethod::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $foreignTenant->getKey())
+            ->where('code', 'cash')
+            ->firstOrFail();
+
+        try {
+            app(RecordPayment::class)->handle(
+                order: $order,
+                amount: 1000,
+                method: $foreignMethod,
+                user: $this->cashier,
+            );
+
+            $this->fail('Foreign tenant methods must be rejected.');
+        } catch (DomainException $exception) {
+            $this->assertSame('Metode pembayaran tidak tersedia atau sudah dinonaktifkan.', $exception->getMessage());
+        }
+
+        $this->assertSame(0, Payment::query()->where('order_id', $order->getKey())->count());
+    }
+}
