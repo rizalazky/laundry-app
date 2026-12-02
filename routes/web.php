@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\RegisterOwnerController;
 use App\Http\Controllers\CustomerOrderTrackingController;
+use App\Http\Controllers\OrderItemPhotoController;
 use App\Http\Controllers\OrderReceiptController;
 use App\Http\Controllers\OrderPackageLabelController;
 use Illuminate\Support\Facades\Route;
@@ -37,10 +38,25 @@ Route::middleware('auth')->group(function (): void {
         ->name('verification.send');
 });
 
+Route::middleware('auth')->group(function (): void {
+    Route::get('/order-item-photos/{photo}', [OrderItemPhotoController::class, 'show'])
+        ->name('orders.item-photos.show');
+
+    Route::delete('/order-item-photos/{photo}', [OrderItemPhotoController::class, 'destroy'])
+        ->name('orders.item-photos.destroy');
+});
+
 Route::get('/receipts/{order}', OrderReceiptController::class)
     ->middleware('auth')
     ->name('orders.receipt');
 
+Route::middleware('auth')->group(function (): void {
+    Route::get('/order-item-photos/{photo}', [OrderItemPhotoController::class, 'show'])
+        ->name('orders.item-photos.show');
+
+    Route::delete('/order-item-photos/{photo}', [OrderItemPhotoController::class, 'destroy'])
+        ->name('orders.item-photos.destroy');
+});
 Route::get('/receipts/{order}/packages/{package}/label', OrderPackageLabelController::class)
     ->whereNumber('package')
     ->middleware('auth')

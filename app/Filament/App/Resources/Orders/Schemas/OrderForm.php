@@ -11,6 +11,7 @@ use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -105,6 +106,23 @@ class OrderForm
                                     ->rules(fn (Get $get): array => self::isPieceService($get('service_id'), $tenantId) ? ['integer'] : [])
                                     ->required()
                                     ->live(onBlur: true),
+
+                                Textarea::make('notes')
+                                    ->label('Instruksi khusus item')
+                                    ->rows(2)
+                                    ->maxLength(5000)
+                                    ->columnSpanFull(),
+
+                                FileUpload::make('photos')
+                                    ->label('Foto kondisi awal')
+                                    ->helperText('Opsional, maksimal 5 foto per item. JPEG, PNG, atau WebP; maksimal 5 MB per foto.')
+                                    ->image()
+                                    ->multiple()
+                                    ->maxFiles(5)
+                                    ->maxSize(5120)
+                                    ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
+                                    ->storeFiles(false)
+                                    ->columnSpanFull(),
                             ]),
                     ]),
 

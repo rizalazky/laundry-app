@@ -5,8 +5,10 @@ namespace App\Filament\App\Resources\Orders\Schemas;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
+use App\Models\OrderItem;
 use Filament\Infolists\Components\RepeatableEntry;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Infolists\Components\ViewEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
@@ -45,6 +47,12 @@ class OrderInfolist
                                     ->formatStateUsing(fn ($state, $record): string => rtrim(rtrim((string) $state, '0'), '.').' '.$record->unit->value),
                                 TextEntry::make('unit_price')->label('Harga')->money('IDR', locale: 'id'),
                                 TextEntry::make('subtotal')->label('Subtotal')->money('IDR', locale: 'id'),
+                                TextEntry::make('notes')->label('Instruksi khusus')->placeholder('—')->columnSpanFull(),
+                                ViewEntry::make('photos')
+                                    ->label('Foto kondisi awal')
+                                    ->view('filament.app.resources.orders.item-photos')
+                                    ->viewData(fn (OrderItem $record): array => ['item' => $record])
+                                    ->columnSpanFull(),
                             ]),
                     ]),
 
