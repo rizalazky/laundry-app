@@ -491,6 +491,7 @@ class PointOfSale extends Page implements HasForms
     {
         $service = $this->availableService($serviceId);
         $this->editingCartLineKey = null;
+        $this->serviceSearchOpen = false;
         $this->selectedServiceId = (int) $service->getKey();
         $this->serviceFormQuantity = '1.00';
         $this->serviceFormNotes = '';
