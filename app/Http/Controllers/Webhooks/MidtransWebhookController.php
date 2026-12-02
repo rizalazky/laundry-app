@@ -6,11 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\PaymentWebhookEvent;
 use App\Services\PaymentGateways\PaymentGatewayInterface;
 use App\Services\PaymentGateways\PaymentWebhookEventRecorder;
+use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use App\Services\SubscriptionPaymentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
 use Throwable;
 
 class MidtransWebhookController extends Controller
@@ -20,13 +22,8 @@ class MidtransWebhookController extends Controller
         PaymentGatewayInterface $gateway,
         SubscriptionPaymentService $payments,
         PaymentWebhookEventRecorder $events,
+        TenantOrderMidtransPaymentService $tenantOrderPayments,
     ): JsonResponse {
-        if (config('services.payment_gateway.driver') !== 'midtrans') {
-            return response()->json(['message' => 'Payment provider is not available.'], 503);
-        }
-
-        // Midtrans sends JSON. Read only the JSON object and tolerate additional
-        // fields so provider-side payload extensions do not break this endpoint.
         $payload = $request->json()->all();
 
         foreach (['order_id', 'status_code', 'gross_amount', 'signature_key'] as $field) {
@@ -38,19 +35,42 @@ class MidtransWebhookController extends Controller
             }
         }
 
+        // Order payments resolve their own tenant/environment credentials from
+        // the immutable payment attempt reference. Subscription billing keeps
+        // its existing platform-level credential path below.
+        if (str_starts_with((string) $payload['order_id'], 'LND-')) {
+            try {
+                $result = $tenantOrderPayments->handleWebhook($payload);
+
+                return response()->json([
+                    'received' => true,
+                    'result' => $result,
+                ]);
+            } catch (InvalidArgumentException) {
+                return response()->json(['message' => 'Invalid webhook signature.'], 403);
+            } catch (Throwable $exception) {
+                Log::warning('Tenant Midtrans webhook reconciliation failed.', [
+                    'order_id' => (string) $payload['order_id'],
+                    'exception' => class_basename($exception),
+                ]);
+
+                return response()->json(['message' => 'Webhook processing failed.'], 503);
+            }
+        }
+
+        if (config('services.payment_gateway.driver') !== 'midtrans') {
+            return response()->json(['message' => 'Payment provider is not available.'], 503);
+        }
+
         if (! $gateway->verifyWebhook($payload, $request->headers->all())) {
-            Log::warning('Midtrans webhook signature verification failed.', [
+            Log::warning('Midtrans subscription webhook signature verification failed.', [
                 'order_id' => (string) $payload['order_id'],
                 'has_signature_secret_key' => filled(config('services.midtrans.signature_secret_key')),
             ]);
 
-            // Keep the non-2xx response: this is a security/authentication
-            // failure, not a notification that may safely be processed.
             return response()->json(['message' => 'Invalid webhook signature.'], 403);
         }
 
-        // Persist the authenticated event before any reconciliation work. The
-        // recorder stores a sanitized payload and a stable event fingerprint.
         $event = $events->recordMidtrans($payload);
 
         $claim = DB::transaction(function () use ($event): string {
@@ -63,8 +83,6 @@ class MidtransWebhookController extends Controller
                 return 'already_processed';
             }
 
-            // A duplicate callback must not run concurrently with an active
-            // handler. A stale processing claim can be recovered on retry.
             if (
                 $lockedEvent->status === 'processing'
                 && $lockedEvent->processing_started_at?->greaterThan(now()->subMinutes(5))
@@ -83,25 +101,14 @@ class MidtransWebhookController extends Controller
         });
 
         if ($claim === 'already_processed') {
-            return response()->json([
-                'received' => true,
-                'result' => 'already_processed',
-            ]);
+            return response()->json(['received' => true, 'result' => 'already_processed']);
         }
 
         if ($claim === 'already_processing') {
-            // Ask the provider to retry instead of acknowledging an event whose
-            // active handler could still fail before persisting its final state.
-            return response()->json([
-                'received' => false,
-                'result' => 'already_processing',
-            ], 503);
+            return response()->json(['received' => false, 'result' => 'already_processing'], 503);
         }
 
         try {
-            // Midtrans' dashboard test notification uses a synthetic order ID
-            // that does not exist in our payment records. Persist and acknowledge
-            // it after signature validation without financial reconciliation.
             if (str_starts_with((string) $payload['order_id'], 'payment_notif_test_')) {
                 $result = 'test_notification';
                 $eventStatus = 'ignored';
@@ -119,19 +126,10 @@ class MidtransWebhookController extends Controller
             ])->save();
 
             if ($result === 'test_notification') {
-                return response()->json([
-                    'received' => true,
-                    'test' => true,
-                ]);
+                return response()->json(['received' => true, 'test' => true]);
             }
 
-            // Unknown orders and duplicate/out-of-order notifications are
-            // acknowledged by the reconciliation service; transient provider/API
-            // failures are allowed to bubble up as 5xx so Midtrans can retry.
-            return response()->json([
-                'received' => true,
-                'result' => $result,
-            ]);
+            return response()->json(['received' => true, 'result' => $result]);
         } catch (Throwable $exception) {
             $event->forceFill([
                 'status' => 'failed',
