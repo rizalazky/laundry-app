@@ -293,7 +293,9 @@ class PointOfSaleTest extends TestCase
 
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
-            ->assertSee('Gold Member');
+            ->assertSee($this->customer->name)
+            ->assertSee($this->customer->phone)
+            ->assertDontSee('Gold Member');
     }
 
     public function test_customer_option_does_not_display_an_expired_membership(): void
