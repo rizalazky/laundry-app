@@ -94,7 +94,7 @@ class RecordPayment
                     ->where('code', $method->value)
                     ->first();
 
-            if ($paymentMethod === null || ! $paymentMethod->is_active) {
+            if ($paymentMethod === null || ($type !== PaymentType::Refund && ! $paymentMethod->is_active)) {
                 throw new DomainException('Metode pembayaran tidak tersedia atau sudah dinonaktifkan.');
             }
 
@@ -104,7 +104,7 @@ class RecordPayment
 
             $branch = $locked->branch()->withoutGlobalScope('tenant')->first();
 
-            if ($branch === null || ! $paymentMethod->isAvailableAt($branch)) {
+            if ($branch === null || ( $type !== PaymentType::Refund && ! $paymentMethod->isAvailableAt($branch))) {
                 throw new DomainException('Metode pembayaran tidak tersedia di outlet ini.');
             }
 
