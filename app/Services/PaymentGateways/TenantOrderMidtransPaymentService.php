@@ -148,7 +148,7 @@ class TenantOrderMidtransPaymentService
             ->first();
 
         if ($configuration === null || ! $this->gateway->verifyWebhook($configuration, $payload)) {
-            throw new RuntimeException('Invalid Midtrans tenant webhook signature.');
+            throw new InvalidArgumentException('Invalid Midtrans tenant webhook signature.');
         }
 
         $identity = [];
