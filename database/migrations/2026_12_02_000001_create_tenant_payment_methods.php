@@ -39,7 +39,7 @@ return new class extends Migration
 
         Schema::create('payment_method_branches', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('tenant_id')->constrained()->restrictOnDelete();
+            $table->foreignId('tenant_id')->constrained()->cascadeOnDelete();
             $table->foreignId('payment_method_id')->constrained('payment_methods')->cascadeOnDelete();
             $table->foreignId('branch_id')->constrained('branches')->cascadeOnDelete();
             $table->timestamp('created_at')->nullable();
