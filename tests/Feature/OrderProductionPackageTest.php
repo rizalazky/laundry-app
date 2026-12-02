@@ -1,0 +1,223 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\CourierTasks\CreateCourierTask;
+use App\Actions\Orders\ChangeOrderItemsStatus;
+use App\Actions\Orders\CreateOrder;
+use App\Actions\Orders\ManageOrderPackages;
+use App\Enums\CourierTaskType;
+use App\Enums\OrderStatus;
+use App\Models\Branch;
+use App\Models\Customer;
+use App\Models\Order;
+use App\Models\OrderPackage;
+use App\Models\Permission;
+use App\Models\RolePermission;
+use App\Models\Service;
+use App\Models\Tenant;
+use App\Models\User;
+use DomainException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class OrderProductionPackageTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Tenant $tenant;
+
+    private Branch $branch;
+
+    private Customer $customer;
+
+    private User $owner;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->tenant = Tenant::factory()->create();
+        $this->branch = Branch::factory()->for($this->tenant)->create(['code' => 'PKG']);
+        $this->customer = Customer::factory()->for($this->tenant)->create();
+        $this->owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
+    }
+
+    private function staff(string $role, string $permission): User
+    {
+        $user = User::factory()->for($this->tenant)->withRole($role)->create();
+        $user->branches()->attach($this->branch);
+
+        $permissionRecord = Permission::query()->firstOrCreate(
+            ['slug' => $permission],
+            ['name' => $permission, 'group' => 'Pesanan'],
+        );
+
+        RolePermission::query()->firstOrCreate([
+            'tenant_id' => $this->tenant->id,
+            'role' => $role,
+            'permission_id' => $permissionRecord->id,
+        ]);
+
+        return $user;
+    }
+
+    /**
+     * @return array{order: Order, items: list<\App\Models\OrderItem>}
+     */
+    private function makeOrder(): array
+    {
+        $services = collect([
+            ['name' => 'Cuci Kiloan', 'price' => 7000],
+            ['name' => 'Setrika', 'price' => 5000],
+            ['name' => 'Cuci Sepatu', 'price' => 25000],
+        ])->map(fn (array $data) => Service::factory()->for($this->tenant)->create($data));
+
+        $order = app(CreateOrder::class)->handle(
+            branch: $this->branch,
+            user: $this->owner,
+            customerId: (int) $this->customer->getKey(),
+            items: [
+                ['service_id' => $services[0]->getKey(), 'quantity' => 2, 'notes' => 'Pisahkan pakaian putih'],
+                ['service_id' => $services[1]->getKey(), 'quantity' => 1, 'notes' => 'Jangan dilipat'],
+                ['service_id' => $services[2]->getKey(), 'quantity' => 1, 'notes' => 'Periksa noda bagian depan'],
+            ],
+        );
+
+        return ['order' => $order, 'items' => $order->items()->orderBy('id')->get()->all()];
+    }
+
+    private function saveTwoPackages(Order $order, array $items): void
+    {
+        app(ManageOrderPackages::class)->handle(
+            order: $order,
+            packages: [
+                [
+                    'name' => 'Paket 1',
+                    'item_ids' => [$items[0]->getKey(), $items[1]->getKey()],
+                ],
+                [
+                    'name' => 'Paket 2',
+                    'item_ids' => [$items[2]->getKey()],
+                ],
+            ],
+            user: $this->owner,
+        );
+    }
+
+    public function test_order_can_be_grouped_into_multiple_packages_and_each_label_only_shows_its_items(): void
+    {
+        ['order' => $order, 'items' => $items] = $this->makeOrder();
+        $this->saveTwoPackages($order, $items);
+
+        $packages = $order->packages()->with('items')->orderBy('code')->get();
+
+        $this->assertCount(2, $packages);
+        $this->assertSame(['Cuci Kiloan', 'Setrika'], $packages[0]->items->pluck('service_name')->all());
+        $this->assertSame(['Cuci Sepatu'], $packages[1]->items->pluck('service_name')->all());
+
+        $operator = $this->staff('operator', 'orders.view');
+
+        $this->actingAs($operator)
+            ->get(route('orders.packages.label', ['order' => $order, 'package' => $packages[0]]))
+            ->assertOk()
+            ->assertSee('PKG-01')
+            ->assertSee('Cuci Kiloan')
+            ->assertSee('Setrika')
+            ->assertSee('Pisahkan pakaian putih')
+            ->assertSee('Jangan dilipat')
+            ->assertDontSee('Cuci Sepatu')
+            ->assertDontSee('Periksa noda bagian depan');
+
+        $this->get(route('orders.packages.label', ['order' => $order, 'package' => $packages[1]]))
+            ->assertOk()
+            ->assertSee('PKG-02')
+            ->assertSee('Cuci Sepatu')
+            ->assertSee('Periksa noda bagian depan')
+            ->assertDontSee('Cuci Kiloan')
+            ->assertDontSee('Setrika');
+    }
+
+    public function test_an_item_cannot_be_assigned_to_two_packages(): void
+    {
+        ['order' => $order, 'items' => $items] = $this->makeOrder();
+
+        try {
+            app(ManageOrderPackages::class)->handle(
+                order: $order,
+                packages: [
+                    ['name' => 'Paket 1', 'item_ids' => [$items[0]->id, $items[1]->id]],
+                    ['name' => 'Paket 2', 'item_ids' => [$items[0]->id, $items[2]->id]],
+                ],
+                user: $this->owner,
+            );
+
+            $this->fail('Duplicate item assignment should be rejected.');
+        } catch (DomainException $exception) {
+            $this->assertSame('Satu item hanya boleh masuk ke satu paket produksi.', $exception->getMessage());
+        }
+
+        $this->assertSame(0, OrderPackage::query()->where('order_id', $order->id)->count());
+    }
+
+    public function test_package_cannot_include_an_item_from_another_order(): void
+    {
+        ['order' => $order, 'items' => $items] = $this->makeOrder();
+        ['order' => $otherOrder, 'items' => $otherItems] = $this->makeOrder();
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('Semua item paket harus berasal dari order yang sama.');
+
+        app(ManageOrderPackages::class)->handle(
+            order: $order,
+            packages: [
+                ['name' => 'Paket Campuran', 'item_ids' => [$items[0]->id, $otherItems[0]->id]],
+            ],
+            user: $this->owner,
+        );
+    }
+
+    public function test_package_label_cannot_be_opened_through_another_order(): void
+    {
+        ['order' => $order, 'items' => $items] = $this->makeOrder();
+        ['order' => $otherOrder, 'items' => $otherItems] = $this->makeOrder();
+        $this->saveTwoPackages($otherOrder, $otherItems);
+
+        $foreignPackage = $otherOrder->packages()->firstOrFail();
+        $operator = $this->staff('operator', 'orders.view');
+
+        $this->actingAs($operator)
+            ->get(route('orders.packages.label', ['order' => $order, 'package' => $foreignPackage]))
+            ->assertNotFound();
+    }
+
+    public function test_multiple_packages_do_not_allow_partial_order_handover(): void
+    {
+        ['order' => $order, 'items' => $items] = $this->makeOrder();
+        $this->saveTwoPackages($order, $items);
+
+        app(ChangeOrderItemsStatus::class)->handle(
+            order: $order,
+            to: OrderStatus::Ready,
+            user: $this->owner,
+            itemId: (int) $items[0]->getKey(),
+        );
+
+        $this->assertSame(OrderStatus::Received, $order->fresh()->status);
+
+        $manager = $this->staff('branch_manager', 'courier_tasks.manage');
+        $courier = User::factory()->for($this->tenant)->withRole('courier')->create();
+        $courier->branches()->attach($this->branch);
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('Tugas delivery hanya dapat dibuat setelah order siap diambil.');
+
+        app(CreateCourierTask::class)->handle(
+            order: $order->fresh(),
+            type: CourierTaskType::Delivery,
+            address: 'Jl. Melati No. 5',
+            courierId: (int) $courier->getKey(),
+            user: $manager,
+        );
+    }
+}

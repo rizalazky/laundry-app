@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\RegisterOwnerController;
 use App\Http\Controllers\CustomerOrderTrackingController;
 use App\Http\Controllers\OrderItemPhotoController;
 use App\Http\Controllers\OrderReceiptController;
+use App\Http\Controllers\OrderPackageLabelController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/track/{token}', CustomerOrderTrackingController::class)
@@ -56,3 +57,7 @@ Route::middleware('auth')->group(function (): void {
     Route::delete('/order-item-photos/{photo}', [OrderItemPhotoController::class, 'destroy'])
         ->name('orders.item-photos.destroy');
 });
+Route::get('/receipts/{order}/packages/{package}/label', OrderPackageLabelController::class)
+    ->whereNumber('package')
+    ->middleware('auth')
+    ->name('orders.packages.label');
