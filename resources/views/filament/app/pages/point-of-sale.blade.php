@@ -304,6 +304,10 @@
                     @endif
                     <div class="flex justify-between border-t border-gray-200 pt-3 text-sm dark:border-gray-700"><span>Total dibayar / diajukan</span><strong>Rp {{ number_format((float) $this->paymentTotal(), 0, ',', '.') }}</strong></div>
                     <div class="flex justify-between text-sm"><span>Sisa tagihan</span><strong>Rp {{ number_format(max(0, (float) $this->paymentRemaining()), 0, ',', '.') }}</strong></div>
+                    @error('paymentMode') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
+                    @error('paymentLines') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
+                    @error('gatewayPaymentMethodId') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
+                    @error('gatewayPaymentAmount') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
                 <div class="flex flex-col-reverse justify-between gap-2 border-t border-gray-200 pt-4 sm:flex-row dark:border-gray-700">
                     <x-filament::button type="button" color="gray" outlined wire:click="backToPayment">Kembali ke Pembayaran</x-filament::button>
