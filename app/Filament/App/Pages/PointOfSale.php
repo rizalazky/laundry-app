@@ -1275,7 +1275,25 @@ class PointOfSale extends Page implements HasForms
     {
         abort_unless($this->lastCreatedOrder() !== null, 404);
 
-        // The order and attempt are re-queried during render after returning from Snap.
+        $attempt = $this->lastCreatedGatewayAttempt();
+
+        if ($attempt !== null && in_array($attempt->status, [
+            OrderGatewayPaymentAttempt::STATUS_CREATING,
+            OrderGatewayPaymentAttempt::STATUS_PENDING,
+        ], true)) {
+            try {
+                app(TenantOrderMidtransPaymentService::class)->refreshStatus($attempt, Auth::user());
+            } catch (\\Throwable $exception) {
+                report($exception);
+
+                Notification::make()
+                    ->title('Status Midtrans belum dapat diperbarui')
+                    ->body('Periksa koneksi atau coba beberapa saat lagi. Status order tidak diubah berdasarkan callback browser.')
+                    ->warning()
+                    ->send();
+            }
+        }
+
         $this->lastCreatedOrder()?->refresh();
         $this->lastCreatedGatewayAttempt()?->refresh();
     }
