@@ -62,6 +62,9 @@ class PointOfSale extends Page implements HasForms
 
     public bool $paymentModalOpen = false;
 
+    /** customer | cart | summary | payment | confirmation | result */
+    public string $checkoutStep = 'customer';
+
     public array $paymentLines = [];
 
     /** pay_later | partial | full */
@@ -82,24 +85,7 @@ class PointOfSale extends Page implements HasForms
 
     protected function getHeaderActions(): array
     {
-        return [
-            Action::make('cart')
-                ->label('Keranjang')
-                ->icon('heroicon-o-shopping-cart')
-                ->badge(fn (): int => count($this->cartLines()))
-                ->badgeColor('primary')
-                ->visible(fn (): bool => $this->selectedCustomer() !== null)
-                ->slideOver()
-                ->modalHeading('Keranjang Belanja')
-                ->modalDescription('Periksa layanan dan total transaksi sebelum melanjutkan pembayaran.')
-                ->modalContent(fn (Action $action) => view('filament.app.pages.partials.pos-cart', [
-                    'livewire' => $this,
-                    'modalId' => "fi-{$this->getId()}-action-{$action->getNestingIndex()}",
-                ]))
-                ->modalSubmitAction(false)
-                ->modalCancelAction(false)
-                ->extraAttributes(['class' => 'xl:hidden']),
-        ];
+        return [];
     }
 
     public function mount(): void
@@ -174,7 +160,7 @@ class PointOfSale extends Page implements HasForms
                         ->modalHeading('Pelanggan Baru')
                         ->modalSubmitActionLabel('Simpan Pelanggan'))
                     ->createOptionUsing(fn (array $data): int => $this->createCustomerOption($data))
-                    ->afterStateUpdated(fn ($state) => $this->customerId = filled($state) ? (int) $state : null),
+                    ->afterStateUpdated(fn ($state) => $this->syncCustomerSelection($state)),
             ])
             ->statePath('customerForm');
     }
@@ -253,6 +239,18 @@ class PointOfSale extends Page implements HasForms
 
         $this->customerId = (int) $customer->getKey();
         $this->customerForm['customerId'] = $this->customerId;
+        $this->checkoutStep = 'cart';
+        $this->lastCreatedOrderId = null;
+    }
+
+    public function syncCustomerSelection(mixed $value): void
+    {
+        $this->customerId = filled($value) ? (int) $value : null;
+        $this->checkoutStep = $this->customerId === null ? 'customer' : 'cart';
+
+        if ($this->customerId !== null) {
+            $this->lastCreatedOrderId = null;
+        }
     }
 
     public function createCustomerOption(array $data): int
@@ -272,6 +270,8 @@ class PointOfSale extends Page implements HasForms
 
         $this->customerId = (int) $customer->getKey();
         $this->customerForm['customerId'] = $this->customerId;
+        $this->checkoutStep = 'cart';
+        $this->lastCreatedOrderId = null;
 
         return (int) $customer->getKey();
     }
@@ -285,6 +285,71 @@ class PointOfSale extends Page implements HasForms
     {
         $this->customerId = null;
         $this->customerForm['customerId'] = null;
+        $this->checkoutStep = 'customer';
+    }
+
+    public function backToCustomer(): void
+    {
+        $this->ensureCustomerSelected();
+        $this->checkoutStep = 'customer';
+    }
+
+    public function backToCart(): void
+    {
+        $this->ensureCustomerSelected();
+        $this->checkoutStep = 'cart';
+    }
+
+    public function backToSummary(): void
+    {
+        $this->ensureCustomerSelected();
+        $this->checkoutStep = 'summary';
+    }
+
+    public function backToPayment(): void
+    {
+        $this->ensureCustomerSelected();
+        $this->checkoutStep = 'payment';
+        $this->paymentModalOpen = true;
+    }
+
+    public function continueToSummary(): void
+    {
+        $this->ensureCustomerSelected();
+        if ($this->cartLines() === []) {
+            Notification::make()->title('Keranjang masih kosong')->warning()->send();
+            return;
+        }
+        $this->checkoutStep = 'summary';
+    }
+
+    public function continueToPayment(): void
+    {
+        $this->openPaymentModal();
+    }
+
+    public function continueToConfirmation(): void
+    {
+        $this->ensureCustomerSelected();
+        if ($this->cartLines() === []) {
+            throw ValidationException::withMessages(['cart' => 'Tambahkan minimal satu layanan aktif ke keranjang.']);
+        }
+        $this->paymentModalOpen = false;
+        $this->checkoutStep = 'confirmation';
+    }
+
+    public function startNewOrder(): void
+    {
+        $this->lastCreatedOrderId = null;
+        $this->customerId = null;
+        $this->customerForm = ['customerId' => null];
+        $this->cart = [];
+        $this->discount = '0';
+        $this->voucherCode = '';
+        $this->paymentLines = [];
+        $this->paymentMode = 'pay_later';
+        $this->paymentModalOpen = false;
+        $this->checkoutStep = 'customer';
     }
 
     public function addToCart(int $serviceId): void
@@ -612,6 +677,7 @@ class PointOfSale extends Page implements HasForms
             : [];
 
         $this->paymentModalOpen = true;
+        $this->checkoutStep = 'payment';
 
         if (filled($cartModalId)) {
             $this->dispatch('close-modal', id: $cartModalId);
@@ -702,6 +768,7 @@ class PointOfSale extends Page implements HasForms
     public function closePaymentModal(): void
     {
         $this->paymentModalOpen = false;
+        $this->checkoutStep = 'summary';
     }
 
     public function createOrder(): void
@@ -841,6 +908,7 @@ class PointOfSale extends Page implements HasForms
         $this->paymentLines = [];
         $this->paymentMode = 'pay_later';
         $this->paymentModalOpen = false;
+        $this->checkoutStep = 'result';
 
         Notification::make()
             ->title('Order berhasil dibuat')
