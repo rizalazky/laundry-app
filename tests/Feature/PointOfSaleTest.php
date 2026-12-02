@@ -135,7 +135,10 @@ class PointOfSaleTest extends TestCase
         $this->actAsCashier();
 
         Livewire::test(PointOfSale::class)
-            ->assertSee('Pilih pelanggan terlebih dahulu')
+            ->assertSee('Cari nama atau nomor HP pelanggan...')
+            ->assertDontSee('Pilih pelanggan terlebih dahulu')
+            ->assertDontSee('Cari pelanggan berdasarkan nama atau nomor HP')
+            ->assertDontSee('Pelanggan</label>')
             ->assertDontSee('Tahapan checkout')
             ->assertDontSee('Cuci Kiloan')
             ->call('selectCustomer', $this->customer->id)
