@@ -99,7 +99,7 @@ class TenantOrderMidtransPaymentService
                 $amount = $requestedAmount === null
                     ? $balance->toScale(0, RoundingMode::Unnecessary)
                     : BigDecimal::of((string) $requestedAmount)->toScale(0, RoundingMode::Unnecessary);
-            } catch (\\Throwable) {
+            } catch (\Throwable) {
                 throw new RuntimeException('Nominal pembayaran Midtrans harus berupa bilangan bulat IDR.');
             }
 
@@ -144,9 +144,8 @@ class TenantOrderMidtransPaymentService
         });
 
         try {
-            $amountInteger = (int) BigDecimal::of($attempt->amount)
-                ->toScale(0, RoundingMode::Unnecessary)
-                ->__toString();
+            $amountInteger = (int) (string) BigDecimal::of($attempt->amount)
+                ->toScale(0, RoundingMode::Unnecessary);
 
             $snap = $this->gateway->createSnapTransaction($configuration, [
                 'transaction_details' => [
