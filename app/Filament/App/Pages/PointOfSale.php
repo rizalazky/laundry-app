@@ -222,6 +222,18 @@ class PointOfSale extends Page implements HasForms
             ->get();
     }
 
+    public function serviceForEditor(): ?Service
+    {
+        if ($this->selectedServiceId === null) {
+            return null;
+        }
+
+        return Service::query()
+            ->where('tenant_id', $this->currentBranch()->tenant_id)
+            ->where('is_active', true)
+            ->find($this->selectedServiceId);
+    }
+
     public function selectedCustomer(): ?Customer
     {
         if ($this->customerId === null) {
