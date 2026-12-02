@@ -67,6 +67,7 @@ class EditBranchProfile extends EditTenantProfile
                 ->label('Workshop Pengerjaan')
                 ->helperText('Pilih workshop yang menerima pekerjaan dari outlet ini. Mapping hanya tersedia untuk workshop aktif dalam tenant yang sama.')
                 ->multiple()
+                ->live()
                 ->searchable()
                 ->preload()
                 ->options(fn (): array => Branch::query()
@@ -78,6 +79,20 @@ class EditBranchProfile extends EditTenantProfile
                     ->pluck('name', 'id')
                     ->all())
                 ->visible(fn (Get $get): bool => Auth::user()?->role === 'tenant_owner' && ! (bool) $get('is_workshop')),
+
+            Select::make('default_workshop_id')
+                ->label('Workshop Default')
+                ->helperText('Semua order baru dari outlet ini otomatis dikirim ke workshop default. Ubah pengaturan ini jika tujuan produksi berubah.')
+                ->options(fn (Get $get): array => Branch::query()
+                    ->where('tenant_id', Auth::user()?->tenant_id)
+                    ->where('is_workshop', true)
+                    ->where('is_active', true)
+                    ->whereIn('id', array_map('intval', (array) $get('workshop_ids')))
+                    ->orderBy('name')
+                    ->pluck('name', 'id')
+                    ->all())
+                ->required(fn (Get $get): bool => count((array) $get('workshop_ids')) > 0)
+                ->visible(fn (Get $get): bool => Auth::user()?->role === 'tenant_owner' && ! (bool) $get('is_workshop') && count((array) $get('workshop_ids')) > 0),
         ]);
     }
 
@@ -88,13 +103,38 @@ class EditBranchProfile extends EditTenantProfile
         $workshopIds = $data['workshop_ids'] ?? [];
         unset($data['workshop_ids']);
 
-        if (Auth::user()?->role !== 'tenant_owner') {
-            unset($data['is_workshop']);
+        $isTenantOwner = Auth::user()?->role === 'tenant_owner';
+
+        if (! $isTenantOwner) {
+            unset($data['is_workshop'], $data['default_workshop_id']);
             $workshopIds = [];
         }
 
         $wasWorkshop = (bool) $record->is_workshop;
         $willBeWorkshop = (bool) ($data['is_workshop'] ?? $wasWorkshop);
+        $defaultWorkshopId = $isTenantOwner
+            ? (filled($data['default_workshop_id'] ?? null) ? (int) $data['default_workshop_id'] : null)
+            : ($record->default_workshop_id === null ? null : (int) $record->default_workshop_id);
+
+        if ($isTenantOwner && ($willBeWorkshop || $workshopIds === [])) {
+            $defaultWorkshopId = null;
+        } elseif ($isTenantOwner) {
+            $workshopIds = array_values(array_unique(array_map('intval', $workshopIds)));
+
+            if ($defaultWorkshopId === null && count($workshopIds) === 1) {
+                $defaultWorkshopId = $workshopIds[0];
+            }
+
+            if ($defaultWorkshopId === null || ! in_array($defaultWorkshopId, $workshopIds, true)) {
+                throw ValidationException::withMessages([
+                    'data.default_workshop_id' => 'Pilih satu workshop default dari daftar workshop yang ditugaskan ke outlet ini.',
+                ]);
+            }
+        }
+
+        if ($isTenantOwner) {
+            $data['default_workshop_id'] = $defaultWorkshopId;
+        }
 
         if ($wasWorkshop !== $willBeWorkshop) {
             $hasMappings = DB::table('outlet_workshops')
@@ -124,6 +164,7 @@ class EditBranchProfile extends EditTenantProfile
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
+        $data['default_workshop_id'] = Filament::getTenant()?->default_workshop_id;
         $data['workshop_ids'] = Filament::getTenant()?->workshops()
             ->pluck('branches.id')
             ->map(fn ($id): int => (int) $id)
