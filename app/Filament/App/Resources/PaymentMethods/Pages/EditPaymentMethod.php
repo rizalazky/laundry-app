@@ -37,7 +37,7 @@ class EditPaymentMethod extends EditRecord
             $data['tenant_id'] = Auth::user()->tenant_id;
             $data['code'] = $record->code;
             $data['is_builtin'] = $record->is_builtin;
-            $data['processing_type'] = $record->processing_type;
+            $data['processing_type'] = $data['processing_type'] ?? $record->processing_type;\n\n            if ($data['processing_type'] === 'gateway' && $data['category'] !== 'gateway') {\n                throw ValidationException::withMessages(['data.category' => 'Metode gateway harus menggunakan kategori Payment Gateway.']);\n            }
 
             if ($record->is_builtin) {
                 $data['category'] = $record->category->value;
