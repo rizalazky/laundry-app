@@ -9,7 +9,7 @@ enum PaymentMethod: string
     case Qris = 'qris';
     case EdcDebit = 'edc_debit';
     case EdcCredit = 'edc_credit';
-    case Other = 'other';
+    case Other = 'other';\n    case Gateway = 'gateway';
 
     public function label(): string
     {
@@ -19,7 +19,7 @@ enum PaymentMethod: string
             self::Qris => 'QRIS',
             self::EdcDebit => 'EDC Debit',
             self::EdcCredit => 'EDC Credit',
-            self::Other => 'Lainnya',
+            self::Other => 'Lainnya',\n            self::Gateway => 'Payment Gateway',
         };
     }
 
