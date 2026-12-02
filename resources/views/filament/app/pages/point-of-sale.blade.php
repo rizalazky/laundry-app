@@ -273,7 +273,10 @@
                         @if ($paymentChannel === 'gateway')
                             @php($gatewayMethod = $this->selectedGatewayPaymentMethod())
                             <div class="rounded-xl border border-primary-200 bg-primary-50 p-4 dark:border-primary-500/30 dark:bg-primary-400/10">
-                                <p class="font-semibold text-primary-800 dark:text-primary-300">{{ $gatewayMethod?->name ?? 'Midtrans Snap' }}</p>
+                                <p class="font-semibold text-primary-800 dark:text-primary-300">Midtrans Snap</p>
+                                @if ($gatewayMethod)
+                                    <p class="mt-1 text-xs text-primary-700 dark:text-primary-400">Metode: {{ $gatewayMethod->name }}</p>
+                                @endif
                                 <p class="mt-1 text-sm text-primary-700 dark:text-primary-400">Nominal Snap: Rp {{ number_format((float) $this->gatewayPaymentAmount, 0, ',', '.') }}</p>
                                 <p class="mt-2 text-xs text-primary-700 dark:text-primary-400">Order akan tersimpan terlebih dahulu. Order belum dianggap lunas sampai backend menerima dan memverifikasi notifikasi pembayaran dari Midtrans.</p>
                             </div>
