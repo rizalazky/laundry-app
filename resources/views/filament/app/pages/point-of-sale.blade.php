@@ -9,16 +9,12 @@
             </section>
 
         @elseif ($checkoutStep === 'cart')
-            <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
-                <div>
-                    <p class="text-xs text-gray-500 dark:text-gray-400">Pelanggan</p>
-                    <p class="font-semibold text-gray-950 dark:text-white">{{ $this->selectedCustomer()?->name }}</p>
-                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ $this->selectedCustomer()?->phone ?: 'Nomor HP belum diisi' }}</p>
-                    @if ($membership = $this->membershipDiscountDetails())
-                        <p class="mt-1 text-xs font-semibold text-primary-700 dark:text-primary-300">{{ $membership['tier_name'] }} Member</p>
-                    @endif
+            <div class="flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900">
+                <div class="min-w-0">
+                    <p class="truncate font-semibold text-gray-950 dark:text-white">{{ $this->selectedCustomer()?->name }}</p>
+                    <p class="truncate text-sm text-gray-500 dark:text-gray-400">{{ $this->selectedCustomer()?->phone ?: 'Nomor HP belum diisi' }}</p>
                 </div>
-                <x-filament::button type="button" color="gray" outlined wire:click="backToCustomer">Ganti pelanggan</x-filament::button>
+                <x-filament::button type="button" size="sm" color="gray" outlined wire:click="backToCustomer">Ganti</x-filament::button>
             </div>
 
             <section class="flex min-h-[calc(100dvh-12rem)] w-full max-w-4xl flex-col pb-40">
@@ -57,8 +53,8 @@
                             <div wire:key="pos-service-editor-{{ $selectedServiceId }}-{{ $editingCartLineKey ?? 'new' }}" role="dialog" aria-modal="true" aria-labelledby="pos-service-editor-title" class="relative z-10 max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl dark:bg-gray-900 sm:max-w-xl sm:rounded-2xl sm:p-6">
                             <div class="flex items-start justify-between gap-3">
                                 <div>
-                                    <h4 id="pos-service-editor-title" class="font-semibold text-gray-950 dark:text-white">{{ $editingCartLineKey ? 'Ubah layanan' : 'Spesifikasi layanan' }}</h4>
-                                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ $editingService->name }} · {{ $editingService->unit->label() }}</p>
+                                    <h4 id="pos-service-editor-title" class="font-semibold text-gray-950 dark:text-white">{{ $editingService->name }}</h4>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ $editingService->unit->label() }}</p>
                                 </div>
                                 <x-filament::button type="button" size="sm" color="gray" outlined wire:click="closeServiceSearch">Batal</x-filament::button>
                             </div>
@@ -69,8 +65,8 @@
                                     @error('serviceFormQuantity') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
                                 </div>
                                 <div>
-                                    <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Instruksi khusus (opsional)</label>
-                                    <textarea rows="3" maxlength="5000" wire:model="serviceFormNotes" class="w-full rounded-lg border-gray-300 text-sm shadow-sm dark:border-gray-700 dark:bg-gray-950" placeholder="Contoh: pisahkan pakaian putih, noda di bagian kerah..."></textarea>
+                                    <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Spesifikasi (opsional)</label>
+                                    {{ $this->serviceEditorForm }}
                                     @error('serviceFormNotes') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
                                 </div>
                             </div>
@@ -99,7 +95,7 @@
                                 @endif
                                 <div class="flex justify-end gap-2">
                                     <x-filament::button type="button" color="gray" outlined wire:click="closeServiceSearch">Batal</x-filament::button>
-                                    <x-filament::button type="button" wire:click="saveServiceToCart">Simpan ke keranjang</x-filament::button>
+                                    <x-filament::button type="button" wire:click="saveServiceToCart">Simpan</x-filament::button>
                                 </div>
                             </div>
                             </div>
@@ -146,7 +142,7 @@
                         </div>
                     @endif
                     <div data-pos-cart-summary class="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white shadow-[0_-8px_24px_rgba(0,0,0,0.08)] dark:border-gray-700 dark:bg-gray-900">
-                        <div class="mx-auto w-full max-w-4xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
+                        <div class="w-full px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
                             <div class="mb-3 flex items-center justify-between">
                                 <span class="font-semibold text-gray-900 dark:text-white">Subtotal</span>
                                 <span class="text-xl font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $this->subtotal(), 0, ',', '.') }}</span>

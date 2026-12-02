@@ -150,10 +150,11 @@ class PointOfSaleTest extends TestCase
             ->assertSee('Cuci Kiloan')
             ->call('beginAddService', $this->service->id)
             ->assertSet('selectedServiceId', $this->service->id)
-            ->assertSee('Spesifikasi layanan')
+            ->assertSee('Cuci Kiloan')
+            ->assertSee('Contoh: pisahkan pakaian putih, noda di bagian kerah...')
             ->assertSee('aria-modal="true"', false)
             ->set('serviceFormQuantity', '2.5')
-            ->set('serviceFormNotes', 'Pisahkan pakaian putih')
+            ->set('serviceEditorData.notes', 'Pisahkan pakaian putih')
             ->call('saveServiceToCart')
             ->assertHasNoErrors()
             ->assertSet('selectedServiceId', null)
@@ -175,6 +176,7 @@ class PointOfSaleTest extends TestCase
             ->call('selectCustomer', $this->customer->id)
             ->assertSee('data-pos-cart-summary', false)
             ->assertSee('fixed inset-x-0 bottom-0', false)
+            ->assertSee('class="w-full px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6"', false)
             ->assertDontSee('aria-label="Hapus ', false)
             ->call('addToCart', $this->service->id);
 
@@ -211,7 +213,7 @@ class PointOfSaleTest extends TestCase
             ->assertSee('Hapus layanan')
             ->assertSet('serviceFormQuantity', '1.00')
             ->set('serviceFormQuantity', '3.5')
-            ->set('serviceFormNotes', 'Noda membandel di kerah')
+            ->set('serviceEditorData.notes', 'Noda membandel di kerah')
             ->call('saveServiceToCart')
             ->assertHasNoErrors();
 
@@ -228,7 +230,7 @@ class PointOfSaleTest extends TestCase
             ->call('selectCustomer', $this->customer->id)
             ->call('beginAddService', $this->service->id)
             ->set('serviceFormQuantity', '1.5')
-            ->set('serviceFormNotes', 'Ada noda pada bagian lengan')
+            ->set('serviceEditorData.notes', 'Ada noda pada bagian lengan')
             ->set('serviceFormPhotos', [UploadedFile::fake()->image('sleeve.png', 80, 60)])
             ->call('saveServiceToCart')
             ->assertHasNoErrors()
@@ -292,7 +294,9 @@ class PointOfSaleTest extends TestCase
 
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
-            ->assertSee('Gold Member');
+            ->assertSee($this->customer->name)
+            ->assertSee($this->customer->phone)
+            ->assertDontSee('Gold Member');
     }
 
     public function test_customer_option_does_not_display_an_expired_membership(): void
