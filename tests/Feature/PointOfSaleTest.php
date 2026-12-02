@@ -257,6 +257,7 @@ class PointOfSaleTest extends TestCase
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
+            ->call('continueToSummary')
             ->set('voucherCode', 'HEMAT10')
             ->assertSee('Diskon Membership')
             ->assertSee('Gold')
