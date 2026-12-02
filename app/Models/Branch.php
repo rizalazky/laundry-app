@@ -8,6 +8,7 @@ use Filament\Models\Contracts\HasName;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Auth;
@@ -25,6 +26,7 @@ class Branch extends Model implements HasCurrentTenantLabel, HasName
         'phone',
         'address',
         'is_workshop',
+        'default_workshop_id',
         'receipt_footer',
         'is_active',
     ];
@@ -45,6 +47,11 @@ class Branch extends Model implements HasCurrentTenantLabel, HasName
     public function getCurrentTenantLabel(): string
     {
         return $this->is_workshop ? 'Central Workshop' : 'Cabang Aktif';
+    }
+
+    public function defaultWorkshop(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'default_workshop_id');
     }
 
     public function users(): BelongsToMany
@@ -151,6 +158,22 @@ class Branch extends Model implements HasCurrentTenantLabel, HasName
                 $validWorkshopIds,
             ));
         });
+
+        $this->refresh();
+
+        $defaultWorkshopId = $this->is_workshop ? null : $this->default_workshop_id;
+
+        if ($defaultWorkshopId !== null && ! in_array((int) $defaultWorkshopId, $validWorkshopIds, true)) {
+            $defaultWorkshopId = null;
+        }
+
+        if ($defaultWorkshopId === null && count($validWorkshopIds) === 1) {
+            $defaultWorkshopId = $validWorkshopIds[0];
+        }
+
+        if ((int) ($this->default_workshop_id ?? 0) !== (int) ($defaultWorkshopId ?? 0)) {
+            $this->forceFill(['default_workshop_id' => $defaultWorkshopId])->save();
+        }
     }
 
 }
