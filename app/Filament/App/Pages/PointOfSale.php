@@ -348,9 +348,71 @@ class PointOfSale extends Page implements HasForms
     public function continueToConfirmation(): void
     {
         $this->ensureCustomerSelected();
+
         if ($this->cartLines() === []) {
             throw ValidationException::withMessages(['cart' => 'Tambahkan minimal satu layanan aktif ke keranjang.']);
         }
+
+        if ($this->paymentMode === 'pay_later') {
+            $this->paymentChannel = 'manual';
+            $this->paymentLines = [];
+            $this->gatewayPaymentAmount = '0.00';
+        } else {
+            $this->validate([
+                'paymentMode' => ['required', 'in:partial,full'],
+                'paymentChannel' => ['required', 'in:manual,gateway'],
+                'paymentLines' => ['array'],
+                'paymentLines.*.amount' => ['required_if:paymentChannel,manual', 'numeric', 'gt:0', 'decimal:0,2'],
+                'paymentLines.*.method' => ['required_if:paymentChannel,manual', 'integer', 'min:1'],
+                'paymentLines.*.reference' => ['nullable', 'string', 'max:255'],
+                'gatewayPaymentMethodId' => ['required_if:paymentChannel,gateway', 'integer', 'min:1'],
+                'gatewayPaymentAmount' => ['required_if:paymentChannel,gateway', 'numeric', 'gt:0', 'decimal:0,2'],
+            ]);
+
+            if ($this->paymentChannel === 'gateway' && $this->paymentLines !== []) {
+                throw ValidationException::withMessages([
+                    'paymentLines' => 'Pembayaran gateway diproses sebagai satu transaksi Snap, bukan split manual.',
+                ]);
+            }
+
+            try {
+                if ($this->paymentChannel === 'gateway') {
+                    $this->resolveGatewayPaymentMethod($this->gatewayPaymentMethodId);
+                } else {
+                    foreach ($this->paymentLines as $line) {
+                        $this->resolvePaymentMethod($line['method'] ?? null);
+                    }
+                }
+            } catch (DomainException $exception) {
+                throw ValidationException::withMessages(['paymentLines' => $exception->getMessage()]);
+            }
+
+            $paymentTotal = BigDecimal::of($this->paymentTotal());
+            $grandTotal = BigDecimal::of($this->grandTotal());
+
+            if ($this->paymentMode === 'full' && ! $paymentTotal->isEqualTo($grandTotal)) {
+                throw ValidationException::withMessages([
+                    'paymentLines' => 'Full Settlement harus membayar seluruh total tagihan.',
+                ]);
+            }
+
+            if ($this->paymentMode === 'partial') {
+                if (! $this->currentBranch()->tenant->allowsPartialPayment()) {
+                    throw ValidationException::withMessages(['paymentMode' => 'Pembayaran sebagian dinonaktifkan.']);
+                }
+
+                if ($paymentTotal->isLessThanOrEqualTo(0) || ! $paymentTotal->isLessThan($grandTotal)) {
+                    throw ValidationException::withMessages([
+                        'paymentLines' => 'Nominal DP harus lebih dari Rp 0 dan kurang dari total tagihan.',
+                    ]);
+                }
+            }
+
+            if ($paymentTotal->isGreaterThan($grandTotal)) {
+                throw ValidationException::withMessages(['paymentLines' => 'Total pembayaran melebihi total tagihan.']);
+            }
+        }
+
         $this->paymentModalOpen = false;
         $this->checkoutStep = 'confirmation';
     }
