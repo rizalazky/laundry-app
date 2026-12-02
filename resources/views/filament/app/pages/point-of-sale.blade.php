@@ -257,20 +257,24 @@
 
                 @if ($paymentMode !== 'pay_later' && (float) $this->grandTotal() > 0)
                     <div class="space-y-3">
-                        <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">Cara pemrosesan</p>
+                        <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">Metode pembayaran</p>
                         <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            @if (count($this->paymentMethods()) > 0)
-                                <button type="button" wire:click="setPaymentChannel('manual')" @class(['rounded-xl border p-3 text-left transition', 'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-400/10' => $paymentChannel === 'manual', 'border-gray-200 hover:border-primary-300 dark:border-gray-700' => $paymentChannel !== 'manual'])>
-                                    <span class="block text-sm font-semibold">Manual</span>
-                                    <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Tunai, transfer, EDC, atau QRIS statis</span>
+                            @foreach ($this->paymentMethods() as $method => $label)
+                                <button type="button" wire:click="selectManualPaymentMethod('{{ $method }}')" @class(['flex items-center justify-between rounded-xl border p-3 text-left transition', 'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-400/10' => $paymentChannel === 'manual' && (string) ($paymentLines[0]['method'] ?? '') === (string) $method, 'border-gray-200 hover:border-primary-300 dark:border-gray-700' => ! ($paymentChannel === 'manual' && (string) ($paymentLines[0]['method'] ?? '') === (string) $method)])>
+                                    <span class="text-sm font-semibold">{{ $label }}</span>
+                                    @if ($paymentChannel === 'manual' && (string) ($paymentLines[0]['method'] ?? '') === (string) $method)
+                                        <x-filament::icon icon="heroicon-m-check-circle" class="h-5 w-5 text-primary-600" />
+                                    @endif
                                 </button>
-                            @endif
-                            @if (count($this->gatewayPaymentMethods()) > 0)
-                                <button type="button" wire:click="setPaymentChannel('gateway')" @class(['rounded-xl border p-3 text-left transition', 'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-400/10' => $paymentChannel === 'gateway', 'border-gray-200 hover:border-primary-300 dark:border-gray-700' => $paymentChannel !== 'gateway'])>
-                                    <span class="block text-sm font-semibold">Midtrans Snap</span>
-                                    <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Customer menyelesaikan pembayaran di halaman Snap</span>
+                            @endforeach
+                            @foreach ($this->gatewayPaymentMethods() as $method => $label)
+                                <button type="button" wire:click="setPaymentChannel('gateway')" @class(['flex items-center justify-between rounded-xl border p-3 text-left transition', 'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-400/10' => $paymentChannel === 'gateway' && (string) $gatewayPaymentMethodId === (string) $method, 'border-gray-200 hover:border-primary-300 dark:border-gray-700' => ! ($paymentChannel === 'gateway' && (string) $gatewayPaymentMethodId === (string) $method)])>
+                                    <span class="text-sm font-semibold">{{ $label }}</span>
+                                    @if ($paymentChannel === 'gateway' && (string) $gatewayPaymentMethodId === (string) $method)
+                                        <x-filament::icon icon="heroicon-m-check-circle" class="h-5 w-5 text-primary-600" />
+                                    @endif
                                 </button>
-                            @endif
+                            @endforeach
                         </div>
 
                         @if ($paymentChannel === 'manual' && count($this->paymentMethods()) > 0)
@@ -278,12 +282,16 @@
                                 @foreach ($paymentLines as $index => $line)
                                     <div wire:key="pos-payment-line-{{ $index }}" class="grid gap-2 rounded-xl border border-gray-200 p-3 sm:grid-cols-[1fr_1fr_auto] dark:border-gray-700">
                                         <div>
-                                            <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Metode pembayaran</label>
-                                            <x-filament::input.select wire:model="paymentLines.{{ $index }}.method" class="text-sm">
-                                                @foreach ($this->paymentMethods() as $method => $label)
-                                                    <option value="{{ $method }}">{{ $label }}</option>
-                                                @endforeach
-                                            </x-filament::input.select>
+                                            @if ($index === 0)
+                                                <span class="block text-sm font-medium text-gray-800 dark:text-gray-100">{{ $this->paymentMethods()[$line['method'] ?? ''] ?? 'Metode pembayaran' }}</span>
+                                            @else
+                                                <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Metode pembayaran</label>
+                                                <x-filament::input.select wire:model="paymentLines.{{ $index }}.method" class="text-sm">
+                                                    @foreach ($this->paymentMethods() as $method => $label)
+                                                        <option value="{{ $method }}">{{ $label }}</option>
+                                                    @endforeach
+                                                </x-filament::input.select>
+                                            @endif
                                         </div>
                                         <div>
                                             <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Nominal</label>
@@ -297,14 +305,6 @@
                             </div>
                         @elseif ($paymentChannel === 'gateway' && count($this->gatewayPaymentMethods()) > 0)
                             <div class="space-y-3 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                                <div>
-                                    <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Metode gateway</label>
-                                    <x-filament::input.select wire:model="gatewayPaymentMethodId" class="text-sm">
-                                        @foreach ($this->gatewayPaymentMethods() as $method => $label)
-                                            <option value="{{ $method }}">{{ $label }}</option>
-                                        @endforeach
-                                    </x-filament::input.select>
-                                </div>
                                 @if ($paymentMode === 'partial')
                                     <div>
                                         <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Nominal DP (IDR)</label>
@@ -312,11 +312,11 @@
                                     </div>
                                 @else
                                     <div class="flex items-center justify-between text-sm">
-                                        <span class="text-gray-600 dark:text-gray-300">Nominal pembayaran Snap</span>
+                                        <span class="text-gray-600 dark:text-gray-300">Nominal pembayaran</span>
                                         <strong class="tabular-nums">Rp {{ number_format((float) $this->grandTotal(), 0, ',', '.') }}</strong>
                                     </div>
                                 @endif
-                                <p class="text-xs text-gray-500 dark:text-gray-400">Sesi Snap dibuat setelah order disimpan. Status pembayaran hanya berubah setelah notifikasi Midtrans diverifikasi oleh backend.</p>
+                                <p class="text-xs text-gray-500 dark:text-gray-400">Pelanggan menyelesaikan pembayaran melalui halaman Midtrans Snap. Status pembayaran diverifikasi oleh backend.</p>
                             </div>
                         @else
                             <p class="rounded-lg bg-warning-50 p-3 text-sm text-warning-700 dark:bg-warning-400/10 dark:text-warning-400">Belum ada metode pembayaran yang aktif dan tersedia untuk outlet ini.</p>
