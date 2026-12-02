@@ -49,6 +49,7 @@ class Payment extends Model
         return [
             'type' => PaymentType::class,
             'method' => PaymentMethod::class,
+            'method_details_snapshot' => 'array',
             'amount' => 'decimal:2',
             'change_amount' => 'decimal:2',
             'paid_at' => 'datetime',
@@ -72,7 +73,7 @@ class Payment extends Model
 
     public function paymentMethod(): BelongsTo
     {
-        return $this->belongsTo(TenantPaymentMethod::class, 'payment_method_id')->withTrashed();
+        return $this->belongsTo(TenantPaymentMethod::class, 'payment_method_id');
     }
 
     public function methodDisplayName(): string
