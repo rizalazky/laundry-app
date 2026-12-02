@@ -10,11 +10,7 @@
         </div>
 
         @if ($checkoutStep === 'customer')
-            <section class="mx-auto w-full max-w-2xl space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">
-                <div>
-                    <h2 class="text-lg font-semibold text-gray-950 dark:text-white">Pilih pelanggan terlebih dahulu</h2>
-                    <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Cari pelanggan berdasarkan nama atau nomor HP, atau buat pelanggan baru.</p>
-                </div>
+            <section class="w-full max-w-xl space-y-2">
                 {{ $this->form }}
                 @error('customerId') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
             </section>
