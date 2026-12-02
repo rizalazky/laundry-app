@@ -15,6 +15,8 @@ class TenantPaymentMethod extends Model
 {
     use BelongsToTenant, HasFactory;
 
+    protected $table = 'payment_methods';
+
     protected $fillable = [
         'tenant_id',
         'code',
