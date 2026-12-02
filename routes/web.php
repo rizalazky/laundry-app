@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\RegisterOwnerController;
 use App\Http\Controllers\CustomerOrderTrackingController;
 use App\Http\Controllers\OrderReceiptController;
+use App\Http\Controllers\OrderPackageLabelController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/track/{token}', CustomerOrderTrackingController::class)
@@ -39,3 +40,8 @@ Route::middleware('auth')->group(function (): void {
 Route::get('/receipts/{order}', OrderReceiptController::class)
     ->middleware('auth')
     ->name('orders.receipt');
+
+Route::get('/receipts/{order}/packages/{package}/label', OrderPackageLabelController::class)
+    ->whereNumber('package')
+    ->middleware('auth')
+    ->name('orders.packages.label');

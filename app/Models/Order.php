@@ -127,6 +127,11 @@ class Order extends Model
         return $this->hasMany(OrderItem::class);
     }
 
+    public function packages(): HasMany
+    {
+        return $this->hasMany(OrderPackage::class)->orderBy('id');
+    }
+
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);
