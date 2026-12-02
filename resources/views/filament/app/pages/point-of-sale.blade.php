@@ -94,7 +94,54 @@
                         <p class="text-3xl font-bold tabular-nums text-gray-950 dark:text-white">Rp {{ number_format((float) $this->grandTotal(), 0, ',', '.') }}</p>
                     </div>
 
+                    <div class="mb-4 space-y-3">
+                        <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">Skema pembayaran</p>
+                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                            <button type="button" wire:click="setPaymentMode('pay_later')"
+                                @class([
+                                    'rounded-xl border p-3 text-left transition',
+                                    'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-400/10' => $paymentMode === 'pay_later',
+                                    'border-gray-200 hover:border-primary-300 dark:border-gray-700' => $paymentMode !== 'pay_later',
+                                ])>
+                                <span class="block text-sm font-semibold">Pay Later</span>
+                                <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Bayar nanti, tanpa pembayaran sekarang</span>
+                            </button>
+                            @if ($this->canUsePartialPayment() && (float) $this->grandTotal() > 0)
+                                <button type="button" wire:click="setPaymentMode('partial')"
+                                    @class([
+                                        'rounded-xl border p-3 text-left transition',
+                                        'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-400/10' => $paymentMode === 'partial',
+                                        'border-gray-200 hover:border-primary-300 dark:border-gray-700' => $paymentMode !== 'partial',
+                                    ])>
+                                    <span class="block text-sm font-semibold">Partial / DP</span>
+                                    <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Catat nominal yang dibayar sekarang</span>
+                                </button>
+                            @endif
+                            @if (count($this->paymentMethods()) > 0 || (float) $this->grandTotal() === 0.0)
+                                <button type="button" wire:click="setPaymentMode('full')"
+                                    @class([
+                                        'rounded-xl border p-3 text-left transition',
+                                        'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-400/10' => $paymentMode === 'full',
+                                        'border-gray-200 hover:border-primary-300 dark:border-gray-700' => $paymentMode !== 'full',
+                                    ])>
+                                    <span class="block text-sm font-semibold">Full Settlement</span>
+                                    <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Lunasi seluruh tagihan sekarang</span>
+                                </button>
+                            @endif
+                        </div>
+                        @if ($paymentMode === 'pay_later' && (float) $this->grandTotal() > 0)
+                            <p class="rounded-lg bg-gray-50 p-3 text-sm text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                                Order akan dibuat dengan status Belum Bayar. Tidak ada transaksi pembayaran yang dicatat sekarang.
+                            </p>
+                        @elseif ($paymentMode === 'partial')
+                            <p class="rounded-lg bg-warning-50 p-3 text-sm text-warning-700 dark:bg-warning-400/10 dark:text-warning-400">
+                                Masukkan nominal DP yang benar-benar diterima. Sisa tagihan dapat dilunasi nanti dengan metode pembayaran berbeda.
+                            </p>
+                        @endif
+                    </div>
+
                     <div class="space-y-3">
+                        @if ($paymentMode !== 'pay_later' && (float) $this->grandTotal() > 0)
                         @foreach ($paymentLines as $index => $line)
                             <div wire:key="pos-payment-line-{{ $index }}" class="grid gap-2 rounded-xl border border-gray-200 p-3 sm:grid-cols-[1fr_1fr_auto] dark:border-gray-700">
                                 <div>
@@ -117,13 +164,18 @@
                                 </div>
                             </div>
                         @endforeach
-                        @if ((float) $this->grandTotal() > 0 && count($this->paymentMethods()) > 0)
+                        @endif
+                        @if ($paymentMode !== 'pay_later' && (float) $this->grandTotal() > 0 && count($this->paymentMethods()) > 0)
                             <x-filament::button type="button" wire:click="addPaymentLine" class="min-h-11 w-full rounded-lg border border-dashed border-primary-400 text-sm font-semibold text-primary-700 hover:bg-primary-50 dark:text-primary-300 dark:hover:bg-primary-400/10">
                                 + Tambah metode pembayaran
                             </x-filament::button>
-                        @elseif ((float) $this->grandTotal() > 0)
+                        @elseif ($paymentMode !== 'pay_later' && (float) $this->grandTotal() > 0)
                             <p class="rounded-lg bg-warning-50 p-3 text-sm text-warning-700 dark:bg-warning-400/10 dark:text-warning-400">
-                                Belum ada metode pembayaran manual yang aktif untuk outlet ini. Order dapat disimpan dengan sisa tagihan.
+                                Belum ada metode pembayaran manual yang aktif untuk outlet ini.
+                            </p>
+                        @elseif ($paymentMode === 'pay_later' && (float) $this->grandTotal() > 0)
+                            <p class="rounded-lg bg-gray-50 p-3 text-sm text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                                Tidak ada pembayaran yang dicatat pada tahap ini.
                             </p>
                         @else
                             <p class="rounded-lg bg-success-50 p-3 text-sm text-success-700 dark:bg-success-400/10 dark:text-success-400">
@@ -148,7 +200,13 @@
                     <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                         <x-filament::button color="gray" outlined wire:click="closePaymentModal">Kembali</x-filament::button>
                         <x-filament::button color="success" icon="heroicon-o-check" wire:click="createOrder" wire:loading.attr="disabled" wire:target="createOrder">
-                            Simpan Order
+                            @if ($paymentMode === 'pay_later')
+                                Simpan Order · Bayar Nanti
+                            @elseif ($paymentMode === 'partial')
+                                Simpan Order dengan DP
+                            @else
+                                Konfirmasi Pembayaran & Simpan
+                            @endif
                         </x-filament::button>
                     </div>
                 </div>
