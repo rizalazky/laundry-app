@@ -19,7 +19,7 @@ return new class extends Migration
     {
         Schema::create('payment_methods', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('tenant_id')->constrained()->restrictOnDelete();
+            $table->foreignId('tenant_id')->constrained()->cascadeOnDelete();
             $table->string('code', 64);
             $table->string('name', 100);
             $table->string('category', 24);
@@ -58,6 +58,8 @@ return new class extends Migration
             $table->json('method_details_snapshot')->nullable()->after('method_name_snapshot');
         });
 
+        $this->restoreSqlitePaymentLedgerTriggers();
+
         $now = now();
 
         foreach (DB::table('tenants')->select('id')->orderBy('id')->cursor() as $tenant) {
@@ -78,6 +80,52 @@ return new class extends Migration
         }
     }
 
+    private function restoreSqlitePaymentLedgerTriggers(): void
+    {
+        if (DB::connection()->getDriverName() !== 'sqlite') {
+            return;
+        }
+
+        DB::unprepared('DROP TRIGGER IF EXISTS payments_prevent_update');
+        DB::unprepared('DROP TRIGGER IF EXISTS payments_prevent_replace');
+        DB::unprepared('DROP TRIGGER IF EXISTS payments_prevent_delete');
+
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER payments_prevent_update
+            BEFORE UPDATE ON payments
+            BEGIN
+                SELECT RAISE(ABORT, 'Payment ledger entries cannot be modified.');
+            END;
+        SQL);
+
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER payments_prevent_replace
+            BEFORE INSERT ON payments
+            WHEN EXISTS (
+                SELECT 1 FROM payments WHERE id = NEW.id
+            ) OR (
+                NEW.idempotency_key IS NOT NULL
+                AND EXISTS (
+                    SELECT 1
+                    FROM payments
+                    WHERE order_id = NEW.order_id
+                      AND idempotency_key = NEW.idempotency_key
+                )
+            )
+            BEGIN
+                SELECT RAISE(ABORT, 'Payment ledger entries cannot be replaced.');
+            END;
+        SQL);
+
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER payments_prevent_delete
+            BEFORE DELETE ON payments
+            BEGIN
+                SELECT RAISE(ABORT, 'Payment ledger entries cannot be deleted.');
+            END;
+        SQL);
+    }
+
     public function down(): void
     {
         Schema::table('payments', function (Blueprint $table): void {
@@ -87,5 +135,7 @@ return new class extends Migration
 
         Schema::dropIfExists('payment_method_branches');
         Schema::dropIfExists('payment_methods');
+
+        $this->restoreSqlitePaymentLedgerTriggers();
     }
 };
