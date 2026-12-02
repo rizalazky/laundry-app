@@ -9,16 +9,6 @@
             </p>
         </div>
 
-        @if ($checkoutStep !== 'result')
-            <nav aria-label="Tahapan checkout" class="grid grid-cols-2 gap-2 sm:grid-cols-5">
-                @foreach (['customer' => 'Customer', 'cart' => 'Cart', 'summary' => 'Ringkasan', 'payment' => 'Pembayaran', 'confirmation' => 'Konfirmasi'] as $key => $label)
-                    <div class="rounded-lg border px-3 py-2 text-center text-xs font-semibold sm:text-sm {{ $checkoutStep === $key ? 'border-primary-500 bg-primary-50 text-primary-700 dark:bg-primary-400/10 dark:text-primary-300' : 'border-gray-200 text-gray-500 dark:border-gray-700 dark:text-gray-400' }}">
-                        {{ $loop->iteration }}. {{ $label }}
-                    </div>
-                @endforeach
-            </nav>
-        @endif
-
         @if ($checkoutStep === 'customer')
             <section class="mx-auto w-full max-w-2xl space-y-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">
                 <div>
@@ -41,32 +31,125 @@
                 </div>
                 <x-filament::button type="button" color="gray" outlined wire:click="backToCustomer">Ganti pelanggan</x-filament::button>
             </div>
-            <div class="grid grid-cols-1 gap-5 xl:h-[calc(100dvh-19rem)] xl:min-h-136 xl:grid-cols-[minmax(0,1fr)_24rem]">
-                <section class="flex min-h-0 min-w-0 flex-col gap-4">
-                    <div class="flex shrink-0 items-center justify-between gap-3">
-                        <h3 class="text-base font-semibold text-gray-950 dark:text-white">Pilih layanan</h3>
-                        <span class="text-xs text-gray-500 dark:text-gray-400">Ketuk kartu untuk menambahkan</span>
+
+            <section class="mx-auto w-full max-w-4xl space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h3 class="text-base font-semibold text-gray-950 dark:text-white">Layanan dalam keranjang</h3>
+                        <p class="text-xs text-gray-500 dark:text-gray-400">Klik layanan untuk mengubah jumlah, instruksi, atau foto kondisi awal.</p>
                     </div>
-                    <div class="min-h-0 flex-1 overflow-y-auto pr-1">
-                        <div class="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-4">
+                    <x-filament::button type="button" icon="heroicon-o-magnifying-glass" wire:click="openServiceSearch">Cari layanan</x-filament::button>
+                </div>
+
+                @if ($serviceSearchOpen)
+                    <div class="space-y-3 rounded-xl border border-primary-200 bg-primary-50/50 p-4 dark:border-primary-500/30 dark:bg-primary-400/5">
+                        <div class="flex items-center justify-between gap-3">
+                            <h4 class="font-semibold text-gray-950 dark:text-white">Cari layanan</h4>
+                            <x-filament::button type="button" size="sm" color="gray" outlined wire:click="closeServiceSearch">Tutup</x-filament::button>
+                        </div>
+                        <x-filament::input.wrapper prefix-icon="heroicon-m-magnifying-glass">
+                            <x-filament::input type="search" placeholder="Ketik nama layanan..." wire:model.live.debounce.300ms="serviceSearch" />
+                        </x-filament::input.wrapper>
+                        <div class="max-h-64 space-y-2 overflow-y-auto">
                             @forelse ($this->serviceCatalog() as $service)
-                                <x-filament::button type="button" wire:key="pos-service-{{ $service->id }}" wire:click="addToCart({{ $service->id }})" class="flex min-h-32 flex-col justify-between rounded-xl border border-gray-200 bg-white p-4 text-left shadow-sm transition hover:border-primary-400 hover:bg-primary-50 active:scale-[.98] dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-primary-400/10">
-                                    <span class="font-semibold text-gray-950 dark:text-white">{{ $service->name }}</span>
-                                    <span class="mt-3 flex w-full items-end justify-between gap-2">
-                                        <span class="text-lg font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $service->priceForBranch(\Filament\Facades\Filament::getTenant()), 0, ',', '.') }}</span>
+                                <button type="button" wire:key="pos-search-service-{{ $service->id }}" wire:click="beginAddService({{ $service->id }})" class="flex w-full items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white px-3 py-3 text-left transition hover:border-primary-400 hover:bg-primary-50 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-primary-400/10">
+                                    <span class="min-w-0">
+                                        <span class="block font-semibold text-gray-950 dark:text-white">{{ $service->name }}</span>
                                         <span class="text-xs text-gray-500 dark:text-gray-400">{{ $service->unit->label() }}</span>
                                     </span>
-                                </x-filament::button>
+                                    <span class="shrink-0 font-semibold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $service->priceForBranch(\\Filament\\Facades\\Filament::getTenant()), 0, ',', '.') }}</span>
+                                </button>
                             @empty
-                                <div class="col-span-full rounded-xl border border-dashed border-gray-300 p-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">Belum ada layanan aktif untuk tenant ini.</div>
+                                <p class="rounded-lg bg-white p-4 text-center text-sm text-gray-500 dark:bg-gray-900 dark:text-gray-400">Layanan tidak ditemukan.</p>
                             @endforelse
                         </div>
                     </div>
-                </section>
-                <aside class="min-h-0 rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-900">
-                    @include('filament.app.pages.partials.pos-cart', ['livewire' => $this])
-                </aside>
-            </div>
+                @endif
+
+                @if ($selectedServiceId !== null)
+                    @php($editingService = \\App\\Models\\Service::query()->where('tenant_id', auth()->user()->tenant_id)->find($selectedServiceId))
+                    @if ($editingService)
+                        <div class="space-y-4 rounded-xl border border-primary-300 bg-white p-4 shadow-sm dark:border-primary-500/50 dark:bg-gray-900">
+                            <div class="flex items-start justify-between gap-3">
+                                <div>
+                                    <h4 class="font-semibold text-gray-950 dark:text-white">{{ $editingCartLineKey ? 'Ubah layanan' : 'Spesifikasi layanan' }}</h4>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ $editingService->name }} · {{ $editingService->unit->label() }}</p>
+                                </div>
+                                <x-filament::button type="button" size="sm" color="gray" outlined wire:click="closeServiceSearch">Batal</x-filament::button>
+                            </div>
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                <div>
+                                    <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">{{ $editingService->unit->value === 'pcs' ? 'Jumlah' : 'Berat / Jumlah' }}</label>
+                                    <x-filament::input type="number" min="{{ $editingService->unit->value === 'pcs' ? 1 : 0.01 }}" step="{{ $editingService->unit->value === 'pcs' ? 1 : 0.01 }}" wire:model="serviceFormQuantity" />
+                                    @error('serviceFormQuantity') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
+                                </div>
+                                <div>
+                                    <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Instruksi khusus (opsional)</label>
+                                    <textarea rows="3" maxlength="5000" wire:model="serviceFormNotes" class="w-full rounded-lg border-gray-300 text-sm shadow-sm dark:border-gray-700 dark:bg-gray-950" placeholder="Contoh: pisahkan pakaian putih, noda di bagian kerah..."></textarea>
+                                    @error('serviceFormNotes') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
+                                </div>
+                            </div>
+                            <div>
+                                <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Foto kondisi awal (maks. 5 foto, 5 MB/foto)</label>
+                                <input type="file" accept="image/jpeg,image/png,image/webp" multiple wire:model="serviceFormPhotos" class="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:font-medium dark:text-gray-300 dark:file:bg-gray-800" />
+                                @error('serviceFormPhotos.*') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
+                                @if (count($serviceFormPhotos))
+                                    <div class="mt-3 flex flex-wrap gap-2">
+                                        @foreach ($serviceFormPhotos as $photo)
+                                            <div class="h-16 w-16 overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700">
+                                                <img src="{{ $photo->temporaryUrl() }}" alt="Preview foto kondisi awal" class="h-full w-full object-cover">
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
+                            <div class="flex justify-end gap-2">
+                                <x-filament::button type="button" color="gray" outlined wire:click="closeServiceSearch">Batal</x-filament::button>
+                                <x-filament::button type="button" wire:click="saveServiceToCart">Simpan ke keranjang</x-filament::button>
+                            </div>
+                        </div>
+                    @endif
+                @endif
+
+                <div class="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-900">
+                    @if ($this->cartLines() !== [])
+                        <div class="divide-y divide-gray-100 dark:divide-gray-800">
+                            @foreach ($this->cartLines() as $line)
+                                <div wire:key="pos-cart-line-{{ $line['line_key'] }}" class="flex items-center gap-3 py-3">
+                                    <button type="button" wire:click="editCartLine('{{ $line['line_key'] }}')" class="min-w-0 flex-1 rounded-lg px-2 py-2 text-left transition hover:bg-gray-50 dark:hover:bg-gray-800">
+                                        <span class="block font-semibold text-gray-950 dark:text-white">{{ $line['name'] }}</span>
+                                        <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">{{ $line['quantity'] }} {{ $line['unit_label'] }} × Rp {{ number_format((float) $line['price'], 0, ',', '.') }}</span>
+                                        @if (filled($line['notes']))
+                                            <span class="mt-1 block truncate text-xs text-gray-500 dark:text-gray-400">Instruksi: {{ $line['notes'] }}</span>
+                                        @endif
+                                        @if ($line['photo_count'] > 0)
+                                            <span class="mt-1 inline-flex items-center gap-1 text-xs text-success-700 dark:text-success-400"><x-filament::icon icon="heroicon-o-camera" class="h-3.5 w-3.5" /> {{ $line['photo_count'] }} foto</span>
+                                        @endif
+                                    </button>
+                                    <div class="shrink-0 text-right">
+                                        <p class="font-semibold tabular-nums text-gray-950 dark:text-white">Rp {{ number_format((float) $line['subtotal'], 0, ',', '.') }}</p>
+                                        <x-filament::button type="button" size="sm" color="gray" outlined wire:click="editCartLine('{{ $line['line_key'] }}')">Ubah</x-filament::button>
+                                    </div>
+                                    <x-filament::button type="button" size="sm" color="danger" outlined icon="heroicon-o-trash" wire:click="removeFromCart('{{ $line['line_key'] }}')" aria-label="Hapus {{ $line['name'] }}" />
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <div class="rounded-lg bg-gray-50 px-4 py-12 text-center dark:bg-gray-800">
+                            <x-filament::icon icon="heroicon-o-shopping-cart" class="mx-auto h-8 w-8 text-gray-400" />
+                            <p class="mt-2 text-sm font-medium text-gray-700 dark:text-gray-200">Keranjang masih kosong</p>
+                            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Gunakan Cari layanan untuk mulai menambahkan layanan.</p>
+                        </div>
+                    @endif
+                    <div class="mt-3 flex items-center justify-between border-t border-gray-200 pt-4 dark:border-gray-700">
+                        <span class="font-semibold text-gray-900 dark:text-white">Subtotal</span>
+                        <span class="text-xl font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $this->subtotal(), 0, ',', '.') }}</span>
+                    </div>
+                    <div class="mt-4">
+                        <x-filament::button type="button" size="xl" class="w-full" wire:click="continueToSummary" :disabled="count($this->cartLines()) === 0">Lanjut ke Ringkasan</x-filament::button>
+                    </div>
+                </div>
+            </section>
 
         @elseif ($checkoutStep === 'summary')
             <section class="mx-auto w-full max-w-3xl space-y-5">
