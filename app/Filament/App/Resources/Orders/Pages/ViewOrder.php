@@ -15,6 +15,7 @@ use App\Enums\PaymentType;
 use App\Filament\App\Resources\Orders\OrderResource;
 use App\Models\Order;
 use App\Models\TenantPaymentMethod;
+use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use App\Models\OrderAdjustment;
 use App\Models\ChartOfAccount;
 use App\Models\BankAccount;
@@ -44,7 +45,8 @@ class ViewOrder extends ViewRecord
             $this->manageProductionPackagesAction(),
             $this->printProductionLabelAction(),
             $this->revokeTrackingAction(),
-            $this->recordPaymentAction(),\n            $this->startGatewayPaymentAction(),
+            $this->recordPaymentAction(),
+            $this->startGatewayPaymentAction(),
             $this->changeStatusAction(),
             $this->cancelOrderAction(),
             $this->assignCourierTaskAction(),
