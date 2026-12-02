@@ -174,7 +174,9 @@ class PointOfSaleTest extends TestCase
         $page = Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->assertSee('data-pos-cart-summary', false)
-            ->assertSee('sticky bottom-0', false)
+            ->assertSee('fixed inset-x-0 bottom-0', false)
+            ->assertDontSee('heroicon-o-trash')
+            ->assertSee('Hapus layanan')
             ->call('addToCart', $this->service->id);
 
         $lineKey = array_key_first($page->get('cart'));
