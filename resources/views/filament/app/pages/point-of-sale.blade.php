@@ -102,6 +102,9 @@
                                         @endforeach
                                     </div>
                                 @endif
+                                @if (count($serviceFormPhotos))
+                                    <x-filament::button type="button" size="sm" color="gray" outlined class="mt-2" wire:click="clearServicePhotos">Hapus foto terpilih</x-filament::button>
+                                @endif
                             </div>
                             <div class="flex justify-end gap-2">
                                 <x-filament::button type="button" color="gray" outlined wire:click="closeServiceSearch">Batal</x-filament::button>
