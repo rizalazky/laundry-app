@@ -213,7 +213,7 @@ class PointOfSaleTest extends TestCase
             ->assertSee('Hapus layanan')
             ->assertSet('serviceFormQuantity', '1.00')
             ->set('serviceFormQuantity', '3.5')
-            ->set('serviceFormNotes', 'Noda membandel di kerah')
+            ->set('serviceEditorData.notes', 'Noda membandel di kerah')
             ->call('saveServiceToCart')
             ->assertHasNoErrors();
 
@@ -230,7 +230,7 @@ class PointOfSaleTest extends TestCase
             ->call('selectCustomer', $this->customer->id)
             ->call('beginAddService', $this->service->id)
             ->set('serviceFormQuantity', '1.5')
-            ->set('serviceFormNotes', 'Ada noda pada bagian lengan')
+            ->set('serviceEditorData.notes', 'Ada noda pada bagian lengan')
             ->set('serviceFormPhotos', [UploadedFile::fake()->image('sleeve.png', 80, 60)])
             ->call('saveServiceToCart')
             ->assertHasNoErrors()
