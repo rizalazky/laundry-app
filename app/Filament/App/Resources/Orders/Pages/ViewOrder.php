@@ -44,7 +44,7 @@ class ViewOrder extends ViewRecord
             $this->manageProductionPackagesAction(),
             $this->printProductionLabelAction(),
             $this->revokeTrackingAction(),
-            $this->recordPaymentAction(),
+            $this->recordPaymentAction(),\n            $this->startGatewayPaymentAction(),
             $this->changeStatusAction(),
             $this->cancelOrderAction(),
             $this->assignCourierTaskAction(),
