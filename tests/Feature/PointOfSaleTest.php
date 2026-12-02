@@ -16,6 +16,7 @@ use App\Models\Promo;
 use App\Models\RolePermission;
 use App\Models\Service;
 use App\Models\Tenant;
+use App\Models\TenantPaymentMethod;
 use App\Models\User;
 use App\Models\Voucher;
 use Filament\Facades\Filament;
@@ -78,6 +79,14 @@ class PointOfSaleTest extends TestCase
         Filament::setTenant($branch ?? $this->branch);
 
         return $user;
+    }
+
+    private function paymentMethod(string $code): TenantPaymentMethod
+    {
+        return TenantPaymentMethod::query()
+            ->where('tenant_id', $this->tenant->getKey())
+            ->where('code', $code)
+            ->firstOrFail();
     }
 
     public function test_pos_requires_a_customer_before_showing_the_service_catalog(): void
@@ -364,8 +373,8 @@ class PointOfSaleTest extends TestCase
             ->set('discount', '5000')
             ->call('openPaymentModal')
             ->set('paymentLines', [
-                ['amount' => '10000', 'method' => PaymentMethod::Cash->value, 'reference' => ''],
-                ['amount' => '20000', 'method' => PaymentMethod::Qris->value, 'reference' => 'QR-123'],
+                ['amount' => '10000', 'method' => (string) $this->paymentMethod('cash')->getKey(), 'reference' => ''],
+                ['amount' => '20000', 'method' => (string) $this->paymentMethod('qris')->getKey(), 'reference' => 'QR-123'],
             ])
             ->call('createOrder')
             ->assertHasNoErrors()
@@ -443,7 +452,7 @@ class PointOfSaleTest extends TestCase
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
             ->set('paymentLines', [
-                ['amount' => '3000', 'method' => PaymentMethod::Transfer->value, 'reference' => 'BANK-1'],
+                ['amount' => '3000', 'method' => (string) $this->paymentMethod('transfer')->getKey(), 'reference' => 'BANK-1'],
             ])
             ->call('createOrder')
             ->assertHasNoErrors();
