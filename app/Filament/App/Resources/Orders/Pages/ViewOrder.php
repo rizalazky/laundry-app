@@ -257,6 +257,64 @@ class ViewOrder extends ViewRecord
             });
     }
 
+    private function startGatewayPaymentAction(): Action
+    {
+        return Action::make('startGatewayPayment')
+            ->label('Bayar Online (Midtrans)')
+            ->icon('heroicon-o-credit-card')
+            ->color('info')
+            ->authorize('recordPayment')
+            ->visible(fn (Order $record): bool => ! $record->status->isFinal()
+                && BigDecimal::of($record->balanceDue())->isGreaterThan(0)
+                && TenantPaymentMethod::query()
+                    ->where('tenant_id', $record->tenant_id)
+                    ->where('category', 'gateway')
+                    ->where('processing_type', 'gateway')
+                    ->where('is_active', true)
+                    ->exists())
+            ->modalHeading('Pembayaran Online')
+            ->modalDescription('Anda akan diarahkan ke halaman pembayaran Midtrans. Status pembayaran dikonfirmasi melalui webhook.')
+            ->schema(fn (Order $record): array => [
+                Select::make('payment_method_id')
+                    ->label('Metode Pembayaran')
+                    ->options(fn (): array => TenantPaymentMethod::query()
+                        ->where('tenant_id', $record->tenant_id)
+                        ->where('category', 'gateway')
+                        ->where('processing_type', 'gateway')
+                        ->where('is_active', true)
+                        ->get()
+                        ->filter(fn (TenantPaymentMethod $method): bool => $method->isAvailableAt($record->branch))
+                        ->mapWithKeys(fn (TenantPaymentMethod $method): array => [$method->getKey() => $method->name])
+                        ->all())
+                    ->required()
+                    ->native(false),
+            ])
+            ->action(function (array $data, Order $record): void {
+                try {
+                    $method = TenantPaymentMethod::query()
+                        ->where('tenant_id', $record->tenant_id)
+                        ->where('category', 'gateway')
+                        ->where('processing_type', 'gateway')
+                        ->where('is_active', true)
+                        ->findOrFail((int) $data['payment_method_id']);
+
+                    $result = app(TenantOrderMidtransPaymentService::class)->start(
+                        order: $record,
+                        method: $method,
+                        user: Auth::user(),
+                    );
+
+                    $this->redirect($result['attempt']->redirect_url);
+                } catch (\Throwable $exception) {
+                    Notification::make()
+                        ->title('Pembayaran online belum dapat dimulai')
+                        ->body($exception->getMessage())
+                        ->danger()
+                        ->send();
+                }
+            });
+    }
+
     private function recordPaymentAction(): Action
     {
         return Action::make('recordPayment')
