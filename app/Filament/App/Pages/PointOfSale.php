@@ -4,6 +4,9 @@ namespace App\Filament\App\Pages;
 
 use App\Actions\Orders\CreateOrder as CreateOrderAction;
 use App\Actions\Orders\RecordPayment;
+use App\Models\OrderGatewayPaymentAttempt;
+use App\Models\TenantPaymentGatewayConfiguration;
+use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use Closure;
 use App\Enums\ServiceUnit;
 use App\Models\Branch;
@@ -69,7 +72,22 @@ class PointOfSale extends Page implements HasForms
     /** pay_later | partial | full */
     public string $paymentMode = 'pay_later';
 
+    /** manual | gateway */
+    public string $paymentChannel = 'manual';
+
+    public ?string $gatewayPaymentMethodId = null;
+
+    public string $gatewayPaymentAmount = '0.00';
+
     public ?int $lastCreatedOrderId = null;
+
+    public ?int $lastCreatedGatewayAttemptId = null;
+
+    public ?int $lastCreatedGatewayMethodId = null;
+
+    public string $lastCreatedGatewayAmount = '0.00';
+
+    public ?string $gatewayStartError = null;
 
     public static function canAccess(): bool
     {
@@ -340,6 +358,10 @@ class PointOfSale extends Page implements HasForms
     public function startNewOrder(): void
     {
         $this->lastCreatedOrderId = null;
+        $this->lastCreatedGatewayAttemptId = null;
+        $this->lastCreatedGatewayMethodId = null;
+        $this->lastCreatedGatewayAmount = '0.00';
+        $this->gatewayStartError = null;
         $this->customerId = null;
         $this->customerForm = ['customerId' => null];
         $this->cart = [];
@@ -347,6 +369,9 @@ class PointOfSale extends Page implements HasForms
         $this->voucherCode = '';
         $this->paymentLines = [];
         $this->paymentMode = 'pay_later';
+        $this->paymentChannel = 'manual';
+        $this->gatewayPaymentMethodId = null;
+        $this->gatewayPaymentAmount = '0.00';
         $this->paymentModalOpen = false;
         $this->checkoutStep = 'customer';
     }
@@ -634,6 +659,12 @@ class PointOfSale extends Page implements HasForms
 
     public function paymentTotal(): string
     {
+        if ($this->paymentChannel === 'gateway') {
+            return is_numeric($this->gatewayPaymentAmount)
+                ? (string) BigDecimal::of($this->gatewayPaymentAmount)->toScale(2, RoundingMode::HalfUp)
+                : '0.00';
+        }
+
         return (string) collect($this->paymentLines)
             ->reduce(function (BigDecimal $total, array $line): BigDecimal {
                 $amount = $line['amount'] ?? 0;
@@ -661,11 +692,20 @@ class PointOfSale extends Page implements HasForms
         }
 
         $defaultMethodId = $this->defaultPaymentMethodId();
-        $this->paymentMode = $defaultMethodId === null && BigDecimal::of($this->grandTotal())->isGreaterThan(0)
+        $defaultGatewayMethodId = $this->defaultGatewayPaymentMethodId();
+        $hasPaymentMethod = $defaultMethodId !== null || $defaultGatewayMethodId !== null;
+
+        $this->paymentMode = ! $hasPaymentMethod && BigDecimal::of($this->grandTotal())->isGreaterThan(0)
             ? 'pay_later'
             : 'full';
+        $this->paymentChannel = $defaultMethodId !== null ? 'manual' : 'gateway';
+        $this->gatewayPaymentMethodId = $defaultGatewayMethodId;
+        $this->gatewayPaymentAmount = $this->paymentChannel === 'gateway' && $this->paymentMode === 'full'
+            ? $this->grandTotal()
+            : '0.00';
 
-        $this->paymentLines = $this->paymentMode === 'full'
+        $this->paymentLines = $this->paymentChannel === 'manual'
+            && $this->paymentMode === 'full'
             && $defaultMethodId !== null
             && BigDecimal::of($this->grandTotal())->isGreaterThan(0)
             ? [[
@@ -686,7 +726,7 @@ class PointOfSale extends Page implements HasForms
     public function canUsePartialPayment(): bool
     {
         return $this->currentBranch()->tenant->allowsPartialPayment()
-            && $this->paymentMethods() !== [];
+            && ($this->paymentMethods() !== [] || $this->gatewayPaymentMethods() !== []);
     }
 
     public function setPaymentMode(string $mode): void
@@ -695,11 +735,29 @@ class PointOfSale extends Page implements HasForms
             throw ValidationException::withMessages(['paymentMode' => 'Skema pembayaran tidak valid.']);
         }
 
-        $defaultMethodId = $this->defaultPaymentMethodId();
+        if ($mode === 'pay_later') {
+            $this->paymentMode = $mode;
+            $this->paymentChannel = 'manual';
+            $this->paymentLines = [];
+            $this->gatewayPaymentAmount = '0.00';
 
-        if ($mode !== 'pay_later' && BigDecimal::of($this->grandTotal())->isGreaterThan(0) && $defaultMethodId === null) {
+            return;
+        }
+
+        $hasSelectedChannelMethod = $this->paymentChannel === 'gateway'
+            ? $this->defaultGatewayPaymentMethodId() !== null
+            : $this->defaultPaymentMethodId() !== null;
+
+        if (BigDecimal::of($this->grandTotal())->isGreaterThan(0) && ! $hasSelectedChannelMethod) {
+            $this->paymentChannel = $this->defaultPaymentMethodId() !== null ? 'manual' : 'gateway';
+            $hasSelectedChannelMethod = $this->paymentChannel === 'gateway'
+                ? $this->defaultGatewayPaymentMethodId() !== null
+                : $this->defaultPaymentMethodId() !== null;
+        }
+
+        if (BigDecimal::of($this->grandTotal())->isGreaterThan(0) && ! $hasSelectedChannelMethod) {
             Notification::make()
-                ->title('Belum ada metode pembayaran manual yang tersedia di outlet ini')
+                ->title('Belum ada metode pembayaran yang tersedia di outlet ini')
                 ->body('Pilih Pay Later atau atur metode pembayaran pada pengaturan tenant.')
                 ->warning()
                 ->send();
@@ -719,7 +777,61 @@ class PointOfSale extends Page implements HasForms
 
         $this->paymentMode = $mode;
 
+        if ($this->paymentChannel === 'gateway') {
+            $this->paymentLines = [];
+            $this->gatewayPaymentAmount = $mode === 'partial' ? '' : $this->grandTotal();
+            $this->gatewayPaymentMethodId ??= $this->defaultGatewayPaymentMethodId();
+
+            return;
+        }
+
+        $defaultMethodId = $this->defaultPaymentMethodId();
+        $this->gatewayPaymentAmount = '0.00';
         $this->paymentLines = match ($mode) {
+            'partial' => [[
+                'amount' => '',
+                'method' => $defaultMethodId,
+                'reference' => '',
+            ]],
+            'full' => BigDecimal::of($this->grandTotal())->isZero() ? [] : [[
+                'amount' => $this->grandTotal(),
+                'method' => $defaultMethodId,
+                'reference' => '',
+            ]],
+        };
+    }
+
+    public function setPaymentChannel(string $channel): void
+    {
+        if (! in_array($channel, ['manual', 'gateway'], true)) {
+            throw ValidationException::withMessages(['paymentChannel' => 'Jenis pemrosesan pembayaran tidak valid.']);
+        }
+
+        if ($channel === 'manual' && $this->defaultPaymentMethodId() === null) {
+            Notification::make()->title('Metode pembayaran manual tidak tersedia di outlet ini')->warning()->send();
+
+            return;
+        }
+
+        if ($channel === 'gateway' && $this->defaultGatewayPaymentMethodId() === null) {
+            Notification::make()->title('Midtrans Snap belum aktif atau belum tersedia di outlet ini')->warning()->send();
+
+            return;
+        }
+
+        $this->paymentChannel = $channel;
+
+        if ($channel === 'gateway') {
+            $this->paymentLines = [];
+            $this->gatewayPaymentMethodId = $this->defaultGatewayPaymentMethodId();
+            $this->gatewayPaymentAmount = $this->paymentMode === 'partial' ? '' : $this->grandTotal();
+
+            return;
+        }
+
+        $this->gatewayPaymentAmount = '0.00';
+        $defaultMethodId = $this->defaultPaymentMethodId();
+        $this->paymentLines = match ($this->paymentMode) {
             'pay_later' => [],
             'partial' => [[
                 'amount' => '',
@@ -736,7 +848,7 @@ class PointOfSale extends Page implements HasForms
 
     public function addPaymentLine(): void
     {
-        if ($this->paymentMode === 'pay_later') {
+        if ($this->paymentMode === 'pay_later' || $this->paymentChannel !== 'manual') {
             return;
         }
 
