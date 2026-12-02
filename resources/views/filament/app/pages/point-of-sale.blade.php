@@ -96,10 +96,11 @@
                                 <x-filament::button type="button" wire:click="saveServiceToCart">Simpan ke keranjang</x-filament::button>
                             </div>
                             </div>
+                        </div>
                     @endif
                 @endif
 
-                <div class="flex-1 space-y-3">
+                <div class="flex flex-1 flex-col space-y-3">
                     @if ($this->cartLines() !== [])
                         <div class="divide-y divide-gray-100 dark:divide-gray-800">
                             @foreach ($this->cartLines() as $line)
