@@ -24,7 +24,7 @@ class PostPaymentToAccounting
             PaymentMethod::EdcDebit,
             PaymentMethod::EdcCredit => '1030',
             // Generic manually received methods default to the cash clearing account.
-            PaymentMethod::Other => '1000',
+            PaymentMethod::Other => '1000',\n            PaymentMethod::Gateway => '1020',
         };
 
         $order = Order::withoutGlobalScope('tenant')
