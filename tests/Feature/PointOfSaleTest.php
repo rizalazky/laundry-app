@@ -101,7 +101,7 @@ class PointOfSaleTest extends TestCase
             ->assertDontSee('Pilih pelanggan terlebih dahulu');
     }
 
-    public function test_pos_requires_and_saves_a_workshop_when_multiple_are_mapped(): void
+    public function test_pos_uses_the_outlet_default_workshop_without_asking_the_cashier(): void
     {
         $firstWorkshop = Branch::factory()->for($this->tenant)->create([
             'code' => 'WSH-01',
@@ -112,15 +112,13 @@ class PointOfSaleTest extends TestCase
             'is_workshop' => true,
         ]);
         $this->branch->syncWorkshops([$firstWorkshop->id, $secondWorkshop->id]);
+        $this->branch->forceFill(['default_workshop_id' => $secondWorkshop->id])->save();
 
         $this->actAsCashier();
 
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
-            ->call('createOrder')
-            ->assertHasErrors(['selectedWorkshopId'])
-            ->set('selectedWorkshopId', $secondWorkshop->id)
             ->call('createOrder')
             ->assertHasNoErrors()
             ->assertNotified('Order berhasil dibuat');

@@ -90,6 +90,27 @@ class BranchWorkshopMappingTest extends TestCase
         ]);
     }
 
+    public function test_syncing_workshop_mappings_sets_or_clears_the_default_workshop(): void
+    {
+        $tenant = $this->createTenant('mapping-default');
+        $outlet = $this->createBranch($tenant, 'OUT', false);
+        $firstWorkshop = $this->createBranch($tenant, 'WSH-1', true);
+        $secondWorkshop = $this->createBranch($tenant, 'WSH-2', true);
+
+        $outlet->syncWorkshops([$firstWorkshop->id]);
+        $this->assertSame($firstWorkshop->id, $outlet->fresh()->default_workshop_id);
+
+        $outlet->forceFill(['default_workshop_id' => $secondWorkshop->id])->save();
+        $outlet->syncWorkshops([$firstWorkshop->id, $secondWorkshop->id]);
+        $this->assertSame($secondWorkshop->id, $outlet->fresh()->default_workshop_id);
+
+        $outlet->syncWorkshops([$firstWorkshop->id]);
+        $this->assertSame($firstWorkshop->id, $outlet->fresh()->default_workshop_id);
+
+        $outlet->syncWorkshops([]);
+        $this->assertNull($outlet->fresh()->default_workshop_id);
+    }
+
     public function test_authenticated_owner_can_update_workshop_mapping_within_own_tenant(): void
     {
         $tenant = Tenant::factory()->create();
