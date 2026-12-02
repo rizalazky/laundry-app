@@ -184,4 +184,29 @@ class TenantPaymentMethodCatalogTest extends TestCase
 
         $this->assertSame(0, Payment::query()->where('order_id', $order->getKey())->count());
     }
+
+    public function test_custom_other_category_can_be_recorded_and_posted_to_accounting(): void
+    {
+        $method = TenantPaymentMethod::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'code' => 'custom_other_123',
+            'name' => 'Pembayaran Manual Lainnya',
+            'category' => PaymentMethod::Other,
+            'processing_type' => 'manual',
+            'available_to_all_branches' => true,
+            'is_builtin' => false,
+            'is_active' => true,
+        ]);
+
+        $payment = app(RecordPayment::class)->handle(
+            order: $this->createOrder(),
+            amount: 5000,
+            method: $method,
+            user: $this->cashier,
+        );
+
+        $this->assertSame(PaymentMethod::Other, $payment->method);
+        $this->assertSame('Pembayaran Manual Lainnya', $payment->method_name_snapshot);
+    }
+
 }
