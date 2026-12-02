@@ -41,11 +41,11 @@ class GeneralSettingsTest extends TestCase
 
         Livewire::actingAs($owner)
             ->test(GeneralSettings::class)
-            ->set('timezone', 'Asia/Makassar')
-            ->set('dateFormat', 'Y-m-d')
-            ->set('invoicePrefix', 'laundry01')
-            ->set('defaultEstimationHours', 36)
-            ->set('allowPartialPayment', false)
+            ->set('data.timezone', 'Asia/Makassar')
+            ->set('data.dateFormat', 'Y-m-d')
+            ->set('data.invoicePrefix', 'laundry01')
+            ->set('data.defaultEstimationHours', 36)
+            ->set('data.allowPartialPayment', false)
             ->call('save')
             ->assertHasNoErrors();
 
@@ -78,7 +78,7 @@ class GeneralSettingsTest extends TestCase
 
         Livewire::actingAs($owner)
             ->test(GeneralSettings::class)
-            ->set('timezone', 'Asia/Makassar')
+            ->set('data.timezone', 'Asia/Makassar')
             ->call('save')
             ->assertForbidden();
 
@@ -93,7 +93,7 @@ class GeneralSettingsTest extends TestCase
 
         Livewire::actingAs($ownerA)
             ->test(GeneralSettings::class)
-            ->set('timezone', 'Asia/Makassar')
+            ->set('data.timezone', 'Asia/Makassar')
             ->call('save')
             ->assertHasNoErrors();
 
@@ -121,11 +121,15 @@ class GeneralSettingsTest extends TestCase
 
         Livewire::actingAs($owner)
             ->test(GeneralSettings::class)
-            ->set('timezone', 'Not/A_Timezone')
-            ->set('dateFormat', 'invalid')
-            ->set('defaultEstimationHours', 0)
+            ->set('data.timezone', 'Not/A_Timezone')
+            ->set('data.dateFormat', 'invalid')
+            ->set('data.defaultEstimationHours', 0)
             ->call('save')
-            ->assertHasErrors(['timezone', 'dateFormat', 'defaultEstimationHours']);
+            ->assertHasErrors([
+                'data.timezone',
+                'data.dateFormat',
+                'data.defaultEstimationHours',
+            ]);
 
         $this->assertSame('Asia/Jakarta', $tenant->fresh()->getTimezone());
     }
@@ -173,7 +177,7 @@ class GeneralSettingsTest extends TestCase
 
         $owner->update(['is_active' => false]);
 
-        $component->set('timezone', 'Asia/Makassar')->assertForbidden();
+        $component->set('data.timezone', 'Asia/Makassar')->assertForbidden();
 
         $this->assertSame('Asia/Jakarta', $tenant->fresh()->getTimezone());
     }
@@ -187,9 +191,8 @@ class GeneralSettingsTest extends TestCase
 
         User::query()->whereKey($owner->getKey())->update(['is_active' => false]);
 
-        $component->set('timezone', 'Asia/Makassar')->assertForbidden();
+        $component->set('data.timezone', 'Asia/Makassar')->assertForbidden();
 
         $this->assertSame('Asia/Jakarta', $tenant->fresh()->getTimezone());
     }
-
 }
