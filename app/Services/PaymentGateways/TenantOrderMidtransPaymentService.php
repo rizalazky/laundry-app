@@ -115,6 +115,21 @@ class TenantOrderMidtransPaymentService
                 }
             }
 
+            OrderGatewayPaymentAttempt::query()
+                ->where('tenant_id', $lockedOrder->tenant_id)
+                ->where('order_id', $lockedOrder->getKey())
+                ->whereIn('status', [
+                    OrderGatewayPaymentAttempt::STATUS_CREATING,
+                    OrderGatewayPaymentAttempt::STATUS_PENDING,
+                ])
+                ->whereNotNull('expires_at')
+                ->where('expires_at', '<=', now())
+                ->update([
+                    'status' => OrderGatewayPaymentAttempt::STATUS_EXPIRED,
+                    'failure_reason' => 'Snap payment session expired.',
+                    'updated_at' => now(),
+                ]);
+
             $activeAttemptExists = OrderGatewayPaymentAttempt::query()
                 ->where('tenant_id', $lockedOrder->tenant_id)
                 ->where('order_id', $lockedOrder->getKey())
@@ -122,6 +137,10 @@ class TenantOrderMidtransPaymentService
                     OrderGatewayPaymentAttempt::STATUS_CREATING,
                     OrderGatewayPaymentAttempt::STATUS_PENDING,
                 ])
+                ->where(function ($query): void {
+                    $query->whereNull('expires_at')
+                        ->orWhere('expires_at', '>', now());
+                })
                 ->exists();
 
             if ($activeAttemptExists) {
