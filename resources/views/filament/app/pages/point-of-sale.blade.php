@@ -21,7 +21,7 @@
                 <x-filament::button type="button" color="gray" outlined wire:click="backToCustomer">Ganti pelanggan</x-filament::button>
             </div>
 
-            <section class="flex min-h-[calc(100dvh-12rem)] w-full max-w-4xl flex-col pb-2">
+            <section class="flex min-h-[calc(100dvh-12rem)] w-full max-w-4xl flex-col pb-40">
                 <div class="mb-4 max-w-xl">
                     <x-filament::input.wrapper prefix-icon="heroicon-m-magnifying-glass">
                         <x-filament::input
@@ -91,9 +91,16 @@
                                     <x-filament::button type="button" size="sm" color="gray" outlined class="mt-2" wire:click="clearServicePhotos">Hapus foto terpilih</x-filament::button>
                                 @endif
                             </div>
-                            <div class="flex justify-end gap-2">
-                                <x-filament::button type="button" color="gray" outlined wire:click="closeServiceSearch">Batal</x-filament::button>
-                                <x-filament::button type="button" wire:click="saveServiceToCart">Simpan ke keranjang</x-filament::button>
+                            <div class="flex flex-col-reverse gap-2 border-t border-gray-200 pt-4 dark:border-gray-700 sm:flex-row sm:items-center sm:justify-between">
+                                @if ($editingCartLineKey)
+                                    <x-filament::button type="button" size="sm" color="danger" outlined wire:click="removeFromCart('{{ $editingCartLineKey }}')">Hapus layanan</x-filament::button>
+                                @else
+                                    <span class="hidden sm:block"></span>
+                                @endif
+                                <div class="flex justify-end gap-2">
+                                    <x-filament::button type="button" color="gray" outlined wire:click="closeServiceSearch">Batal</x-filament::button>
+                                    <x-filament::button type="button" wire:click="saveServiceToCart">Simpan ke keranjang</x-filament::button>
+                                </div>
                             </div>
                             </div>
                         </div>
@@ -104,26 +111,30 @@
                     @if ($this->cartLines() !== [])
                         <div class="divide-y divide-gray-100 dark:divide-gray-800">
                             @foreach ($this->cartLines() as $line)
-                                <div wire:key="pos-cart-line-{{ $line['line_key'] }}" class="flex items-center gap-3 border-b border-gray-200 py-3 last:border-0 dark:border-gray-800">
-                                    <button type="button" wire:click="editCartLine('{{ $line['line_key'] }}')" class="min-w-0 flex-1 rounded-lg py-2 text-left transition hover:bg-gray-50 dark:hover:bg-gray-800">
-                                        <span class="block font-semibold text-gray-950 dark:text-white">{{ $line['name'] }}</span>
+                                <div wire:key="pos-cart-line-{{ $line['line_key'] }}" class="flex items-center justify-between gap-3 border-b border-gray-100 py-4 last:border-0 dark:border-gray-800">
+                                    <button
+                                        type="button"
+                                        wire:click="editCartLine('{{ $line['line_key'] }}')"
+                                        class="min-w-0 flex-1 rounded-lg py-1 text-left transition hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:hover:bg-gray-800"
+                                        aria-label="Edit {{ $line['name'] }}"
+                                    >
+                                        <span class="block truncate font-semibold text-gray-950 dark:text-white">{{ $line['name'] }}</span>
                                         <span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Rp {{ number_format((float) $line['price'], 0, ',', '.') }} / {{ $line['unit_label'] }}</span>
                                         @if (filled($line['notes']))
-                                            <span class="mt-1 block truncate text-xs text-gray-500 dark:text-gray-400">Instruksi: {{ $line['notes'] }}</span>
+                                            <span class="mt-1 block max-w-full truncate text-xs text-gray-500 dark:text-gray-400">Instruksi: {{ $line['notes'] }}</span>
                                         @endif
                                         @if ($line['photo_count'] > 0)
                                             <span class="mt-1 inline-flex items-center gap-1 text-xs text-success-700 dark:text-success-400"><x-filament::icon icon="heroicon-o-camera" class="h-3.5 w-3.5" /> {{ $line['photo_count'] }} foto</span>
                                         @endif
                                     </button>
-                                    <div class="shrink-0 text-right">
-                                        <p class="mb-2 font-semibold tabular-nums text-gray-950 dark:text-white">Rp {{ number_format((float) $line['subtotal'], 0, ',', '.') }}</p>
-                                        <div class="inline-flex items-center gap-2">
-                                            <button type="button" wire:click="adjustCartQuantity('{{ $line['line_key'] }}', -1)" class="flex h-8 w-8 items-center justify-center rounded-md border border-gray-300 text-lg font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800" aria-label="Kurangi {{ $line['name'] }}">−</button>
-                                            <span class="min-w-12 text-center text-sm font-semibold tabular-nums">{{ rtrim(rtrim(number_format((float) $line['quantity'], 2, ',', '.'), '0'), ',') }}</span>
-                                            <button type="button" wire:click="adjustCartQuantity('{{ $line['line_key'] }}', 1)" class="flex h-8 w-8 items-center justify-center rounded-md border border-gray-300 text-lg font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-800" aria-label="Tambah {{ $line['name'] }}">+</button>
+                                    <div class="flex shrink-0 flex-col items-end gap-2">
+                                        <span class="font-semibold tabular-nums text-gray-950 dark:text-white">Rp {{ number_format((float) $line['subtotal'], 0, ',', '.') }}</span>
+                                        <div class="inline-flex items-center gap-1 rounded-lg bg-gray-100 p-1 dark:bg-gray-800">
+                                            <button type="button" wire:click="adjustCartQuantity('{{ $line['line_key'] }}', -1)" class="flex h-8 w-8 items-center justify-center rounded-md text-base font-medium text-gray-700 transition hover:bg-white disabled:opacity-40 dark:text-gray-200 dark:hover:bg-gray-700" aria-label="Kurangi {{ $line['name'] }}">−</button>
+                                            <span class="min-w-8 text-center text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{{ rtrim(rtrim(number_format((float) $line['quantity'], 2, ',', '.'), '0'), ',') }}</span>
+                                            <button type="button" wire:click="adjustCartQuantity('{{ $line['line_key'] }}', 1)" class="flex h-8 w-8 items-center justify-center rounded-md text-base font-medium text-gray-700 transition hover:bg-white dark:text-gray-200 dark:hover:bg-gray-700" aria-label="Tambah {{ $line['name'] }}">+</button>
                                         </div>
                                     </div>
-                                    <x-filament::button type="button" size="sm" color="danger" outlined icon="heroicon-o-trash" wire:click="removeFromCart('{{ $line['line_key'] }}')" aria-label="Hapus {{ $line['name'] }}" />
                                 </div>
                             @endforeach
                         </div>
@@ -134,12 +145,14 @@
                             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Cari layanan untuk mulai menambahkan item.</p>
                         </div>
                     @endif
-                    <div data-pos-cart-summary class="sticky bottom-0 z-30 -mx-4 mt-auto border-t border-gray-200 bg-white/95 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur dark:border-gray-700 dark:bg-gray-900/95 sm:-mx-6 sm:px-6">
-                        <div class="mb-3 flex items-center justify-between">
-                            <span class="font-semibold text-gray-900 dark:text-white">Subtotal</span>
-                            <span class="text-xl font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $this->subtotal(), 0, ',', '.') }}</span>
+                    <div data-pos-cart-summary class="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white shadow-[0_-8px_24px_rgba(0,0,0,0.08)] dark:border-gray-700 dark:bg-gray-900">
+                        <div class="mx-auto w-full max-w-4xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
+                            <div class="mb-3 flex items-center justify-between">
+                                <span class="font-semibold text-gray-900 dark:text-white">Subtotal</span>
+                                <span class="text-xl font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $this->subtotal(), 0, ',', '.') }}</span>
+                            </div>
+                            <x-filament::button type="button" size="xl" class="w-full" wire:click="continueToSummary" :disabled="count($this->cartLines()) === 0">Lanjut ke Ringkasan</x-filament::button>
                         </div>
-                        <x-filament::button type="button" size="xl" class="w-full" wire:click="continueToSummary" :disabled="count($this->cartLines()) === 0">Lanjut ke Ringkasan</x-filament::button>
                     </div>
                 </div>
             </section>
