@@ -4,6 +4,9 @@ namespace App\Filament\App\Pages;
 
 use App\Actions\Orders\CreateOrder as CreateOrderAction;
 use App\Actions\Orders\RecordPayment;
+use App\Models\OrderGatewayPaymentAttempt;
+use App\Models\TenantPaymentGatewayConfiguration;
+use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use Closure;
 use App\Enums\ServiceUnit;
 use App\Models\Branch;
@@ -69,7 +72,22 @@ class PointOfSale extends Page implements HasForms
     /** pay_later | partial | full */
     public string $paymentMode = 'pay_later';
 
+    /** manual | gateway */
+    public string $paymentChannel = 'manual';
+
+    public ?string $gatewayPaymentMethodId = null;
+
+    public string $gatewayPaymentAmount = '0.00';
+
     public ?int $lastCreatedOrderId = null;
+
+    public ?int $lastCreatedGatewayAttemptId = null;
+
+    public ?int $lastCreatedGatewayMethodId = null;
+
+    public string $lastCreatedGatewayAmount = '0.00';
+
+    public ?string $gatewayStartError = null;
 
     public static function canAccess(): bool
     {
@@ -330,9 +348,85 @@ class PointOfSale extends Page implements HasForms
     public function continueToConfirmation(): void
     {
         $this->ensureCustomerSelected();
+
         if ($this->cartLines() === []) {
             throw ValidationException::withMessages(['cart' => 'Tambahkan minimal satu layanan aktif ke keranjang.']);
         }
+
+        if ($this->paymentMode === 'pay_later') {
+            $this->paymentChannel = 'manual';
+            $this->paymentLines = [];
+            $this->gatewayPaymentAmount = '0.00';
+        } else {
+            $this->validate([
+                'paymentMode' => ['required', 'in:partial,full'],
+                'paymentChannel' => ['required', 'in:manual,gateway'],
+                'paymentLines' => ['array'],
+                'paymentLines.*.amount' => ['required_if:paymentChannel,manual', 'numeric', 'gt:0', 'decimal:0,2'],
+                'paymentLines.*.method' => ['required_if:paymentChannel,manual', 'integer', 'min:1'],
+                'paymentLines.*.reference' => ['nullable', 'string', 'max:255'],
+                'gatewayPaymentMethodId' => $this->paymentChannel === 'gateway'
+                    ? ['required', 'integer', 'min:1']
+                    : ['nullable'],
+                'gatewayPaymentAmount' => $this->paymentChannel === 'gateway'
+                    ? ['required', 'numeric', 'gt:0', 'decimal:0,2']
+                    : ['nullable'],
+            ]);
+
+            if ($this->paymentChannel === 'gateway' && $this->paymentLines !== []) {
+                throw ValidationException::withMessages([
+                    'paymentLines' => 'Pembayaran gateway diproses sebagai satu transaksi Snap, bukan split manual.',
+                ]);
+            }
+
+            try {
+                if ($this->paymentChannel === 'gateway') {
+                    $this->resolveGatewayPaymentMethod($this->gatewayPaymentMethodId);
+                } else {
+                    foreach ($this->paymentLines as $line) {
+                        $this->resolvePaymentMethod($line['method'] ?? null);
+                    }
+                }
+            } catch (DomainException $exception) {
+                throw ValidationException::withMessages(['paymentLines' => $exception->getMessage()]);
+            }
+
+            if ($this->paymentChannel === 'gateway') {
+                try {
+                    BigDecimal::of($this->gatewayPaymentAmount)->toScale(0, RoundingMode::Unnecessary);
+                } catch (\Throwable) {
+                    throw ValidationException::withMessages([
+                        'gatewayPaymentAmount' => 'Nominal pembayaran Snap harus berupa bilangan bulat IDR.',
+                    ]);
+                }
+            }
+
+            $paymentTotal = BigDecimal::of($this->paymentTotal());
+            $grandTotal = BigDecimal::of($this->grandTotal());
+
+            if ($this->paymentMode === 'full' && ! $paymentTotal->isEqualTo($grandTotal)) {
+                throw ValidationException::withMessages([
+                    'paymentLines' => 'Full Settlement harus membayar seluruh total tagihan.',
+                ]);
+            }
+
+            if ($this->paymentMode === 'partial') {
+                if (! $this->currentBranch()->tenant->allowsPartialPayment()) {
+                    throw ValidationException::withMessages(['paymentMode' => 'Pembayaran sebagian dinonaktifkan.']);
+                }
+
+                if ($paymentTotal->isLessThanOrEqualTo(0) || ! $paymentTotal->isLessThan($grandTotal)) {
+                    throw ValidationException::withMessages([
+                        'paymentLines' => 'Nominal DP harus lebih dari Rp 0 dan kurang dari total tagihan.',
+                    ]);
+                }
+            }
+
+            if ($paymentTotal->isGreaterThan($grandTotal)) {
+                throw ValidationException::withMessages(['paymentLines' => 'Total pembayaran melebihi total tagihan.']);
+            }
+        }
+
         $this->paymentModalOpen = false;
         $this->checkoutStep = 'confirmation';
     }
@@ -340,6 +434,10 @@ class PointOfSale extends Page implements HasForms
     public function startNewOrder(): void
     {
         $this->lastCreatedOrderId = null;
+        $this->lastCreatedGatewayAttemptId = null;
+        $this->lastCreatedGatewayMethodId = null;
+        $this->lastCreatedGatewayAmount = '0.00';
+        $this->gatewayStartError = null;
         $this->customerId = null;
         $this->customerForm = ['customerId' => null];
         $this->cart = [];
@@ -347,6 +445,9 @@ class PointOfSale extends Page implements HasForms
         $this->voucherCode = '';
         $this->paymentLines = [];
         $this->paymentMode = 'pay_later';
+        $this->paymentChannel = 'manual';
+        $this->gatewayPaymentMethodId = null;
+        $this->gatewayPaymentAmount = '0.00';
         $this->paymentModalOpen = false;
         $this->checkoutStep = 'customer';
     }
@@ -634,6 +735,12 @@ class PointOfSale extends Page implements HasForms
 
     public function paymentTotal(): string
     {
+        if ($this->paymentChannel === 'gateway') {
+            return is_numeric($this->gatewayPaymentAmount)
+                ? (string) BigDecimal::of($this->gatewayPaymentAmount)->toScale(2, RoundingMode::HalfUp)
+                : '0.00';
+        }
+
         return (string) collect($this->paymentLines)
             ->reduce(function (BigDecimal $total, array $line): BigDecimal {
                 $amount = $line['amount'] ?? 0;
@@ -661,11 +768,20 @@ class PointOfSale extends Page implements HasForms
         }
 
         $defaultMethodId = $this->defaultPaymentMethodId();
-        $this->paymentMode = $defaultMethodId === null && BigDecimal::of($this->grandTotal())->isGreaterThan(0)
+        $defaultGatewayMethodId = $this->defaultGatewayPaymentMethodId();
+        $hasPaymentMethod = $defaultMethodId !== null || $defaultGatewayMethodId !== null;
+
+        $this->paymentMode = ! $hasPaymentMethod && BigDecimal::of($this->grandTotal())->isGreaterThan(0)
             ? 'pay_later'
             : 'full';
+        $this->paymentChannel = $defaultMethodId !== null || $defaultGatewayMethodId === null ? 'manual' : 'gateway';
+        $this->gatewayPaymentMethodId = $defaultGatewayMethodId;
+        $this->gatewayPaymentAmount = $this->paymentChannel === 'gateway' && $this->paymentMode === 'full'
+            ? $this->grandTotal()
+            : '0.00';
 
-        $this->paymentLines = $this->paymentMode === 'full'
+        $this->paymentLines = $this->paymentChannel === 'manual'
+            && $this->paymentMode === 'full'
             && $defaultMethodId !== null
             && BigDecimal::of($this->grandTotal())->isGreaterThan(0)
             ? [[
@@ -686,7 +802,7 @@ class PointOfSale extends Page implements HasForms
     public function canUsePartialPayment(): bool
     {
         return $this->currentBranch()->tenant->allowsPartialPayment()
-            && $this->paymentMethods() !== [];
+            && ($this->paymentMethods() !== [] || $this->gatewayPaymentMethods() !== []);
     }
 
     public function setPaymentMode(string $mode): void
@@ -695,11 +811,29 @@ class PointOfSale extends Page implements HasForms
             throw ValidationException::withMessages(['paymentMode' => 'Skema pembayaran tidak valid.']);
         }
 
-        $defaultMethodId = $this->defaultPaymentMethodId();
+        if ($mode === 'pay_later') {
+            $this->paymentMode = $mode;
+            $this->paymentChannel = 'manual';
+            $this->paymentLines = [];
+            $this->gatewayPaymentAmount = '0.00';
 
-        if ($mode !== 'pay_later' && BigDecimal::of($this->grandTotal())->isGreaterThan(0) && $defaultMethodId === null) {
+            return;
+        }
+
+        $hasSelectedChannelMethod = $this->paymentChannel === 'gateway'
+            ? $this->defaultGatewayPaymentMethodId() !== null
+            : $this->defaultPaymentMethodId() !== null;
+
+        if (BigDecimal::of($this->grandTotal())->isGreaterThan(0) && ! $hasSelectedChannelMethod) {
+            $this->paymentChannel = $this->defaultPaymentMethodId() !== null ? 'manual' : 'gateway';
+            $hasSelectedChannelMethod = $this->paymentChannel === 'gateway'
+                ? $this->defaultGatewayPaymentMethodId() !== null
+                : $this->defaultPaymentMethodId() !== null;
+        }
+
+        if (BigDecimal::of($this->grandTotal())->isGreaterThan(0) && ! $hasSelectedChannelMethod) {
             Notification::make()
-                ->title('Belum ada metode pembayaran manual yang tersedia di outlet ini')
+                ->title('Belum ada metode pembayaran yang tersedia di outlet ini')
                 ->body('Pilih Pay Later atau atur metode pembayaran pada pengaturan tenant.')
                 ->warning()
                 ->send();
@@ -719,7 +853,61 @@ class PointOfSale extends Page implements HasForms
 
         $this->paymentMode = $mode;
 
+        if ($this->paymentChannel === 'gateway') {
+            $this->paymentLines = [];
+            $this->gatewayPaymentAmount = $mode === 'partial' ? '' : $this->grandTotal();
+            $this->gatewayPaymentMethodId ??= $this->defaultGatewayPaymentMethodId();
+
+            return;
+        }
+
+        $defaultMethodId = $this->defaultPaymentMethodId();
+        $this->gatewayPaymentAmount = '0.00';
         $this->paymentLines = match ($mode) {
+            'partial' => [[
+                'amount' => '',
+                'method' => $defaultMethodId,
+                'reference' => '',
+            ]],
+            'full' => BigDecimal::of($this->grandTotal())->isZero() ? [] : [[
+                'amount' => $this->grandTotal(),
+                'method' => $defaultMethodId,
+                'reference' => '',
+            ]],
+        };
+    }
+
+    public function setPaymentChannel(string $channel): void
+    {
+        if (! in_array($channel, ['manual', 'gateway'], true)) {
+            throw ValidationException::withMessages(['paymentChannel' => 'Jenis pemrosesan pembayaran tidak valid.']);
+        }
+
+        if ($channel === 'manual' && $this->defaultPaymentMethodId() === null) {
+            Notification::make()->title('Metode pembayaran manual tidak tersedia di outlet ini')->warning()->send();
+
+            return;
+        }
+
+        if ($channel === 'gateway' && $this->defaultGatewayPaymentMethodId() === null) {
+            Notification::make()->title('Midtrans Snap belum aktif atau belum tersedia di outlet ini')->warning()->send();
+
+            return;
+        }
+
+        $this->paymentChannel = $channel;
+
+        if ($channel === 'gateway') {
+            $this->paymentLines = [];
+            $this->gatewayPaymentMethodId = $this->defaultGatewayPaymentMethodId();
+            $this->gatewayPaymentAmount = $this->paymentMode === 'partial' ? '' : $this->grandTotal();
+
+            return;
+        }
+
+        $this->gatewayPaymentAmount = '0.00';
+        $defaultMethodId = $this->defaultPaymentMethodId();
+        $this->paymentLines = match ($this->paymentMode) {
             'pay_later' => [],
             'partial' => [[
                 'amount' => '',
@@ -736,7 +924,7 @@ class PointOfSale extends Page implements HasForms
 
     public function addPaymentLine(): void
     {
-        if ($this->paymentMode === 'pay_later') {
+        if ($this->paymentMode === 'pay_later' || $this->paymentChannel !== 'manual') {
             return;
         }
 
@@ -779,6 +967,8 @@ class PointOfSale extends Page implements HasForms
         if ($this->paymentMode === 'pay_later') {
             // Pay Later is intentionally represented by no ledger rows at all.
             $this->paymentLines = [];
+            $this->paymentChannel = 'manual';
+            $this->gatewayPaymentAmount = '0.00';
         }
 
         $this->validate([
@@ -790,10 +980,17 @@ class PointOfSale extends Page implements HasForms
             'discount' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
             'voucherCode' => ['nullable', 'string', 'max:100'],
             'paymentMode' => ['required', 'in:pay_later,partial,full'],
+            'paymentChannel' => ['required', 'in:manual,gateway'],
             'paymentLines' => ['array'],
             'paymentLines.*.amount' => ['required_if:paymentMode,partial,full', 'numeric', 'gt:0', 'decimal:0,2'],
             'paymentLines.*.method' => ['required_if:paymentMode,partial,full', 'integer', 'min:1'],
             'paymentLines.*.reference' => ['nullable', 'string', 'max:255'],
+            'gatewayPaymentMethodId' => $this->paymentChannel === 'gateway'
+                ? ['required', 'integer', 'min:1']
+                : ['nullable'],
+            'gatewayPaymentAmount' => $this->paymentChannel === 'gateway'
+                ? ['required', 'numeric', 'gt:0', 'decimal:0,2']
+                : ['nullable'],
         ]);
 
         $branch = $this->currentBranch();
@@ -822,18 +1019,25 @@ class PointOfSale extends Page implements HasForms
         $total = BigDecimal::of($this->grandTotal());
         $paymentTotal = BigDecimal::of($this->paymentTotal());
         $paymentMode = $this->paymentMode;
+        $paymentChannel = $this->paymentChannel;
 
         if ($discount->isGreaterThan($subtotal)) {
             throw ValidationException::withMessages(['discount' => 'Diskon tidak boleh melebihi subtotal.']);
         }
 
-        if ($this->paymentMode === 'full' && ! $paymentTotal->isEqualTo($total)) {
+        if ($paymentChannel === 'gateway' && $this->paymentLines !== []) {
+            throw ValidationException::withMessages([
+                'paymentLines' => 'Pembayaran gateway diproses sebagai satu transaksi Snap, bukan split manual.',
+            ]);
+        }
+
+        if ($paymentMode === 'full' && ! $paymentTotal->isEqualTo($total)) {
             throw ValidationException::withMessages([
                 'paymentLines' => 'Full Settlement harus membayar seluruh total tagihan.',
             ]);
         }
 
-        if ($this->paymentMode === 'partial') {
+        if ($paymentMode === 'partial') {
             if (! $branch->tenant->allowsPartialPayment()) {
                 throw ValidationException::withMessages(['paymentMode' => 'Pembayaran sebagian dinonaktifkan.']);
             }
@@ -845,7 +1049,7 @@ class PointOfSale extends Page implements HasForms
             }
         }
 
-        if ($this->paymentMode === 'pay_later' && $paymentTotal->isGreaterThan(0)) {
+        if ($paymentMode === 'pay_later' && $paymentTotal->isGreaterThan(0)) {
             throw ValidationException::withMessages(['paymentLines' => 'Pay Later tidak boleh mencatat pembayaran saat ini.']);
         }
 
@@ -854,7 +1058,23 @@ class PointOfSale extends Page implements HasForms
         }
 
         try {
-            $order = DB::transaction(function () use ($branch, $customer, $lines, $discount, $paymentMode): Order {
+            $gatewayMethod = $paymentChannel === 'gateway'
+                ? $this->resolveGatewayPaymentMethod($this->gatewayPaymentMethodId)
+                : null;
+
+            $gatewayAmount = (string) BigDecimal::of($this->gatewayPaymentAmount)->toScale(2);
+
+            if ($gatewayMethod !== null) {
+                try {
+                    BigDecimal::of($gatewayAmount)->toScale(0, RoundingMode::Unnecessary);
+                } catch (\Throwable) {
+                    throw ValidationException::withMessages([
+                        'gatewayPaymentAmount' => 'Nominal pembayaran Snap harus berupa bilangan bulat IDR.',
+                    ]);
+                }
+            }
+
+            $order = DB::transaction(function () use ($branch, $customer, $lines, $discount, $paymentMode, $paymentChannel): Order {
                 $order = app(CreateOrderAction::class)->handle(
                     branch: $branch,
                     user: Auth::user(),
@@ -871,18 +1091,20 @@ class PointOfSale extends Page implements HasForms
                     voucherCode: filled($this->voucherCode) ? $this->voucherCode : null,
                 );
 
-                foreach ($this->paymentLines as $line) {
-                    if (BigDecimal::of((string) $line['amount'])->isGreaterThan(0)) {
-                        app(RecordPayment::class)->handle(
-                            order: $order,
-                            amount: $line['amount'],
-                            method: $this->resolvePaymentMethod($line['method']),
-                            user: Auth::user(),
-                            reference: filled($line['reference'] ?? null) ? $line['reference'] : null,
-                            notes: 'Pembayaran melalui Kasir POS',
-                            idempotencyKey: (string) Str::uuid(),
-                            partOfFullSettlement: $paymentMode === 'full',
-                        );
+                if ($paymentChannel === 'manual') {
+                    foreach ($this->paymentLines as $line) {
+                        if (BigDecimal::of((string) $line['amount'])->isGreaterThan(0)) {
+                            app(RecordPayment::class)->handle(
+                                order: $order,
+                                amount: $line['amount'],
+                                method: $this->resolvePaymentMethod($line['method']),
+                                user: Auth::user(),
+                                reference: filled($line['reference'] ?? null) ? $line['reference'] : null,
+                                notes: 'Pembayaran melalui Kasir POS',
+                                idempotencyKey: (string) Str::uuid(),
+                                partOfFullSettlement: $paymentMode === 'full',
+                            );
+                        }
                     }
                 }
 
@@ -899,6 +1121,10 @@ class PointOfSale extends Page implements HasForms
         }
 
         $this->lastCreatedOrderId = (int) $order->getKey();
+        $this->lastCreatedGatewayMethodId = $gatewayMethod !== null ? (int) $gatewayMethod->getKey() : null;
+        $this->lastCreatedGatewayAmount = $gatewayMethod !== null ? $gatewayAmount : '0.00';
+        $this->lastCreatedGatewayAttemptId = null;
+        $this->gatewayStartError = null;
         $this->cart = [];
         $this->discount = '0';
         $this->voucherCode = '';
@@ -906,8 +1132,15 @@ class PointOfSale extends Page implements HasForms
         $this->customerForm = ['customerId' => null];
         $this->paymentLines = [];
         $this->paymentMode = 'pay_later';
+        $this->paymentChannel = 'manual';
+        $this->gatewayPaymentMethodId = null;
+        $this->gatewayPaymentAmount = '0.00';
         $this->paymentModalOpen = false;
         $this->checkoutStep = 'result';
+
+        if ($this->lastCreatedGatewayMethodId !== null) {
+            $this->startGatewayPayment();
+        }
 
         Notification::make()
             ->title('Order berhasil dibuat')
@@ -981,6 +1214,68 @@ class PointOfSale extends Page implements HasForms
             ->values();
     }
 
+    /** @return array<int, string> */
+    public function gatewayPaymentMethods(): array
+    {
+        return $this->availableGatewayPaymentMethods()
+            ->mapWithKeys(fn (TenantPaymentMethod $method): array => [
+                (string) $method->getKey() => $method->name,
+            ])
+            ->all();
+    }
+
+    private function defaultGatewayPaymentMethodId(): ?string
+    {
+        $method = $this->availableGatewayPaymentMethods()->first();
+
+        return $method ? (string) $method->getKey() : null;
+    }
+
+    /** @return \Illuminate\Support\Collection<int, TenantPaymentMethod> */
+    private function availableGatewayPaymentMethods(): \Illuminate\Support\Collection
+    {
+        $branch = $this->currentBranch();
+        $configuration = TenantPaymentGatewayConfiguration::query()
+            ->where('tenant_id', $branch->tenant_id)
+            ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
+            ->where('is_active', true)
+            ->first();
+
+        if ($configuration === null || ! $configuration->isConfigured()) {
+            return collect();
+        }
+
+        return TenantPaymentMethod::query()
+            ->where('tenant_id', $branch->tenant_id)
+            ->where('is_active', true)
+            ->where('processing_type', 'gateway')
+            ->where('category', 'gateway')
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (TenantPaymentMethod $method): bool => $method->isAvailableAt($branch))
+            ->values();
+    }
+
+    public function manualPaymentMethodForConfirmation(mixed $methodId): ?TenantPaymentMethod
+    {
+        if (! is_scalar($methodId) || ! is_numeric((string) $methodId)) {
+            return null;
+        }
+
+        return $this->availablePaymentMethods()
+            ->first(fn (TenantPaymentMethod $method): bool => (int) $method->getKey() === (int) $methodId);
+    }
+
+    public function selectedGatewayPaymentMethod(): ?TenantPaymentMethod
+    {
+        if ($this->gatewayPaymentMethodId === null) {
+            return null;
+        }
+
+        return $this->availableGatewayPaymentMethods()
+            ->first(fn (TenantPaymentMethod $method): bool => (int) $method->getKey() === (int) $this->gatewayPaymentMethodId);
+    }
+
     private function resolvePaymentMethod(mixed $methodId): TenantPaymentMethod
     {
         if (! is_scalar($methodId) || ! is_numeric((string) $methodId)) {
@@ -996,6 +1291,104 @@ class PointOfSale extends Page implements HasForms
 
         return $method;
     }
+
+    private function resolveGatewayPaymentMethod(mixed $methodId): TenantPaymentMethod
+    {
+        if (! is_scalar($methodId) || ! is_numeric((string) $methodId)) {
+            throw new DomainException('Pilih metode gateway yang tersedia.');
+        }
+
+        $method = $this->availableGatewayPaymentMethods()
+            ->first(fn (TenantPaymentMethod $candidate): bool => (int) $candidate->getKey() === (int) $methodId);
+
+        if ($method === null) {
+            throw new DomainException('Metode Midtrans tidak aktif, belum dikonfigurasi, atau tidak tersedia di outlet ini.');
+        }
+
+        return $method;
+    }
+
+    public function lastCreatedGatewayAttempt(): ?OrderGatewayPaymentAttempt
+    {
+        if ($this->lastCreatedOrderId === null) {
+            return null;
+        }
+
+        $branch = $this->currentBranch();
+        $query = OrderGatewayPaymentAttempt::query()
+            ->where('tenant_id', $branch->tenant_id)
+            ->where('branch_id', $branch->getKey())
+            ->where('order_id', $this->lastCreatedOrderId);
+
+        return $this->lastCreatedGatewayAttemptId !== null
+            ? $query->find($this->lastCreatedGatewayAttemptId)
+            : $query->latest('id')->first();
+    }
+
+    public function startGatewayPayment(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $order = $this->lastCreatedOrder();
+        abort_unless($order !== null && $this->lastCreatedGatewayMethodId !== null, 404);
+
+        try {
+            $method = $this->resolveGatewayPaymentMethod($this->lastCreatedGatewayMethodId);
+            $result = app(TenantOrderMidtransPaymentService::class)->start(
+                $order,
+                $method,
+                Auth::user(),
+                $this->lastCreatedGatewayAmount,
+            );
+
+            $this->lastCreatedGatewayAttemptId = (int) $result['attempt']->getKey();
+            $this->gatewayStartError = null;
+
+            Notification::make()
+                ->title('Sesi pembayaran Midtrans berhasil dibuat')
+                ->body('Lanjutkan pembayaran melalui Snap.')
+                ->success()
+                ->send();
+        } catch (\Throwable $exception) {
+            report($exception);
+            $this->gatewayStartError = 'Sesi Midtrans belum berhasil dibuat. Order tetap tersimpan dan belum dianggap lunas. Silakan coba lagi atau gunakan metode pembayaran lain.';
+
+            Notification::make()
+                ->title('Sesi pembayaran belum berhasil dibuat')
+                ->body($this->gatewayStartError)
+                ->danger()
+                ->send();
+        }
+    }
+
+    public function refreshOrderResult(): void
+    {
+        abort_unless($this->lastCreatedOrder() !== null, 404);
+
+        $attempt = $this->lastCreatedGatewayAttempt();
+
+        if ($attempt !== null && in_array($attempt->status, [
+            OrderGatewayPaymentAttempt::STATUS_CREATING,
+            OrderGatewayPaymentAttempt::STATUS_PENDING,
+        ], true)) {
+            try {
+                app(TenantOrderMidtransPaymentService::class)->refreshStatus($attempt, Auth::user());
+            } catch (\Throwable $exception) {
+                report($exception);
+
+                Notification::make()
+                    ->title('Status Midtrans belum dapat diperbarui')
+                    ->body('Periksa koneksi atau coba beberapa saat lagi. Status order tidak diubah berdasarkan callback browser.')
+                    ->warning()
+                    ->send();
+            }
+        }
+
+        $this->lastCreatedOrder()?->refresh();
+        $this->lastCreatedGatewayAttempt()?->refresh();
+    }
+
+
 
     private function availableService(int $serviceId): Service
     {

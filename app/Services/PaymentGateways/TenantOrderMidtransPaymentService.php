@@ -3,6 +3,7 @@
 namespace App\Services\PaymentGateways;
 
 use App\Actions\Accounting\PostOrderRevenue;
+use App\Actions\Orders\OrderActionAuthorization;
 use App\Actions\Accounting\PostPaymentToAccounting;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentType;
@@ -10,6 +11,7 @@ use App\Models\Order;
 use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\OrderGatewayWebhookEvent;
 use App\Models\Payment;
+use App\Models\Tenant;
 use App\Models\TenantPaymentGatewayConfiguration;
 use App\Models\TenantPaymentMethod;
 use App\Models\User;
@@ -22,31 +24,49 @@ use RuntimeException;
 
 class TenantOrderMidtransPaymentService
 {
-    public function __construct(private MidtransTenantGatewayClient $gateway)
-    {
+    public function __construct(
+        private MidtransTenantGatewayClient $gateway,
+        private OrderActionAuthorization $authorization,
+    ) {
     }
 
     /**
      * @return array{attempt: OrderGatewayPaymentAttempt, snap_token: string, client_key: string, snap_url: string}
      */
-    public function start(Order $order, TenantPaymentMethod $method, User $user): array
-    {
-        if ((int) $user->tenant_id !== (int) $order->tenant_id
-            || (int) $method->tenant_id !== (int) $order->tenant_id) {
-            throw new RuntimeException('Order atau metode pembayaran tidak termasuk tenant ini.');
+    public function start(
+        Order $order,
+        TenantPaymentMethod $method,
+        User $user,
+        string|int|float|null $requestedAmount = null,
+    ): array {
+        $order = $this->authorization->authorizeOrder(
+            $user,
+            $order,
+            ['tenant_owner', 'branch_manager', 'cashier'],
+        );
+
+        if ((int) $method->tenant_id !== (int) $order->tenant_id) {
+            throw new RuntimeException('Metode pembayaran tidak termasuk tenant order ini.');
         }
 
-        if (! $user->is_active || ! in_array($user->role, ['tenant_owner', 'branch_manager', 'cashier'], true)) {
-            throw new RuntimeException('Akun tidak memiliki akses untuk memproses pembayaran.');
-        }
+        $method = TenantPaymentMethod::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $order->tenant_id)
+            ->whereKey($method->getKey())
+            ->firstOrFail();
 
         $order->loadMissing('branch');
 
-        if ($order->status === OrderStatus::Cancelled || BigDecimal::of($order->balanceDue())->isLessThanOrEqualTo(0)) {
-            throw new RuntimeException('Order tidak memiliki tagihan yang dapat dibayar.');
+        if ($order->status === OrderStatus::Cancelled) {
+            throw new RuntimeException('Order yang dibatalkan tidak dapat dibayar.');
         }
 
-        if (! $method->is_active || $method->processing_type !== 'gateway' || $method->category?->value !== 'gateway' || ! $method->isAvailableAt($order->branch)) {
+        if (
+            ! $method->is_active
+            || $method->processing_type !== 'gateway'
+            || $method->category?->value !== 'gateway'
+            || ! $method->isAvailableAt($order->branch)
+        ) {
             throw new RuntimeException('Metode gateway tidak tersedia di outlet ini.');
         }
 
@@ -60,14 +80,9 @@ class TenantOrderMidtransPaymentService
             throw new RuntimeException('Payment gateway tenant belum aktif atau credential belum lengkap.');
         }
 
-        $amount = BigDecimal::of($order->balanceDue())->toScale(0, RoundingMode::Unnecessary);
-        if ($amount->isLessThanOrEqualTo(0)) {
-            throw new RuntimeException('Nominal pembayaran tidak valid.');
-        }
-
         $providerReference = 'LND-'.$order->tenant_id.'-'.Str::ulid();
 
-        $attempt = DB::transaction(function () use ($order, $method, $configuration, $providerReference, $amount): OrderGatewayPaymentAttempt {
+        $attempt = DB::transaction(function () use ($order, $method, $configuration, $providerReference, $requestedAmount): OrderGatewayPaymentAttempt {
             $lockedOrder = Order::query()
                 ->withoutGlobalScope('tenant')
                 ->where('tenant_id', $order->tenant_id)
@@ -75,9 +90,29 @@ class TenantOrderMidtransPaymentService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($lockedOrder->status === OrderStatus::Cancelled
-                || BigDecimal::of($lockedOrder->balanceDue())->isLessThan($amount)) {
-                throw new RuntimeException('Sisa tagihan order sudah berubah. Muat ulang order sebelum membuat pembayaran.');
+            if ($lockedOrder->status === OrderStatus::Cancelled) {
+                throw new RuntimeException('Order yang dibatalkan tidak dapat dibayar.');
+            }
+
+            $balance = BigDecimal::of($lockedOrder->balanceDue())->toScale(2);
+            try {
+                $amount = $requestedAmount === null
+                    ? $balance->toScale(0, RoundingMode::Unnecessary)
+                    : BigDecimal::of((string) $requestedAmount)->toScale(0, RoundingMode::Unnecessary);
+            } catch (\Throwable) {
+                throw new RuntimeException('Nominal pembayaran Midtrans harus berupa bilangan bulat IDR.');
+            }
+
+            if ($amount->isLessThanOrEqualTo(0) || $amount->isGreaterThan($balance)) {
+                throw new RuntimeException('Nominal pembayaran harus lebih dari nol dan tidak boleh melebihi sisa tagihan.');
+            }
+
+            if ($amount->isLessThan($balance)) {
+                $tenant = Tenant::query()->find($lockedOrder->tenant_id);
+
+                if ($tenant === null || ! $tenant->allowsPartialPayment()) {
+                    throw new RuntimeException('Pembayaran sebagian dinonaktifkan untuk perusahaan ini.');
+                }
             }
 
             $activeAttemptExists = OrderGatewayPaymentAttempt::query()
@@ -104,14 +139,18 @@ class TenantOrderMidtransPaymentService
                 'amount' => (string) $amount,
                 'currency' => 'IDR',
                 'status' => OrderGatewayPaymentAttempt::STATUS_CREATING,
+                'expires_at' => now()->addHours(24),
             ]);
         });
 
         try {
+            $amountInteger = (int) (string) BigDecimal::of($attempt->amount)
+                ->toScale(0, RoundingMode::Unnecessary);
+
             $snap = $this->gateway->createSnapTransaction($configuration, [
                 'transaction_details' => [
                     'order_id' => $providerReference,
-                    'gross_amount' => (int) (string) $amount,
+                    'gross_amount' => $amountInteger,
                 ],
                 'expiry' => [
                     'unit' => 'hour',
@@ -119,7 +158,7 @@ class TenantOrderMidtransPaymentService
                 ],
                 'item_details' => [[
                     'id' => 'ORDER-'.$order->getKey(),
-                    'price' => (int) (string) $amount,
+                    'price' => $amountInteger,
                     'quantity' => 1,
                     'name' => 'Pembayaran order '.$order->invoice_no,
                 ]],
@@ -147,6 +186,80 @@ class TenantOrderMidtransPaymentService
 
             throw $exception;
         }
+    }
+
+    /**
+     * Reconcile a cashier-requested refresh using Midtrans' server-side status API.
+     * Browser return/callback data is never accepted as payment evidence.
+     */
+    public function refreshStatus(OrderGatewayPaymentAttempt $attempt, User $user): string
+    {
+        $attempt->loadMissing('order');
+        $order = $attempt->order;
+
+        if ($order === null
+            || (int) $attempt->tenant_id !== (int) $order->tenant_id
+            || (int) $attempt->branch_id !== (int) $order->branch_id) {
+            throw new RuntimeException('Payment attempt tidak terhubung ke order yang valid.');
+        }
+
+        $this->authorization->authorizeOrder(
+            $user,
+            $order,
+            ['tenant_owner', 'branch_manager', 'cashier'],
+        );
+
+        $configuration = TenantPaymentGatewayConfiguration::query()
+            ->where('tenant_id', $attempt->tenant_id)
+            ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
+            ->where('environment', $attempt->environment)
+            ->first();
+
+        if ($configuration === null || ! $configuration->isConfigured()) {
+            throw new RuntimeException('Credential Midtrans untuk attempt ini tidak tersedia.');
+        }
+
+        $providerStatus = $this->gateway->getTransactionStatus($configuration, $attempt->provider_reference);
+
+        if (($providerStatus['_status_not_found'] ?? false) === true) {
+            return 'pending';
+        }
+
+        if ((string) ($providerStatus['order_id'] ?? '') !== $attempt->provider_reference) {
+            throw new RuntimeException('Midtrans status response order reference mismatch.');
+        }
+
+        $providerAmount = BigDecimal::of((string) ($providerStatus['gross_amount'] ?? '0'))->toScale(2);
+        $providerCurrency = strtoupper((string) ($providerStatus['currency'] ?? 'IDR'));
+
+        if (
+            ! $providerAmount->isEqualTo(BigDecimal::of((string) $attempt->amount)->toScale(2))
+            || $providerCurrency !== 'IDR'
+        ) {
+            DB::transaction(function () use ($attempt): void {
+                $lockedAttempt = OrderGatewayPaymentAttempt::query()
+                    ->withoutGlobalScope('tenant')
+                    ->whereKey($attempt->getKey())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($lockedAttempt->status !== OrderGatewayPaymentAttempt::STATUS_SETTLED) {
+                    $lockedAttempt->forceFill([
+                        'status' => OrderGatewayPaymentAttempt::STATUS_FAILED,
+                        'failure_reason' => 'Midtrans amount or currency did not match the payment attempt.',
+                    ])->save();
+                }
+            });
+
+            return 'amount_mismatch';
+        }
+
+        return $this->reconcileStatus(
+            $attempt,
+            $providerStatus,
+            (string) ($providerStatus['transaction_status'] ?? 'pending'),
+            (string) ($providerStatus['fraud_status'] ?? ''),
+        );
     }
 
     /**
@@ -217,12 +330,28 @@ class TenantOrderMidtransPaymentService
         try {
             $providerStatus = $this->gateway->getTransactionStatus($configuration, $providerReference);
 
+            if (($providerStatus['_status_not_found'] ?? false) === true) {
+                $result = $this->reconcileStatus($attempt, $providerStatus, 'pending', '');
+
+                $event->forceFill([
+                    'status' => 'processed',
+                    'processed_at' => now(),
+                    'last_error' => null,
+                ])->save();
+
+                return $result;
+            }
+
             if ((string) ($providerStatus['order_id'] ?? '') !== $providerReference) {
                 throw new RuntimeException('Midtrans status response order reference mismatch.');
             }
 
             $providerAmount = BigDecimal::of((string) ($providerStatus['gross_amount'] ?? '0'))->toScale(2);
-            if (! $providerAmount->isEqualTo(BigDecimal::of((string) $attempt->amount)->toScale(2))) {
+            $providerCurrency = strtoupper((string) ($providerStatus['currency'] ?? 'IDR'));
+            if (
+                ! $providerAmount->isEqualTo(BigDecimal::of((string) $attempt->amount)->toScale(2))
+                || $providerCurrency !== 'IDR'
+            ) {
                 DB::transaction(function () use ($attempt): void {
                     $lockedAttempt = OrderGatewayPaymentAttempt::query()
                         ->withoutGlobalScope('tenant')
