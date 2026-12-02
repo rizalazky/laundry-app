@@ -365,8 +365,12 @@ class PointOfSale extends Page implements HasForms
                 'paymentLines.*.amount' => ['required_if:paymentChannel,manual', 'numeric', 'gt:0', 'decimal:0,2'],
                 'paymentLines.*.method' => ['required_if:paymentChannel,manual', 'integer', 'min:1'],
                 'paymentLines.*.reference' => ['nullable', 'string', 'max:255'],
-                'gatewayPaymentMethodId' => ['required_if:paymentChannel,gateway', 'integer', 'min:1'],
-                'gatewayPaymentAmount' => ['required_if:paymentChannel,gateway', 'numeric', 'gt:0', 'decimal:0,2'],
+                'gatewayPaymentMethodId' => $this->paymentChannel === 'gateway'
+                    ? ['required', 'integer', 'min:1']
+                    : ['nullable'],
+                'gatewayPaymentAmount' => $this->paymentChannel === 'gateway'
+                    ? ['required', 'numeric', 'gt:0', 'decimal:0,2']
+                    : ['nullable'],
             ]);
 
             if ($this->paymentChannel === 'gateway' && $this->paymentLines !== []) {
@@ -981,8 +985,12 @@ class PointOfSale extends Page implements HasForms
             'paymentLines.*.amount' => ['required_if:paymentMode,partial,full', 'numeric', 'gt:0', 'decimal:0,2'],
             'paymentLines.*.method' => ['required_if:paymentMode,partial,full', 'integer', 'min:1'],
             'paymentLines.*.reference' => ['nullable', 'string', 'max:255'],
-            'gatewayPaymentMethodId' => ['nullable', 'required_if:paymentChannel,gateway', 'integer', 'min:1'],
-            'gatewayPaymentAmount' => ['nullable', 'required_if:paymentChannel,gateway', 'numeric', 'gt:0', 'decimal:0,2'],
+            'gatewayPaymentMethodId' => $this->paymentChannel === 'gateway'
+                ? ['required', 'integer', 'min:1']
+                : ['nullable'],
+            'gatewayPaymentAmount' => $this->paymentChannel === 'gateway'
+                ? ['required', 'numeric', 'gt:0', 'decimal:0,2']
+                : ['nullable'],
         ]);
 
         $branch = $this->currentBranch();
