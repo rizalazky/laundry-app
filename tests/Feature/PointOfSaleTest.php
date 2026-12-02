@@ -358,6 +358,9 @@ class PointOfSaleTest extends TestCase
             ])
             ->assertHasNoErrors()
             ->assertSet('customerId', Customer::query()->where('name', 'Pelanggan Walk In')->value('id'))
+            ->assertSee('Cari layanan')
+            ->assertDontSee('Cuci Kiloan')
+            ->call('openServiceSearch')
             ->assertSee('Cuci Kiloan');
 
         $this->assertDatabaseHas('customers', [
@@ -456,6 +459,8 @@ class PointOfSaleTest extends TestCase
 
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
+            ->assertDontSee($this->service->name)
+            ->call('openServiceSearch')
             ->assertSee($this->service->name)
             ->assertDontSee($inactive->name)
             ->assertDontSee($foreign->name);
