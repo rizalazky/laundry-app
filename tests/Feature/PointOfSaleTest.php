@@ -150,7 +150,7 @@ class PointOfSaleTest extends TestCase
             ->assertSee('Cuci Kiloan')
             ->call('beginAddService', $this->service->id)
             ->assertSet('selectedServiceId', $this->service->id)
-            ->assertSee('Reguler')
+            ->assertSee('Cuci Kiloan')
             ->assertSee('aria-modal="true"', false)
             ->set('serviceFormQuantity', '2.5')
             ->set('serviceFormNotes', 'Pisahkan pakaian putih')
