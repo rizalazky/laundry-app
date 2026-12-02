@@ -273,7 +273,7 @@ class PaymentGatewaySettings extends Page implements HasSchemas
             return;
         }
 
-        $this->testedConfigurationFingerprint = $this->configurationFingerprint($validated, $configuration);
+        $this->testedConfigurationFingerprint = $this->configurationFingerprint($configuration);
         $this->lastTestStatus = 'connected';
 
         Notification::make()
@@ -294,7 +294,7 @@ class PaymentGatewaySettings extends Page implements HasSchemas
 
         return $configuration->isConfigured()
             && hash_equals(
-                $this->configurationFingerprint($data, $configuration),
+                $this->configurationFingerprint($configuration),
                 $this->testedConfigurationFingerprint,
             );
     }
@@ -379,13 +379,7 @@ class PaymentGatewaySettings extends Page implements HasSchemas
             );
     }
 
-    /**
-     * @param array<string, mixed> $data
-     */
-    private function configurationFingerprint(
-        array $data,
-        TenantPaymentGatewayConfiguration $configuration,
-    ): string {
+    private function configurationFingerprint(TenantPaymentGatewayConfiguration $configuration): string {
         return hash_hmac('sha256', json_encode([
             'tenant_id' => $configuration->tenant_id,
             'environment' => $configuration->environment,
