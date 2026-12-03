@@ -177,8 +177,7 @@
                             </div>
                         @endforeach
                     </div>
-                    <div class="mt-4 space-y-4 border-t border-gray-200 pt-4 dark:border-gray-700">
-                        <div class="flex items-center justify-between text-sm">
+                    <div class="mt-4 space-y-4 border-t border-gray-200 pt-4 dark:border-gray-700">                        <div class="flex items-center justify-between text-sm">
                             <span class="text-gray-600 dark:text-gray-300">Subtotal</span>
                             <span class="font-medium tabular-nums">Rp {{ number_format((float) $this->subtotal(), 0, ',', '.') }}</span>
                         </div>
@@ -343,7 +342,6 @@
                                     </div>
                                 </div>
                             </div>
-                        @endif
                         @else
                             <p class="rounded-lg bg-warning-50 p-3 text-sm text-warning-700 dark:bg-warning-400/10 dark:text-warning-400">Belum ada metode pembayaran yang aktif dan tersedia untuk outlet ini.</p>
                         @endif
@@ -357,8 +355,7 @@
                     <div class="flex justify-between text-sm text-gray-600 dark:text-gray-300"><span>Sisa tagihan</span><span class="font-semibold tabular-nums">Rp {{ number_format(max(0, (float) $this->paymentRemaining()), 0, ',', '.') }}</span></div>
                     @error('paymentMode') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                     @error('paymentChannel') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
-                    @error('paymentLines') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
-                    @error('paymentLines.*.amount') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
+                    @error('paymentLines') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror                    @error('paymentLines.*.amount') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                     @error('gatewayPaymentMethodId') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                     @error('gatewayPaymentAmount') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
