@@ -25,6 +25,16 @@ class TenantMidtransPaymentGatewayTest extends TestCase
         Http::preventStrayRequests();
     }
 
+    public function test_qris_core_api_configuration_does_not_require_a_client_key(): void
+    {
+        $configuration = new TenantPaymentGatewayConfiguration([
+            'server_key' => 'sandbox-server-secret',
+            'signature_secret_key' => 'sandbox-signature-secret',
+        ]);
+
+        $this->assertTrue($configuration->isConfigured());
+    }
+
     public function test_tenant_gateway_credentials_are_encrypted_at_rest_and_hidden_from_serialization(): void
     {
         $tenant = Tenant::factory()->create();
