@@ -604,6 +604,42 @@ class PointOfSaleTest extends TestCase
             ->assertSet('paymentLines.0.method', (string) $this->paymentMethod('cash')->getKey());
     }
 
+    public function test_payment_line_editor_keeps_the_checkout_list_compact_and_updates_amount(): void
+    {
+        $this->actAsCashier();
+        $method = $this->paymentMethod('cash');
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->getKey())
+            ->call('addToCart', $this->service->getKey())
+            ->call('openPaymentModal')
+            ->assertSee('Detail pembayaran')
+            ->assertDontSee('+ Tambah metode pembayaran')
+            ->call('openPaymentLineEditor', 0)
+            ->set('paymentLineEditorData.amount', '5000')
+            ->call('savePaymentLineEditor')
+            ->assertSet('paymentLineEditorOpen', false)
+            ->assertSet('paymentLines.0.amount', '5000')
+            ->assertSee('Rp 5.000');
+    }
+
+    public function test_gateway_availability_message_explains_inactive_midtrans_method(): void
+    {
+        $this->actAsCashier();
+        TenantPaymentGatewayConfiguration::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'server_key' => 'tenant-sandbox-server-key',
+            'client_key' => 'tenant-sandbox-client-key',
+            'signature_secret_key' => 'tenant-sandbox-signature-secret',
+            'is_active' => true,
+        ]);
+
+        Livewire::test(PointOfSale::class)
+            ->assertSee('Aktifkan Pembayaran Online (Midtrans) pada Pengaturan Metode Pembayaran.');
+    }
+
     public function test_payment_selector_shows_manual_and_midtrans_methods_together(): void
     {
         $gatewayMethod = $this->enableMidtrans();
