@@ -468,6 +468,9 @@
                             @elseif ($attempt?->status === 'pending')
                                 <p class="text-sm text-primary-700 dark:text-primary-400">Transaksi QRIS sedang diproses. Perbarui status pembayaran beberapa saat lagi.</p>
                                 <x-filament::button type="button" color="gray" outlined wire:click="refreshOrderResult">Perbarui status pembayaran</x-filament::button>
+                            @elseif ($attempt?->status === 'failed' && $attempt->failure_reason === 'QRIS transaction creation failed.')
+                                <p class="text-sm text-warning-700 dark:text-warning-400">Attempt QRIS lama perlu diperiksa ke Midtrans. Jangan membuat QRIS baru sebelum status transaksi sebelumnya dipastikan.</p>
+                                <x-filament::button type="button" color="gray" outlined wire:click="refreshOrderResult">Rekonsiliasi transaksi lama</x-filament::button>
                             @elseif ($attempt?->status === 'settled')
                                 <p class="text-sm font-semibold text-success-700 dark:text-success-400">Pembayaran gateway telah terkonfirmasi.</p>
                             @elseif ($gatewayStartError || $attempt === null || in_array($attempt->status, ['failed', 'expired', 'cancelled'], true))
