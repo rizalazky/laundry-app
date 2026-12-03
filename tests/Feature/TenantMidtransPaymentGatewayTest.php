@@ -144,6 +144,7 @@ class TenantMidtransPaymentGatewayTest extends TestCase
             && $request['transaction_details']['gross_amount'] === 125000);
     }
 
+    public function test_connection_check_accepts_midtrans_payment_not_found_response_as_valid_credentials(): void
     {
         $configuration = $this->configuration('sandbox');
 
