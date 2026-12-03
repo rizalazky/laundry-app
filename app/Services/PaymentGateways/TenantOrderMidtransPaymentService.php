@@ -77,8 +77,20 @@ class TenantOrderMidtransPaymentService
                 }
             }
             $activeAttemptExists = OrderGatewayPaymentAttempt::query()
-                ->where('tenant_id', $lockedOrder->tenant_id)->where('order_id', $lockedOrder->getKey())
-                ->whereIn('status', [OrderGatewayPaymentAttempt::STATUS_CREATING, OrderGatewayPaymentAttempt::STATUS_PENDING])->exists();
+                ->where('tenant_id', $lockedOrder->tenant_id)
+                ->where('order_id', $lockedOrder->getKey())
+                ->where(function ($query): void {
+                    $query->whereIn('status', [
+                        OrderGatewayPaymentAttempt::STATUS_CREATING,
+                        OrderGatewayPaymentAttempt::STATUS_PENDING,
+                    ])->orWhere(function ($legacyQuery): void {
+                        // Older attempts were marked failed even when Midtrans
+                        // had already created a pending transaction.
+                        $legacyQuery->where('status', OrderGatewayPaymentAttempt::STATUS_FAILED)
+                            ->where('failure_reason', 'QRIS transaction creation failed.');
+                    });
+                })
+                ->exists();
             if ($activeAttemptExists) {
                 throw new RuntimeException('Masih ada pembayaran QRIS yang menunggu penyelesaian untuk order ini.');
             }
@@ -114,7 +126,48 @@ class TenantOrderMidtransPaymentService
             ])->save();
             return ['attempt' => $attempt->fresh()];
         } catch (\Throwable $exception) {
-            $attempt->forceFill(['status' => OrderGatewayPaymentAttempt::STATUS_FAILED, 'failure_reason' => 'QRIS transaction creation failed.'])->save();
+            // A timeout or malformed charge response does not prove that Midtrans
+            // rejected the charge. Reconcile by our unique order reference before
+            // deciding whether another charge may be started.
+            try {
+                $providerStatus = $this->gateway->getTransactionStatus($configuration, $providerReference);
+
+                if (($providerStatus['_status_not_found'] ?? false) !== true
+                    && (string) ($providerStatus['order_id'] ?? '') === $providerReference
+                    && filled($providerStatus['transaction_id'] ?? null)
+                    && strtolower((string) ($providerStatus['transaction_status'] ?? '')) === 'pending') {
+                    $providerAmount = BigDecimal::of((string) ($providerStatus['gross_amount'] ?? '0'))->toScale(2);
+                    $expectedAmount = BigDecimal::of((string) $attempt->amount)->toScale(2);
+                    $providerCurrency = strtoupper((string) ($providerStatus['currency'] ?? 'IDR'));
+
+                    if ($providerAmount->isEqualTo($expectedAmount) && $providerCurrency === 'IDR') {
+                        $attempt->forceFill([
+                            'status' => OrderGatewayPaymentAttempt::STATUS_PENDING,
+                            'provider_transaction_id' => (string) $providerStatus['transaction_id'],
+                            'payment_type' => 'qris',
+                            'failure_reason' => null,
+                            'provider_metadata' => [
+                                'qr_string' => null,
+                                'acquirer' => 'gopay',
+                                'recovered_via_status' => true,
+                            ],
+                        ])->save();
+
+                        return ['attempt' => $attempt->fresh()];
+                    }
+                }
+            } catch (\Throwable $recoveryException) {
+                report($recoveryException);
+            }
+
+            // Keep the attempt in "creating" while the provider outcome is
+            // unknown. The active-attempt guard prevents a duplicate charge
+            // until a later status refresh resolves it.
+            $attempt->forceFill([
+                'status' => OrderGatewayPaymentAttempt::STATUS_CREATING,
+                'failure_reason' => 'Midtrans charge outcome is awaiting reconciliation.',
+            ])->save();
+
             throw $exception;
         }
     }
@@ -356,12 +409,16 @@ class TenantOrderMidtransPaymentService
                 return 'already_settled';
             }
 
+            $isLegacyAmbiguousFailure = $lockedAttempt->status === OrderGatewayPaymentAttempt::STATUS_FAILED
+                && $lockedAttempt->failure_reason === 'QRIS transaction creation failed.';
+
             if ($mappedStatus === OrderGatewayPaymentAttempt::STATUS_PENDING
                 && in_array($lockedAttempt->status, [
                     OrderGatewayPaymentAttempt::STATUS_FAILED,
                     OrderGatewayPaymentAttempt::STATUS_EXPIRED,
                     OrderGatewayPaymentAttempt::STATUS_CANCELLED,
-                ], true)) {
+                ], true)
+                && ! $isLegacyAmbiguousFailure) {
                 return 'stale_notification_ignored';
             }
 

@@ -6,6 +6,7 @@ use App\Http\Controllers\CustomerOrderTrackingController;
 use App\Http\Controllers\OrderItemPhotoController;
 use App\Http\Controllers\OrderReceiptController;
 use App\Http\Controllers\OrderPackageLabelController;
+use App\Http\Controllers\TenantQrisCodeController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/track/{token}', CustomerOrderTrackingController::class)
@@ -49,6 +50,11 @@ Route::middleware('auth')->group(function (): void {
 Route::get('/receipts/{order}', OrderReceiptController::class)
     ->middleware('auth')
     ->name('orders.receipt');
+
+Route::get('/gateway-payment-attempts/{attempt}/qris', TenantQrisCodeController::class)
+    ->whereNumber('attempt')
+    ->middleware('auth')
+    ->name('payments.midtrans.qris');
 
 Route::middleware('auth')->group(function (): void {
     Route::get('/order-item-photos/{photo}', [OrderItemPhotoController::class, 'show'])
