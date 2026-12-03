@@ -433,7 +433,7 @@ class PointOfSale extends Page implements HasForms
 
             if ($this->paymentChannel === 'gateway' && $this->paymentLines !== []) {
                 throw ValidationException::withMessages([
-                    'paymentLines' => 'Pembayaran gateway diproses sebagai satu transaksi Snap, bukan split manual.',
+                    'paymentLines' => 'Pembayaran QRIS diproses sebagai satu transaksi gateway, bukan split manual.',
                 ]);
             }
 
@@ -454,7 +454,7 @@ class PointOfSale extends Page implements HasForms
                     BigDecimal::of($this->gatewayPaymentAmount)->toScale(0, RoundingMode::Unnecessary);
                 } catch (\Throwable) {
                     throw ValidationException::withMessages([
-                        'gatewayPaymentAmount' => 'Nominal pembayaran Snap harus berupa bilangan bulat IDR.',
+                        'gatewayPaymentAmount' => 'Nominal pembayaran QRIS harus berupa bilangan bulat IDR.',
                     ]);
                 }
             }
@@ -1179,7 +1179,7 @@ class PointOfSale extends Page implements HasForms
         }
 
         if ($channel === 'gateway' && $this->defaultGatewayPaymentMethodId() === null) {
-            Notification::make()->title('Midtrans Snap belum aktif atau belum tersedia di outlet ini')->warning()->send();
+            Notification::make()->title('QRIS Midtrans belum aktif atau belum tersedia di outlet ini')->warning()->send();
 
             return;
         }
@@ -1292,7 +1292,7 @@ class PointOfSale extends Page implements HasForms
 
         if ($paymentChannel === 'gateway' && $this->paymentLines !== []) {
             throw ValidationException::withMessages([
-                'paymentLines' => 'Pembayaran gateway diproses sebagai satu transaksi Snap, bukan split manual.',
+                'paymentLines' => 'Pembayaran QRIS diproses sebagai satu transaksi gateway, bukan split manual.',
             ]);
         }
 
@@ -1334,7 +1334,7 @@ class PointOfSale extends Page implements HasForms
                     BigDecimal::of($gatewayAmount)->toScale(0, RoundingMode::Unnecessary);
                 } catch (\Throwable) {
                     throw ValidationException::withMessages([
-                        'gatewayPaymentAmount' => 'Nominal pembayaran Snap harus berupa bilangan bulat IDR.',
+                        'gatewayPaymentAmount' => 'Nominal pembayaran QRIS harus berupa bilangan bulat IDR.',
                     ]);
                 }
             }
@@ -1621,19 +1621,19 @@ class PointOfSale extends Page implements HasForms
             ->first();
 
         if ($method === null) {
-            return 'Metode Pembayaran Online (Midtrans) belum tersedia untuk tenant ini.';
+            return 'Metode QRIS (Midtrans) belum tersedia untuk tenant ini.';
         }
 
         if (! $method->is_active) {
-            return 'Aktifkan Pembayaran Online (Midtrans) pada Pengaturan Metode Pembayaran.';
+            return 'Aktifkan QRIS (Midtrans) pada Pengaturan Metode Pembayaran.';
         }
 
         if ($method->processing_type !== 'gateway') {
-            return 'Ubah Jenis Pemrosesan Pembayaran Online (Midtrans) menjadi Payment Gateway (Midtrans Snap).';
+            return 'Ubah Jenis Pemrosesan QRIS (Midtrans) menjadi Payment Gateway.';
         }
 
         if (! $method->isAvailableAt($branch)) {
-            return 'Pembayaran Online (Midtrans) belum tersedia untuk outlet ini. Periksa pengaturan Ketersediaan Outlet.';
+            return 'QRIS (Midtrans) belum tersedia untuk outlet ini. Periksa pengaturan Ketersediaan Outlet.';
         }
 
         return null;
@@ -1685,7 +1685,7 @@ class PointOfSale extends Page implements HasForms
             ->first(fn (TenantPaymentMethod $candidate): bool => (int) $candidate->getKey() === (int) $methodId);
 
         if ($method === null) {
-            throw new DomainException('Metode Midtrans tidak aktif, belum dikonfigurasi, atau tidak tersedia di outlet ini.');
+            throw new DomainException('QRIS Midtrans tidak aktif, belum dikonfigurasi, atau tidak tersedia di outlet ini.');
         }
 
         return $method;
@@ -1728,13 +1728,13 @@ class PointOfSale extends Page implements HasForms
             $this->gatewayStartError = null;
 
             Notification::make()
-                ->title('Sesi pembayaran Midtrans berhasil dibuat')
-                ->body('Lanjutkan pembayaran melalui Snap.')
+                ->title('QRIS Midtrans berhasil dibuat')
+                ->body('Tampilkan QR Code kepada pelanggan untuk dipindai.')
                 ->success()
                 ->send();
         } catch (\Throwable $exception) {
             report($exception);
-            $this->gatewayStartError = 'Sesi Midtrans belum berhasil dibuat. Order tetap tersimpan dan belum dianggap lunas. Silakan coba lagi atau gunakan metode pembayaran lain.';
+            $this->gatewayStartError = 'QRIS belum berhasil dibuat. Order tetap tersimpan dan belum dianggap lunas. Silakan coba lagi atau gunakan metode pembayaran lain.';
 
             Notification::make()
                 ->title('Sesi pembayaran belum berhasil dibuat')
