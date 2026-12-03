@@ -637,6 +637,9 @@ class PointOfSaleTest extends TestCase
         ]);
 
         Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->getKey())
+            ->call('addToCart', $this->service->getKey())
+            ->call('openPaymentModal')
             ->assertSee('Aktifkan Pembayaran Online (Midtrans) pada Pengaturan Metode Pembayaran.');
     }
 
@@ -695,8 +698,10 @@ class PointOfSaleTest extends TestCase
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
             ->call('openPaymentModal')
-            ->assertSee('wire:model.live.debounce.300ms="paymentLines.0.amount"', false)
-            ->set('paymentLines.0.amount', '3000')
+            ->call('openPaymentLineEditor', 0)
+            ->assertSee('wire:model="paymentLineEditorData.amount"', false)
+            ->set('paymentLineEditorData.amount', '3000')
+            ->call('savePaymentLineEditor')
             ->assertSet('paymentLines.0.amount', '3000')
             ->assertSee('Rp 4.000');
     }
