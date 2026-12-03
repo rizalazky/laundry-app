@@ -600,7 +600,7 @@ class PointOfSaleTest extends TestCase
             ->assertSee('Tunai')
             ->assertDontSee('Transfer Bank')
             ->assertDontSee('QRIS Statis')
-            ->assertDontSee('Pembayaran Online (Midtrans)')
+            ->assertDontSee('QRIS (Midtrans)')
             ->assertSet('paymentLines.0.method', (string) $this->paymentMethod('cash')->getKey());
     }
 
@@ -640,7 +640,7 @@ class PointOfSaleTest extends TestCase
             ->call('selectCustomer', $this->customer->getKey())
             ->call('addToCart', $this->service->getKey())
             ->call('openPaymentModal')
-            ->assertSee('Aktifkan Pembayaran Online (Midtrans) pada Pengaturan Metode Pembayaran.');
+            ->assertSee('Aktifkan QRIS (Midtrans) pada Pengaturan Metode Pembayaran.');
     }
 
     public function test_payment_selector_shows_manual_and_midtrans_methods_together(): void
@@ -655,7 +655,7 @@ class PointOfSaleTest extends TestCase
             ->call('openPaymentModal')
             ->assertSee('Metode pembayaran')
             ->assertSee('Tunai')
-            ->assertSee('Pembayaran Online (Midtrans)')
+            ->assertSee('QRIS (Midtrans)')
             ->assertDontSee('Cara pemrosesan')
             ->assertDontSee('Midtrans Snap')
             ->call('setPaymentChannel', 'gateway')
@@ -981,16 +981,19 @@ class PointOfSaleTest extends TestCase
         return $method;
     }
 
-    public function test_pos_creates_snap_session_and_refreshes_payment_from_midtrans_status_api(): void
+    public function test_pos_creates_qris_charge_and_refreshes_payment_from_midtrans_status_api(): void
     {
         $this->actAsCashier();
         $gatewayMethod = $this->enableMidtrans();
 
         Http::preventStrayRequests();
         Http::fake([
-            'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
-                'token' => 'pos-snap-token',
-                'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/pos-snap-token',
+            'https://api.sandbox.midtrans.com/v2/charge' => fn (Request $request) => Http::response([
+                'status_code' => '201', 'transaction_id' => 'pos-qris-transaction',
+                'order_id' => $request['transaction_details']['order_id'], 'gross_amount' => '7000.00',
+                'currency' => 'IDR', 'payment_type' => 'qris', 'transaction_status' => 'pending',
+                'actions' => [['name' => 'generate-qr-code', 'method' => 'GET', 'url' => 'https://api.sandbox.midtrans.com/v2/qris/pos-qris-transaction/qr-code']],
+                'qr_string' => '000201010212POSQRIS', 'acquirer' => 'gopay',
             ], 201),
         ]);
 
@@ -1004,12 +1007,12 @@ class PointOfSaleTest extends TestCase
             ->assertSet('gatewayPaymentMethodId', (string) $gatewayMethod->getKey())
             ->assertSet('gatewayPaymentAmount', '7000.00')
             ->call('continueToConfirmation')
-            ->assertSee('Midtrans Snap')
+            ->assertSee('QRIS Midtrans')
             ->assertSee('Order belum dianggap lunas sampai backend menerima dan memverifikasi notifikasi pembayaran dari Midtrans')
             ->call('createOrder')
             ->assertHasNoErrors()
             ->assertSet('checkoutStep', 'result')
-            ->assertSee('Buka halaman pembayaran Snap');
+            ->assertSee('Scan QRIS untuk membayar Rp 7.000');
 
         $order = Order::query()->sole();
         $attempt = OrderGatewayPaymentAttempt::query()->sole();
@@ -1018,10 +1021,15 @@ class PointOfSaleTest extends TestCase
         $this->assertSame('unpaid', $order->payment_status->value);
         $this->assertSame('7000.00', $attempt->amount);
         $this->assertSame(OrderGatewayPaymentAttempt::STATUS_PENDING, $attempt->status);
+        $this->assertSame('qris', $attempt->payment_type);
+        $this->assertSame('https://api.sandbox.midtrans.com/v2/qris/pos-qris-transaction/qr-code', $attempt->provider_metadata['qr_code_url']);
         $this->assertSame(0, $order->payments()->count());
 
-        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://app.sandbox.midtrans.com/snap/v1/transactions'
+        Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.sandbox.midtrans.com/v2/charge'
             && $request->hasHeader('Authorization', 'Basic '.base64_encode('tenant-sandbox-server-key:'))
+            && $request->hasHeader('X-Override-Notification', route('webhooks.midtrans'))
+            && $request['payment_type'] === 'qris'
+            && $request['qris']['acquirer'] === 'gopay'
             && $request['transaction_details']['order_id'] === $attempt->provider_reference
             && $request['transaction_details']['gross_amount'] === 7000);
 
@@ -1053,9 +1061,11 @@ class PointOfSaleTest extends TestCase
 
         Http::preventStrayRequests();
         Http::fake([
-            'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
-                'token' => 'pos-dp-snap-token',
-                'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/pos-dp-snap-token',
+            'https://api.sandbox.midtrans.com/v2/charge' => fn (Request $request) => Http::response([
+                'status_code' => '201', 'transaction_id' => 'pos-dp-qris-transaction', 'order_id' => $request['transaction_details']['order_id'],
+                'gross_amount' => '3000.00', 'currency' => 'IDR', 'payment_type' => 'qris', 'transaction_status' => 'pending',
+                'actions' => [['name' => 'generate-qr-code', 'method' => 'GET', 'url' => 'https://api.sandbox.midtrans.com/v2/qris/pos-dp-qris-transaction/qr-code']],
+                'qr_string' => '000201010212POSDPQRIS', 'acquirer' => 'gopay',
             ], 201),
         ]);
 
@@ -1086,7 +1096,7 @@ class PointOfSaleTest extends TestCase
                 method: $this->paymentMethod('cash'),
                 user: $cashier,
             );
-            $this->fail('Manual payment must not race an active Snap session.');
+            $this->fail('Manual payment must not race an active QRIS session.');
         } catch (DomainException $exception) {
             $this->assertStringContainsString('pembayaran gateway yang menunggu', $exception->getMessage());
         }
@@ -1168,16 +1178,18 @@ class PointOfSaleTest extends TestCase
             ->assertSee('Pastikan pembayaran benar-benar sudah diterima atau terverifikasi');
     }
 
-    public function test_snap_status_404_before_channel_selection_keeps_gateway_attempt_pending(): void
+    public function test_qris_status_404_keeps_gateway_attempt_pending(): void
     {
         $this->actAsCashier();
         $this->enableMidtrans();
 
         Http::preventStrayRequests();
         Http::fake([
-            'https://app.sandbox.midtrans.com/snap/v1/transactions' => Http::response([
-                'token' => 'pos-pending-snap-token',
-                'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/pos-pending-snap-token',
+            'https://api.sandbox.midtrans.com/v2/charge' => fn (Request $request) => Http::response([
+                'status_code' => '201', 'transaction_id' => 'pos-pending-qris-transaction', 'order_id' => $request['transaction_details']['order_id'],
+                'gross_amount' => '7000.00', 'currency' => 'IDR', 'payment_type' => 'qris', 'transaction_status' => 'pending',
+                'actions' => [['name' => 'generate-qr-code', 'method' => 'GET', 'url' => 'https://api.sandbox.midtrans.com/v2/qris/pos-pending-qris-transaction/qr-code']],
+                'qr_string' => '000201010212POSPENDINGQRIS', 'acquirer' => 'gopay',
             ], 201),
         ]);
 
@@ -1202,7 +1214,7 @@ class PointOfSaleTest extends TestCase
         ]);
 
         $page->call('refreshOrderResult')
-            ->assertSee('Status sesi: Pending');
+            ->assertSee('Status pembayaran: Pending');
 
         $this->assertSame(OrderGatewayPaymentAttempt::STATUS_PENDING, $attempt->fresh()->status);
         $this->assertSame('0.00', $order->fresh()->paid_amount);

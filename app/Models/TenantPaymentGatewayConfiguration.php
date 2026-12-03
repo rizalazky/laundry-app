@@ -48,7 +48,6 @@ class TenantPaymentGatewayConfiguration extends Model
     public function isConfigured(): bool
     {
         return filled($this->server_key)
-            && filled($this->client_key)
             && filled($this->signature_secret_key);
     }
 

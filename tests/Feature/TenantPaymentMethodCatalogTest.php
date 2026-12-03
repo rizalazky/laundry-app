@@ -311,10 +311,24 @@ class TenantPaymentMethodCatalogTest extends TestCase
         $amount = null;
 
         Http::fake(function (Request $request) use (&$providerReference, &$amount) {
-            if (str_contains($request->url(), '/snap/v1/transactions')) {
+            if (str_contains($request->url(), '/v2/charge')) {
+                $payload = $request->data();
+
                 return Http::response([
-                    'token' => 'tenant-snap-token',
-                    'redirect_url' => 'https://app.sandbox.midtrans.com/snap/v2/vtweb/tenant-snap-token',
+                    'status_code' => '201',
+                    'transaction_id' => 'tenant-qris-transaction',
+                    'order_id' => $payload['transaction_details']['order_id'],
+                    'gross_amount' => number_format((float) $payload['transaction_details']['gross_amount'], 2, '.', ''),
+                    'currency' => 'IDR',
+                    'payment_type' => 'qris',
+                    'transaction_status' => 'pending',
+                    'actions' => [[
+                        'name' => 'generate-qr-code',
+                        'method' => 'GET',
+                        'url' => 'https://api.sandbox.midtrans.com/v2/qris/tenant-qris-transaction/qr-code',
+                    ]],
+                    'qr_string' => '000201010212TESTQRIS',
+                    'acquirer' => 'gopay',
                 ], 201);
             }
 
@@ -362,7 +376,7 @@ class TenantPaymentMethodCatalogTest extends TestCase
         $this->assertDatabaseHas('payments', [
             'order_id' => $order->getKey(),
             'method' => PaymentMethod::Gateway->value,
-            'method_name_snapshot' => 'Pembayaran Online (Midtrans)',
+            'method_name_snapshot' => 'QRIS (Midtrans)',
             'amount' => '10000.00',
             'idempotency_key' => 'midtrans:'.$attempt->getKey(),
         ]);

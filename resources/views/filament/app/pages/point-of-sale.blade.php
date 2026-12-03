@@ -289,10 +289,10 @@
                         @elseif ($paymentChannel === 'gateway' && filled($gatewayPaymentMethodId))
                             <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
                                 <button type="button" wire:click="openPaymentLineEditor(0)" class="flex w-full items-center justify-between gap-3 text-left">
-                                    <span class="text-sm font-medium">{{ $this->selectedGatewayPaymentMethod()?->name ?? 'Pembayaran Online (Midtrans)' }}</span>
+                                    <span class="text-sm font-medium">{{ $this->selectedGatewayPaymentMethod()?->name ?? 'QRIS (Midtrans)' }}</span>
                                     <span class="text-sm font-semibold tabular-nums">Rp {{ number_format((float) $gatewayPaymentAmount, 0, ',', '.') }}</span>
                                 </button>
-                                <p class="mt-1 text-xs text-gray-500">Pembayaran dilanjutkan melalui halaman Midtrans Snap.</p>
+                                <p class="mt-1 text-xs text-gray-500">Pembayaran QRIS akan ditampilkan setelah order dibuat.</p>
                             </div>
                         @endif
 
@@ -331,7 +331,7 @@
                                         <div>
                                             <label class="mb-1 block text-sm font-medium">Nominal pembayaran (IDR)</label>
                                             <x-filament::input type="number" min="1" step="1" wire:model="paymentLineEditorData.amount" />
-                                            <p class="mt-2 text-xs text-gray-500">Nominal Snap harus berupa bilangan bulat Rupiah.</p>
+                                            <p class="mt-2 text-xs text-gray-500">Nominal QRIS harus berupa bilangan bulat Rupiah.</p>
                                         </div>
                                     @endif
                                     @error('paymentLineEditorData.amount') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
@@ -382,11 +382,11 @@
                         @if ($paymentChannel === 'gateway')
                             @php($gatewayMethod = $this->selectedGatewayPaymentMethod())
                             <div class="rounded-xl border border-primary-200 bg-primary-50 p-4 dark:border-primary-500/30 dark:bg-primary-400/10">
-                                <p class="font-semibold text-primary-800 dark:text-primary-300">Midtrans Snap</p>
+                                <p class="font-semibold text-primary-800 dark:text-primary-300">QRIS Midtrans</p>
                                 @if ($gatewayMethod)
                                     <p class="mt-1 text-xs text-primary-700 dark:text-primary-400">Metode: {{ $gatewayMethod->name }}</p>
                                 @endif
-                                <p class="mt-1 text-sm text-primary-700 dark:text-primary-400">Nominal Snap: Rp {{ number_format((float) $this->gatewayPaymentAmount, 0, ',', '.') }}</p>
+                                <p class="mt-1 text-sm text-primary-700 dark:text-primary-400">Nominal QRIS: Rp {{ number_format((float) $this->gatewayPaymentAmount, 0, ',', '.') }}</p>
                                 <p class="mt-2 text-xs text-primary-700 dark:text-primary-400">Order akan tersimpan terlebih dahulu. Order belum dianggap lunas sampai backend menerima dan memverifikasi notifikasi pembayaran dari Midtrans.</p>
                             </div>
                         @else
@@ -423,7 +423,7 @@
                 </div>
                 <div class="flex flex-col-reverse justify-between gap-2 border-t border-gray-200 pt-4 sm:flex-row dark:border-gray-700">
                     <x-filament::button type="button" color="gray" outlined wire:click="backToPayment">Kembali ke Pembayaran</x-filament::button>
-                    <x-filament::button type="button" color="success" icon="heroicon-o-check" wire:click="createOrder" wire:loading.attr="disabled" wire:target="createOrder">{{ $paymentChannel === 'gateway' && $paymentMode !== 'pay_later' ? 'Buat Order & Lanjut ke Midtrans' : 'Konfirmasi & Simpan Order' }}</x-filament::button>
+                    <x-filament::button type="button" color="success" icon="heroicon-o-check" wire:click="createOrder" wire:loading.attr="disabled" wire:target="createOrder">{{ $paymentChannel === 'gateway' && $paymentMode !== 'pay_later' ? 'Buat Order & Tampilkan QRIS' : 'Konfirmasi & Simpan Order' }}</x-filament::button>
                 </div>
             </section>
 
@@ -445,22 +445,31 @@
                         @php($attempt = $this->lastCreatedGatewayAttempt())
                         <div class="space-y-3 rounded-xl border border-primary-200 bg-primary-50 p-4 dark:border-primary-500/30 dark:bg-primary-400/10">
                             <div>
-                                <p class="font-semibold text-primary-800 dark:text-primary-300">Pembayaran Midtrans Snap</p>
+                                <p class="font-semibold text-primary-800 dark:text-primary-300">Pembayaran QRIS Midtrans</p>
                                 @if ($attempt)
-                                    <p class="mt-1 text-sm text-primary-700 dark:text-primary-400">Status sesi: {{ ucfirst($attempt->status) }} · Rp {{ number_format((float) $attempt->amount, 0, ',', '.') }}</p>
+                                    <p class="mt-1 text-sm text-primary-700 dark:text-primary-400">Status pembayaran: {{ ucfirst($attempt->status) }} · Rp {{ number_format((float) $attempt->amount, 0, ',', '.') }}</p>
                                 @endif
                                 @if ($order->payment_status->value !== 'paid')
-                                    <p class="mt-1 text-xs text-primary-700 dark:text-primary-400">Status order akan berubah setelah notifikasi pembayaran diverifikasi backend. Menutup halaman Snap tidak membuat order menjadi lunas.</p>
+                                    <p class="mt-1 text-xs text-primary-700 dark:text-primary-400">Scan QRIS menggunakan aplikasi pembayaran. Order baru dianggap lunas setelah status pembayaran diverifikasi oleh backend.</p>
                                 @endif
                             </div>
-                            @if ($attempt?->status === 'pending' && filled($attempt->redirect_url))
-                                <a href="{{ $attempt->redirect_url }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 sm:w-auto">Buka halaman pembayaran Snap</a>
+                            @if ($attempt?->status === 'pending' && filled(data_get($attempt->provider_metadata, 'qr_code_url')))
+                                <div class="flex flex-col items-center gap-3 rounded-xl bg-white p-4 dark:bg-gray-950">
+                                    <img src="{{ data_get($attempt->provider_metadata, 'qr_code_url') }}" alt="QRIS pembayaran {{ $order->invoice_no }}" class="h-64 w-64 max-w-full object-contain" />
+                                    <p class="text-center text-sm font-semibold text-gray-900 dark:text-white">Scan QRIS untuk membayar Rp {{ number_format((float) $attempt->amount, 0, ',', '.') }}</p>
+                                    @if ($attempt->expires_at)
+                                        <p class="text-xs text-gray-500 dark:text-gray-400">QR berlaku sampai {{ $attempt->expires_at->format('H:i') }} WIB</p>
+                                    @endif
+                                </div>
+                                <x-filament::button type="button" color="gray" outlined wire:click="refreshOrderResult">Perbarui status pembayaran</x-filament::button>
+                            @elseif ($attempt?->status === 'pending')
+                                <p class="text-sm text-primary-700 dark:text-primary-400">Transaksi QRIS sedang diproses. Perbarui status pembayaran beberapa saat lagi.</p>
                                 <x-filament::button type="button" color="gray" outlined wire:click="refreshOrderResult">Perbarui status pembayaran</x-filament::button>
                             @elseif ($attempt?->status === 'settled')
                                 <p class="text-sm font-semibold text-success-700 dark:text-success-400">Pembayaran gateway telah terkonfirmasi.</p>
                             @elseif ($gatewayStartError || $attempt === null || in_array($attempt->status, ['failed', 'expired', 'cancelled'], true))
-                                <p class="text-sm text-danger-700 dark:text-danger-400">{{ $gatewayStartError ?: 'Sesi pembayaran tidak aktif. Order tetap tersimpan dan belum lunas.' }}</p>
-                                <x-filament::button type="button" color="warning" wire:click="startGatewayPayment" wire:loading.attr="disabled" wire:target="startGatewayPayment">Coba buat sesi Snap lagi</x-filament::button>
+                                <p class="text-sm text-danger-700 dark:text-danger-400">{{ $gatewayStartError ?: 'Transaksi QRIS tidak aktif. Order tetap tersimpan dan belum lunas.' }}</p>
+                                <x-filament::button type="button" color="warning" wire:click="startGatewayPayment" wire:loading.attr="disabled" wire:target="startGatewayPayment">Buat QRIS lagi</x-filament::button>
                             @endif
                         </div>
                     @endif

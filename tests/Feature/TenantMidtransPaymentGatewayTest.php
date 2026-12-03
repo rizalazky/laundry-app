@@ -25,6 +25,16 @@ class TenantMidtransPaymentGatewayTest extends TestCase
         Http::preventStrayRequests();
     }
 
+    public function test_qris_core_api_configuration_does_not_require_a_client_key(): void
+    {
+        $configuration = new TenantPaymentGatewayConfiguration([
+            'server_key' => 'sandbox-server-secret',
+            'signature_secret_key' => 'sandbox-signature-secret',
+        ]);
+
+        $this->assertTrue($configuration->isConfigured());
+    }
+
     public function test_tenant_gateway_credentials_are_encrypted_at_rest_and_hidden_from_serialization(): void
     {
         $tenant = Tenant::factory()->create();
@@ -114,6 +124,34 @@ class TenantMidtransPaymentGatewayTest extends TestCase
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://app.sandbox.midtrans.com/snap/v1/transactions'
             && $request->hasHeader('Authorization', 'Basic '.base64_encode('sandbox-server-secret:'))
             && $request['transaction_details']['order_id'] === 'LND-1-01JXYZ'
+            && $request['transaction_details']['gross_amount'] === 125000);
+    }
+
+    public function test_it_creates_a_qris_core_api_charge_and_returns_the_qr_code_url(): void
+    {
+        $configuration = $this->configuration('sandbox');
+        $notificationUrl = route('webhooks.midtrans');
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/charge' => Http::response([
+                'status_code' => '201', 'transaction_id' => 'qris-transaction-123',
+                'order_id' => 'LND-1-01JXYZ', 'gross_amount' => '125000.00', 'currency' => 'IDR',
+                'payment_type' => 'qris', 'transaction_status' => 'pending',
+                'actions' => [['name' => 'generate-qr-code', 'method' => 'GET', 'url' => 'https://api.sandbox.midtrans.com/v2/qris/qris-transaction-123/qr-code']],
+                'qr_string' => '000201010212TESTQRIS', 'acquirer' => 'gopay',
+            ], 201),
+        ]);
+        $result = app(MidtransTenantGatewayClient::class)->createQrisTransaction($configuration, [
+            'payment_type' => 'qris', 'qris' => ['acquirer' => 'gopay'], 'transaction_details' => ['order_id' => 'LND-1-01JXYZ', 'gross_amount' => 125000],
+        ]);
+        $this->assertSame('qris-transaction-123', $result['transaction_id']);
+        $this->assertSame('https://api.sandbox.midtrans.com/v2/qris/qris-transaction-123/qr-code', $result['qr_code_url']);
+        $this->assertSame('000201010212TESTQRIS', $result['qr_string']);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+            && $request->url() === 'https://api.sandbox.midtrans.com/v2/charge'
+            && $request->hasHeader('Authorization', 'Basic '.base64_encode('sandbox-server-secret:'))
+            && $request->hasHeader('X-Override-Notification', $notificationUrl)
+            && $request['payment_type'] === 'qris'
+            && $request['qris']['acquirer'] === 'gopay'
             && $request['transaction_details']['gross_amount'] === 125000);
     }
 

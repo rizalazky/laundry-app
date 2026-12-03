@@ -3,8 +3,8 @@
         <div class="rounded-xl border border-gray-200 bg-white p-5 dark:border-gray-800 dark:bg-gray-900">
             <h2 class="text-base font-semibold">Akun Midtrans milik tenant</h2>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Satu akun Midtrans digunakan bersama oleh seluruh outlet tenant ini. Settlement masuk langsung ke merchant Midtrans milik tenant.
-                Sandbox dan Production menyimpan credential secara terpisah.
+                Satu akun Midtrans digunakan bersama oleh seluruh outlet tenant ini. Pembayaran QRIS diproses melalui Core API dan settlement masuk langsung ke merchant Midtrans milik tenant.
+                Sandbox dan Production menyimpan credential secara terpisah. Core API untuk transaksi Production harus diaktifkan terlebih dahulu oleh tim Midtrans.
             </p>
         </div>
 
@@ -44,7 +44,7 @@
 
         <div class="rounded-xl border border-warning-300 bg-warning-50 p-4 text-sm text-warning-800 dark:border-warning-800 dark:bg-warning-950/30 dark:text-warning-200">
             Credential disimpan terenkripsi menggunakan APP_KEY. Nilai lengkap tidak ditampilkan kembali dan tidak boleh dimasukkan ke log atau tiket dukungan.
-            Pastikan Signature Secret Key berasal dari menu Access Keys Midtrans terbaru, bukan Server Key.
+            Server Key dan Signature Secret Key wajib untuk QRIS Core API. Client Key opsional dan tidak digunakan pada alur QRIS ini.
         </div>
     </div>
 </x-filament-panels::page>
