@@ -30,160 +30,92 @@ class TenantOrderMidtransPaymentService
     ) {
     }
 
-    /**
-     * @return array{attempt: OrderGatewayPaymentAttempt, snap_token: string, client_key: string, snap_url: string}
-     */
-    public function start(
-        Order $order,
-        TenantPaymentMethod $method,
-        User $user,
-        string|int|float|null $requestedAmount = null,
-    ): array {
-        $order = $this->authorization->authorizeOrder(
-            $user,
-            $order,
-            ['tenant_owner', 'branch_manager', 'cashier'],
-        );
-
+    /** @return array{attempt: OrderGatewayPaymentAttempt} */
+    public function start(Order $order, TenantPaymentMethod $method, User $user, string|int|float|null $requestedAmount = null): array
+    {
+        $order = $this->authorization->authorizeOrder($user, $order, ['tenant_owner', 'branch_manager', 'cashier']);
         if ((int) $method->tenant_id !== (int) $order->tenant_id) {
             throw new RuntimeException('Metode pembayaran tidak termasuk tenant order ini.');
         }
-
-        $method = TenantPaymentMethod::query()
-            ->withoutGlobalScope('tenant')
-            ->where('tenant_id', $order->tenant_id)
-            ->whereKey($method->getKey())
-            ->firstOrFail();
-
+        $method = TenantPaymentMethod::query()->withoutGlobalScope('tenant')
+            ->where('tenant_id', $order->tenant_id)->whereKey($method->getKey())->firstOrFail();
         $order->loadMissing('branch');
-
         if ($order->status === OrderStatus::Cancelled) {
             throw new RuntimeException('Order yang dibatalkan tidak dapat dibayar.');
         }
-
-        if (
-            ! $method->is_active
-            || $method->processing_type !== 'gateway'
-            || $method->category?->value !== 'gateway'
-            || ! $method->isAvailableAt($order->branch)
-        ) {
-            throw new RuntimeException('Metode gateway tidak tersedia di outlet ini.');
+        if ($method->code !== 'midtrans' || ! $method->is_active || $method->processing_type !== 'gateway'
+            || $method->category?->value !== 'gateway' || ! $method->isAvailableAt($order->branch)) {
+            throw new RuntimeException('Metode QRIS Midtrans tidak tersedia di outlet ini.');
         }
-
         $configuration = TenantPaymentGatewayConfiguration::query()
-            ->where('tenant_id', $order->tenant_id)
-            ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
-            ->where('is_active', true)
-            ->first();
-
+            ->where('tenant_id', $order->tenant_id)->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
+            ->where('is_active', true)->first();
         if ($configuration === null || ! $configuration->isConfigured()) {
             throw new RuntimeException('Payment gateway tenant belum aktif atau credential belum lengkap.');
         }
-
         $providerReference = 'LND-'.$order->tenant_id.'-'.Str::ulid();
-
         $attempt = DB::transaction(function () use ($order, $method, $configuration, $providerReference, $requestedAmount): OrderGatewayPaymentAttempt {
-            $lockedOrder = Order::query()
-                ->withoutGlobalScope('tenant')
-                ->where('tenant_id', $order->tenant_id)
-                ->whereKey($order->getKey())
-                ->lockForUpdate()
-                ->firstOrFail();
-
+            $lockedOrder = Order::query()->withoutGlobalScope('tenant')
+                ->where('tenant_id', $order->tenant_id)->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
             if ($lockedOrder->status === OrderStatus::Cancelled) {
                 throw new RuntimeException('Order yang dibatalkan tidak dapat dibayar.');
             }
-
             $balance = BigDecimal::of($lockedOrder->balanceDue())->toScale(2);
             try {
-                $amount = $requestedAmount === null
-                    ? $balance->toScale(0, RoundingMode::Unnecessary)
+                $amount = $requestedAmount === null ? $balance->toScale(0, RoundingMode::Unnecessary)
                     : BigDecimal::of((string) $requestedAmount)->toScale(0, RoundingMode::Unnecessary);
             } catch (\Throwable) {
-                throw new RuntimeException('Nominal pembayaran Midtrans harus berupa bilangan bulat IDR.');
+                throw new RuntimeException('Nominal pembayaran QRIS harus berupa bilangan bulat IDR.');
             }
-
             if ($amount->isLessThanOrEqualTo(0) || $amount->isGreaterThan($balance)) {
                 throw new RuntimeException('Nominal pembayaran harus lebih dari nol dan tidak boleh melebihi sisa tagihan.');
             }
-
             if ($amount->isLessThan($balance)) {
                 $tenant = Tenant::query()->find($lockedOrder->tenant_id);
-
                 if ($tenant === null || ! $tenant->allowsPartialPayment()) {
                     throw new RuntimeException('Pembayaran sebagian dinonaktifkan untuk perusahaan ini.');
                 }
             }
-
             $activeAttemptExists = OrderGatewayPaymentAttempt::query()
-                ->where('tenant_id', $lockedOrder->tenant_id)
-                ->where('order_id', $lockedOrder->getKey())
-                ->whereIn('status', [
-                    OrderGatewayPaymentAttempt::STATUS_CREATING,
-                    OrderGatewayPaymentAttempt::STATUS_PENDING,
-                ])
-                ->exists();
-
+                ->where('tenant_id', $lockedOrder->tenant_id)->where('order_id', $lockedOrder->getKey())
+                ->whereIn('status', [OrderGatewayPaymentAttempt::STATUS_CREATING, OrderGatewayPaymentAttempt::STATUS_PENDING])->exists();
             if ($activeAttemptExists) {
-                throw new RuntimeException('Masih ada pembayaran Midtrans yang menunggu penyelesaian untuk order ini.');
+                throw new RuntimeException('Masih ada pembayaran QRIS yang menunggu penyelesaian untuk order ini.');
             }
-
             return OrderGatewayPaymentAttempt::query()->create([
-                'tenant_id' => $lockedOrder->tenant_id,
-                'branch_id' => $lockedOrder->branch_id,
-                'order_id' => $lockedOrder->getKey(),
-                'payment_method_id' => $method->getKey(),
+                'tenant_id' => $lockedOrder->tenant_id, 'branch_id' => $lockedOrder->branch_id,
+                'order_id' => $lockedOrder->getKey(), 'payment_method_id' => $method->getKey(),
                 'provider' => TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS,
-                'environment' => $configuration->environment,
-                'provider_reference' => $providerReference,
-                'amount' => (string) $amount,
-                'currency' => 'IDR',
-                'status' => OrderGatewayPaymentAttempt::STATUS_CREATING,
-                'expires_at' => now()->addHours(24),
+                'environment' => $configuration->environment, 'provider_reference' => $providerReference,
+                'amount' => (string) $amount, 'currency' => 'IDR', 'status' => OrderGatewayPaymentAttempt::STATUS_CREATING,
+                'expires_at' => now()->addMinutes(15),
             ]);
         });
-
         try {
-            $amountInteger = (int) (string) BigDecimal::of($attempt->amount)
-                ->toScale(0, RoundingMode::Unnecessary);
-
-            $snap = $this->gateway->createSnapTransaction($configuration, [
-                'transaction_details' => [
-                    'order_id' => $providerReference,
-                    'gross_amount' => $amountInteger,
-                ],
-                'expiry' => [
-                    'unit' => 'hour',
-                    'duration' => 24,
-                ],
+            $amountInteger = (int) (string) BigDecimal::of($attempt->amount)->toScale(0, RoundingMode::Unnecessary);
+            $qris = $this->gateway->createQrisTransaction($configuration, [
+                'payment_type' => 'qris',
+                'transaction_details' => ['order_id' => $providerReference, 'gross_amount' => $amountInteger],
                 'item_details' => [[
-                    'id' => 'ORDER-'.$order->getKey(),
-                    'price' => $amountInteger,
-                    'quantity' => 1,
+                    'id' => 'ORDER-'.$order->getKey(), 'price' => $amountInteger, 'quantity' => 1,
                     'name' => 'Pembayaran order '.$order->invoice_no,
                 ]],
             ]);
-
+            $providerAmount = BigDecimal::of($qris['gross_amount'])->toScale(2);
+            if ($qris['order_id'] !== $providerReference
+                || ! $providerAmount->isEqualTo(BigDecimal::of((string) $attempt->amount)->toScale(2))
+                || $qris['currency'] !== 'IDR' || $qris['transaction_status'] !== 'pending') {
+                throw new RuntimeException('Respons transaksi QRIS Midtrans tidak cocok dengan payment attempt.');
+            }
             $attempt->forceFill([
                 'status' => OrderGatewayPaymentAttempt::STATUS_PENDING,
-                'redirect_url' => $snap['redirect_url'],
-                'provider_metadata' => ['snap_token_created' => true],
+                'provider_transaction_id' => $qris['transaction_id'], 'payment_type' => 'qris',
+                'expires_at' => now()->addMinutes(15),
+                'provider_metadata' => ['qr_code_url' => $qris['qr_code_url'], 'qr_string' => $qris['qr_string'], 'acquirer' => $qris['acquirer']],
             ])->save();
-
-            return [
-                'attempt' => $attempt,
-                'snap_token' => $snap['token'],
-                'client_key' => (string) $configuration->client_key,
-                'snap_url' => $configuration->environment === TenantPaymentGatewayConfiguration::ENVIRONMENT_PRODUCTION
-                    ? 'https://app.midtrans.com/snap/snap.js'
-                    : 'https://app.sandbox.midtrans.com/snap/snap.js',
-            ];
+            return ['attempt' => $attempt->fresh()];
         } catch (\Throwable $exception) {
-            $attempt->forceFill([
-                'status' => OrderGatewayPaymentAttempt::STATUS_FAILED,
-                'failure_reason' => 'Snap session creation failed.',
-            ])->save();
-
+            $attempt->forceFill(['status' => OrderGatewayPaymentAttempt::STATUS_FAILED, 'failure_reason' => 'QRIS transaction creation failed.'])->save();
             throw $exception;
         }
     }
