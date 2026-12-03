@@ -292,7 +292,7 @@
                                     <span class="text-sm font-medium">{{ $this->selectedGatewayPaymentMethod()?->name ?? 'Pembayaran Online (Midtrans)' }}</span>
                                     <span class="text-sm font-semibold tabular-nums">Rp {{ number_format((float) $gatewayPaymentAmount, 0, ',', '.') }}</span>
                                 </button>
-                                <p class="mt-1 text-xs text-gray-500">Pembayaran dilanjutkan melalui halaman Midtrans Snap.</p>
+                                <p class="mt-1 text-xs text-gray-500">Pembayaran QRIS akan ditampilkan setelah order dibuat.</p>
                             </div>
                         @endif
 
