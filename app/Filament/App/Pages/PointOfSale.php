@@ -96,6 +96,10 @@ class PointOfSale extends Page implements HasForms
 
     public string $gatewayPaymentAmount = '0.00';
 
+    public bool $paymentLineEditorOpen = false;
+    public ?int $paymentLineEditorIndex = null;
+    public array $paymentLineEditorData = ['amount' => '', 'method' => '', 'reference' => ''];
+
     public ?int $lastCreatedOrderId = null;
 
     public ?int $lastCreatedGatewayAttemptId = null;
@@ -1063,13 +1067,103 @@ class PointOfSale extends Page implements HasForms
     public function selectManualPaymentMethod(string $methodId): void
     {
         $method = $this->resolvePaymentMethod($methodId);
+
+        if ($this->paymentChannel === 'gateway') {
+            $this->gatewayPaymentMethodId = null;
+            $this->gatewayPaymentAmount = '0.00';
+            $this->paymentLines = [];
+        }
+
         $this->paymentChannel = 'manual';
-        $this->gatewayPaymentAmount = '0.00';
-        $this->paymentLines = [[
-            'amount' => $this->paymentMode === 'partial' ? '' : $this->grandTotal(),
+        $existingIndex = collect($this->paymentLines)->search(
+            fn (array $line): bool => (string) ($line['method'] ?? '') === (string) $method->getKey(),
+        );
+
+        if ($existingIndex !== false) {
+            $this->openPaymentLineEditor((int) $existingIndex);
+
+            return;
+        }
+
+        $this->paymentLines[] = [
+            'amount' => max(0, (float) $this->paymentRemaining()),
             'method' => (string) $method->getKey(),
             'reference' => '',
-        ]];
+        ];
+        $this->openPaymentLineEditor(array_key_last($this->paymentLines));
+    }
+
+    public function openPaymentLineEditor(int $index): void
+    {
+        if ($this->paymentChannel === 'gateway') {
+            $this->paymentLineEditorIndex = null;
+            $this->paymentLineEditorData = [
+                'amount' => $this->gatewayPaymentAmount,
+                'method' => (string) ($this->gatewayPaymentMethodId ?? ''),
+                'reference' => '',
+            ];
+            $this->paymentLineEditorOpen = true;
+
+            return;
+        }
+
+        if (! array_key_exists($index, $this->paymentLines)) {
+            return;
+        }
+
+        $this->paymentLineEditorIndex = $index;
+        $this->paymentLineEditorData = $this->paymentLines[$index];
+        $this->paymentLineEditorOpen = true;
+    }
+
+    public function savePaymentLineEditor(): void
+    {
+        if ($this->paymentChannel === 'gateway') {
+            $this->validate([
+                'paymentLineEditorData.amount' => ['required', 'numeric', 'gt:0', 'decimal:0,0'],
+            ]);
+            $this->gatewayPaymentAmount = (string) $this->paymentLineEditorData['amount'];
+            $this->paymentLineEditorOpen = false;
+
+            return;
+        }
+
+        $this->validate([
+            'paymentLineEditorData.amount' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
+            'paymentLineEditorData.method' => ['required', 'integer', 'min:1'],
+            'paymentLineEditorData.reference' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $method = $this->resolvePaymentMethod($this->paymentLineEditorData['method']);
+        $index = $this->paymentLineEditorIndex;
+
+        if ($index === null || ! array_key_exists($index, $this->paymentLines)) {
+            throw ValidationException::withMessages(['paymentLineEditorData' => 'Item pembayaran tidak ditemukan.']);
+        }
+
+        $this->paymentLines[$index] = [
+            'amount' => (string) $this->paymentLineEditorData['amount'],
+            'method' => (string) $method->getKey(),
+            'reference' => (string) ($this->paymentLineEditorData['reference'] ?? ''),
+        ];
+        $this->paymentLineEditorOpen = false;
+    }
+
+    public function closePaymentLineEditor(): void
+    {
+        $this->paymentLineEditorOpen = false;
+        $this->paymentLineEditorIndex = null;
+    }
+
+    public function addPaymentLine(): void
+    {
+        $defaultMethodId = $this->defaultPaymentMethodId();
+
+        if ($this->paymentMode === 'pay_later' || $defaultMethodId === null) {
+            return;
+        }
+
+        $this->selectManualPaymentMethod($defaultMethodId);
     }
 
     public function setPaymentChannel(string $channel): void
@@ -1115,30 +1209,6 @@ class PointOfSale extends Page implements HasForms
                 'reference' => '',
             ]],
         };
-    }
-
-    public function addPaymentLine(): void
-    {
-        if ($this->paymentMode === 'pay_later' || $this->paymentChannel !== 'manual') {
-            return;
-        }
-
-        $defaultMethodId = $this->defaultPaymentMethodId();
-
-        if ($defaultMethodId === null) {
-            Notification::make()
-                ->title('Belum ada metode pembayaran manual yang tersedia di outlet ini')
-                ->warning()
-                ->send();
-
-            return;
-        }
-
-        $this->paymentLines[] = [
-            'amount' => $this->paymentMode === 'partial' ? '' : max(0, (float) $this->paymentRemaining()),
-            'method' => $defaultMethodId,
-            'reference' => '',
-        ];
     }
 
     public function removePaymentLine(int $index): void
@@ -1517,11 +1587,56 @@ class PointOfSale extends Page implements HasForms
             ->where('tenant_id', $branch->tenant_id)
             ->where('is_active', true)
             ->where('processing_type', 'gateway')
-            ->where('category', 'gateway')
+            ->where(function ($query): void {
+                // Keep the built-in Midtrans method discoverable even if an
+                // older tenant record has a stale category value.
+                $query->where('category', 'gateway')->orWhere('code', 'midtrans');
+            })
             ->orderBy('name')
             ->get()
             ->filter(fn (TenantPaymentMethod $method): bool => $method->isAvailableAt($branch))
             ->values();
+    }
+
+    public function gatewayPaymentAvailabilityMessage(): ?string
+    {
+        $branch = $this->currentBranch();
+        $configuration = TenantPaymentGatewayConfiguration::query()
+            ->where('tenant_id', $branch->tenant_id)
+            ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
+            ->where('is_active', true)
+            ->first();
+
+        if ($configuration === null) {
+            return 'Aktifkan environment Sandbox atau Production di Pengaturan Payment Gateway.';
+        }
+
+        if (! $configuration->isConfigured()) {
+            return 'Credential Midtrans belum lengkap. Periksa Server Key, Client Key, dan Signature Secret Key.';
+        }
+
+        $method = TenantPaymentMethod::query()
+            ->where('tenant_id', $branch->tenant_id)
+            ->where('code', 'midtrans')
+            ->first();
+
+        if ($method === null) {
+            return 'Metode Pembayaran Online (Midtrans) belum tersedia untuk tenant ini.';
+        }
+
+        if (! $method->is_active) {
+            return 'Aktifkan Pembayaran Online (Midtrans) pada Pengaturan Metode Pembayaran.';
+        }
+
+        if ($method->processing_type !== 'gateway') {
+            return 'Ubah Jenis Pemrosesan Pembayaran Online (Midtrans) menjadi Payment Gateway (Midtrans Snap).';
+        }
+
+        if (! $method->isAvailableAt($branch)) {
+            return 'Pembayaran Online (Midtrans) belum tersedia untuk outlet ini. Periksa pengaturan Ketersediaan Outlet.';
+        }
+
+        return null;
     }
 
     public function manualPaymentMethodForConfirmation(mixed $methodId): ?TenantPaymentMethod

@@ -604,6 +604,45 @@ class PointOfSaleTest extends TestCase
             ->assertSet('paymentLines.0.method', (string) $this->paymentMethod('cash')->getKey());
     }
 
+    public function test_payment_line_editor_keeps_the_checkout_list_compact_and_updates_amount(): void
+    {
+        $this->actAsCashier();
+        $method = $this->paymentMethod('cash');
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->getKey())
+            ->call('addToCart', $this->service->getKey())
+            ->call('openPaymentModal')
+            ->assertDontSee('+ Tambah metode pembayaran')
+            ->call('openPaymentLineEditor', 0)
+            ->assertSee('Detail pembayaran')
+            ->set('paymentLineEditorData.amount', '5000')
+            ->call('savePaymentLineEditor')
+            ->assertSet('paymentLineEditorOpen', false)
+            ->assertSet('paymentLines.0.amount', '5000')
+            ->assertSee('Rp 5.000');
+    }
+
+    public function test_gateway_availability_message_explains_inactive_midtrans_method(): void
+    {
+        $this->actAsCashier();
+        TenantPaymentGatewayConfiguration::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'server_key' => 'tenant-sandbox-server-key',
+            'client_key' => 'tenant-sandbox-client-key',
+            'signature_secret_key' => 'tenant-sandbox-signature-secret',
+            'is_active' => true,
+        ]);
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->getKey())
+            ->call('addToCart', $this->service->getKey())
+            ->call('openPaymentModal')
+            ->assertSee('Aktifkan Pembayaran Online (Midtrans) pada Pengaturan Metode Pembayaran.');
+    }
+
     public function test_payment_selector_shows_manual_and_midtrans_methods_together(): void
     {
         $gatewayMethod = $this->enableMidtrans();
@@ -659,8 +698,10 @@ class PointOfSaleTest extends TestCase
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
             ->call('openPaymentModal')
-            ->assertSee('wire:model.live.debounce.300ms="paymentLines.0.amount"', false)
-            ->set('paymentLines.0.amount', '3000')
+            ->call('openPaymentLineEditor', 0)
+            ->assertSee('wire:model="paymentLineEditorData.amount"', false)
+            ->set('paymentLineEditorData.amount', '3000')
+            ->call('savePaymentLineEditor')
             ->assertSet('paymentLines.0.amount', '3000')
             ->assertSee('Rp 4.000');
     }
