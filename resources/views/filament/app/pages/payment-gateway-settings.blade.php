@@ -4,7 +4,7 @@
             <h2 class="text-base font-semibold">Akun Midtrans milik tenant</h2>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
                 Satu akun Midtrans digunakan bersama oleh seluruh outlet tenant ini. Pembayaran QRIS diproses melalui Core API dan settlement masuk langsung ke merchant Midtrans milik tenant.
-                Sandbox dan Production menyimpan credential secara terpisah.
+                Sandbox dan Production menyimpan credential secara terpisah. Core API untuk transaksi Production harus diaktifkan terlebih dahulu oleh tim Midtrans.
             </p>
         </div>
 
