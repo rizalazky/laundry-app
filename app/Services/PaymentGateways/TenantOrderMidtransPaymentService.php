@@ -114,7 +114,48 @@ class TenantOrderMidtransPaymentService
             ])->save();
             return ['attempt' => $attempt->fresh()];
         } catch (\Throwable $exception) {
-            $attempt->forceFill(['status' => OrderGatewayPaymentAttempt::STATUS_FAILED, 'failure_reason' => 'QRIS transaction creation failed.'])->save();
+            // A timeout or malformed charge response does not prove that Midtrans
+            // rejected the charge. Reconcile by our unique order reference before
+            // deciding whether another charge may be started.
+            try {
+                $providerStatus = $this->gateway->getTransactionStatus($configuration, $providerReference);
+
+                if (($providerStatus['_status_not_found'] ?? false) !== true
+                    && (string) ($providerStatus['order_id'] ?? '') === $providerReference
+                    && filled($providerStatus['transaction_id'] ?? null)
+                    && strtolower((string) ($providerStatus['transaction_status'] ?? '')) === 'pending') {
+                    $providerAmount = BigDecimal::of((string) ($providerStatus['gross_amount'] ?? '0'))->toScale(2);
+                    $expectedAmount = BigDecimal::of((string) $attempt->amount)->toScale(2);
+                    $providerCurrency = strtoupper((string) ($providerStatus['currency'] ?? 'IDR'));
+
+                    if ($providerAmount->isEqualTo($expectedAmount) && $providerCurrency === 'IDR') {
+                        $attempt->forceFill([
+                            'status' => OrderGatewayPaymentAttempt::STATUS_PENDING,
+                            'provider_transaction_id' => (string) $providerStatus['transaction_id'],
+                            'payment_type' => 'qris',
+                            'failure_reason' => null,
+                            'provider_metadata' => [
+                                'qr_string' => null,
+                                'acquirer' => 'gopay',
+                                'recovered_via_status' => true,
+                            ],
+                        ])->save();
+
+                        return ['attempt' => $attempt->fresh()];
+                    }
+                }
+            } catch (\\Throwable $recoveryException) {
+                report($recoveryException);
+            }
+
+            // Keep the attempt in "creating" while the provider outcome is
+            // unknown. The active-attempt guard prevents a duplicate charge
+            // until a later status refresh resolves it.
+            $attempt->forceFill([
+                'status' => OrderGatewayPaymentAttempt::STATUS_CREATING,
+                'failure_reason' => 'Midtrans charge outcome is awaiting reconciliation.',
+            ])->save();
+
             throw $exception;
         }
     }
