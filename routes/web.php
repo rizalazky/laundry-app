@@ -50,6 +50,11 @@ Route::get('/receipts/{order}', OrderReceiptController::class)
     ->middleware('auth')
     ->name('orders.receipt');
 
+Route::get('/gateway-payment-attempts/{attempt}/qris', TenantQrisCodeController::class)
+    ->whereNumber('attempt')
+    ->middleware('auth')
+    ->name('payments.midtrans.qris');
+
 Route::middleware('auth')->group(function (): void {
     Route::get('/order-item-photos/{photo}', [OrderItemPhotoController::class, 'show'])
         ->name('orders.item-photos.show');
