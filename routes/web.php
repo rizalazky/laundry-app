@@ -6,6 +6,7 @@ use App\Http\Controllers\CustomerOrderTrackingController;
 use App\Http\Controllers\OrderItemPhotoController;
 use App\Http\Controllers\OrderReceiptController;
 use App\Http\Controllers\OrderPackageLabelController;
+use App\Http\Controllers\TenantQrisCodeController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/track/{token}', CustomerOrderTrackingController::class)
