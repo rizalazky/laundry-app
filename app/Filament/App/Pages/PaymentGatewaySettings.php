@@ -123,7 +123,7 @@ class PaymentGatewaySettings extends Page implements HasSchemas
                                     ->placeholder(fn (): string => ($this->credentialState['server_key'] ?? false)
                                         ? 'Tersimpan — isi hanya untuk mengganti'
                                         : 'Masukkan Server Key')
-                                    ->helperText('Dipakai server untuk membuat sesi Snap dan memeriksa status transaksi.'),
+                                    ->helperText('Dipakai server untuk membuat transaksi QRIS dan memeriksa status pembayaran.'),
                                 TextInput::make('client_key')
                                     ->label('Client Key')
                                     ->password()
@@ -135,7 +135,7 @@ class PaymentGatewaySettings extends Page implements HasSchemas
                                     ->placeholder(fn (): string => ($this->credentialState['client_key'] ?? false)
                                         ? 'Tersimpan — isi hanya untuk mengganti'
                                         : 'Masukkan Client Key')
-                                    ->helperText('Dipakai frontend saat memuat Snap.js.'),
+                                    ->helperText('Opsional untuk QRIS Core API; disimpan untuk integrasi Midtrans yang membutuhkan kunci publik.'),
                                 TextInput::make('signature_secret_key')
                                     ->label('Signature Secret Key')
                                     ->password()
@@ -167,7 +167,7 @@ class PaymentGatewaySettings extends Page implements HasSchemas
         if (! $configuration->isConfigured()) {
             Notification::make()
                 ->title('Credential belum lengkap')
-                ->body('Lengkapi Server Key, Client Key, dan Signature Secret Key sebelum menyimpan.')
+                ->body('Lengkapi Server Key dan Signature Secret Key sebelum menyimpan.')
                 ->warning()
                 ->send();
 
@@ -247,7 +247,7 @@ class PaymentGatewaySettings extends Page implements HasSchemas
 
             Notification::make()
                 ->title('Credential belum lengkap')
-                ->body('Isi ketiga credential Midtrans. Credential yang sudah tersimpan dapat tetap digunakan dengan membiarkan inputnya kosong.')
+                ->body('Isi Server Key dan Signature Secret Key. Client Key bersifat opsional untuk QRIS Core API.')
                 ->warning()
                 ->send();
 
@@ -278,7 +278,7 @@ class PaymentGatewaySettings extends Page implements HasSchemas
 
         Notification::make()
             ->title('Koneksi Midtrans berhasil')
-            ->body('Credential terverifikasi. Konfigurasi sekarang siap disimpan.')
+            ->body('Server Key terverifikasi. Konfigurasi sekarang siap disimpan.')
             ->success()
             ->send();
     }
