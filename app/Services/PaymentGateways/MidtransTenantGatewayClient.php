@@ -77,18 +77,6 @@ class MidtransTenantGatewayClient
         if (! is_array($data)) {
             throw new RuntimeException('Respons transaksi QRIS Midtrans tidak valid.');
         }
-        $qrCodeUrl = null;
-        foreach (['generate-qr-code-v2', 'generate-qr-code'] as $actionName) {
-            foreach (($data['actions'] ?? []) as $action) {
-                if (! is_array($action)) {
-                    continue;
-                }
-                if (($action['name'] ?? null) === $actionName && filled($action['url'] ?? null)) {
-                    $qrCodeUrl = (string) $action['url'];
-                    break 2;
-                }
-            }
-        }
         foreach (['transaction_id', 'order_id', 'gross_amount', 'transaction_status'] as $requiredField) {
             if (blank($data[$requiredField] ?? null)) {
                 throw new RuntimeException('Respons transaksi QRIS Midtrans tidak memuat identitas transaksi yang valid.');
@@ -139,6 +127,10 @@ class MidtransTenantGatewayClient
         TenantPaymentGatewayConfiguration $configuration,
         string $transactionId,
     ): array {
+        if (blank($transactionId) || strlen($transactionId) > 255) {
+            throw new RuntimeException('ID transaksi QRIS Midtrans tidak valid.');
+        }
+
         $path = '/v2/qris/'.rawurlencode($transactionId).'/qr-code';
 
         $response = $this->request($configuration)
