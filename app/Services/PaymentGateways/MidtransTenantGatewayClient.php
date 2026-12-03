@@ -139,7 +139,6 @@ class MidtransTenantGatewayClient
         TenantPaymentGatewayConfiguration $configuration,
         string $transactionId,
     ): array {
-        $url = $this->qrisCodeUrl($configuration, $transactionId);
         $path = '/v2/qris/'.rawurlencode($transactionId).'/qr-code';
 
         $response = $this->request($configuration)
