@@ -77,8 +77,20 @@ class TenantOrderMidtransPaymentService
                 }
             }
             $activeAttemptExists = OrderGatewayPaymentAttempt::query()
-                ->where('tenant_id', $lockedOrder->tenant_id)->where('order_id', $lockedOrder->getKey())
-                ->whereIn('status', [OrderGatewayPaymentAttempt::STATUS_CREATING, OrderGatewayPaymentAttempt::STATUS_PENDING])->exists();
+                ->where('tenant_id', $lockedOrder->tenant_id)
+                ->where('order_id', $lockedOrder->getKey())
+                ->where(function ($query): void {
+                    $query->whereIn('status', [
+                        OrderGatewayPaymentAttempt::STATUS_CREATING,
+                        OrderGatewayPaymentAttempt::STATUS_PENDING,
+                    ])->orWhere(function ($legacyQuery): void {
+                        // Older attempts were marked failed even when Midtrans
+                        // had already created a pending transaction.
+                        $legacyQuery->where('status', OrderGatewayPaymentAttempt::STATUS_FAILED)
+                            ->where('failure_reason', 'QRIS transaction creation failed.');
+                    });
+                })
+                ->exists();
             if ($activeAttemptExists) {
                 throw new RuntimeException('Masih ada pembayaran QRIS yang menunggu penyelesaian untuk order ini.');
             }
@@ -397,12 +409,16 @@ class TenantOrderMidtransPaymentService
                 return 'already_settled';
             }
 
+            $isLegacyAmbiguousFailure = $lockedAttempt->status === OrderGatewayPaymentAttempt::STATUS_FAILED
+                && $lockedAttempt->failure_reason === 'QRIS transaction creation failed.';
+
             if ($mappedStatus === OrderGatewayPaymentAttempt::STATUS_PENDING
                 && in_array($lockedAttempt->status, [
                     OrderGatewayPaymentAttempt::STATUS_FAILED,
                     OrderGatewayPaymentAttempt::STATUS_EXPIRED,
                     OrderGatewayPaymentAttempt::STATUS_CANCELLED,
-                ], true)) {
+                ], true)
+                && ! $isLegacyAmbiguousFailure) {
                 return 'stale_notification_ignored';
             }
 
