@@ -88,13 +88,13 @@ class TenantOrderMidtransPaymentService
                 'provider' => TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS,
                 'environment' => $configuration->environment, 'provider_reference' => $providerReference,
                 'amount' => (string) $amount, 'currency' => 'IDR', 'status' => OrderGatewayPaymentAttempt::STATUS_CREATING,
-                'expires_at' => now()->addMinutes(15),
             ]);
         });
         try {
             $amountInteger = (int) (string) BigDecimal::of($attempt->amount)->toScale(0, RoundingMode::Unnecessary);
             $qris = $this->gateway->createQrisTransaction($configuration, [
                 'payment_type' => 'qris',
+                'qris' => ['acquirer' => 'gopay'],
                 'transaction_details' => ['order_id' => $providerReference, 'gross_amount' => $amountInteger],
                 'item_details' => [[
                     'id' => 'ORDER-'.$order->getKey(), 'price' => $amountInteger, 'quantity' => 1,
@@ -110,7 +110,6 @@ class TenantOrderMidtransPaymentService
             $attempt->forceFill([
                 'status' => OrderGatewayPaymentAttempt::STATUS_PENDING,
                 'provider_transaction_id' => $qris['transaction_id'], 'payment_type' => 'qris',
-                'expires_at' => now()->addMinutes(15),
                 'provider_metadata' => ['qr_code_url' => $qris['qr_code_url'], 'qr_string' => $qris['qr_string'], 'acquirer' => $qris['acquirer']],
             ])->save();
             return ['attempt' => $attempt->fresh()];
