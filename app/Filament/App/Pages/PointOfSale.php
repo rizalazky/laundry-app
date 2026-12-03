@@ -1746,31 +1746,48 @@ class PointOfSale extends Page implements HasForms
 
     public function refreshOrderResult(): void
     {
-        abort_unless($this->lastCreatedOrder() !== null, 404);
+        $order = $this->lastCreatedOrder();
+        abort_unless($order !== null, 404);
 
-        $attempt = $this->lastCreatedGatewayAttempt();
+        $branch = $this->currentBranch();
+        $attempts = OrderGatewayPaymentAttempt::query()
+            ->where('tenant_id', $branch->tenant_id)
+            ->where('branch_id', $branch->getKey())
+            ->where('order_id', $order->getKey())
+            ->where(function ($query): void {
+                $query->whereIn('status', [
+                    OrderGatewayPaymentAttempt::STATUS_CREATING,
+                    OrderGatewayPaymentAttempt::STATUS_PENDING,
+                ])->orWhere(function ($legacyQuery): void {
+                    $legacyQuery->where('status', OrderGatewayPaymentAttempt::STATUS_FAILED)
+                        ->where('failure_reason', 'QRIS transaction creation failed.');
+                });
+            })
+            ->orderBy('id')
+            ->get();
 
-        if ($attempt !== null && in_array($attempt->status, [
-            OrderGatewayPaymentAttempt::STATUS_CREATING,
-            OrderGatewayPaymentAttempt::STATUS_PENDING,
-        ], true)) {
+        $hasRefreshFailure = false;
+
+        foreach ($attempts as $attempt) {
             try {
                 app(TenantOrderMidtransPaymentService::class)->refreshStatus($attempt, Auth::user());
             } catch (\Throwable $exception) {
                 report($exception);
-
-                Notification::make()
-                    ->title('Status Midtrans belum dapat diperbarui')
-                    ->body('Periksa koneksi atau coba beberapa saat lagi. Status order tidak diubah berdasarkan callback browser.')
-                    ->warning()
-                    ->send();
+                $hasRefreshFailure = true;
             }
         }
 
-        $this->lastCreatedOrder()?->refresh();
+        if ($hasRefreshFailure) {
+            Notification::make()
+                ->title('Sebagian status Midtrans belum dapat diperbarui')
+                ->body('Periksa koneksi atau coba beberapa saat lagi. Status order hanya diubah berdasarkan verifikasi server Midtrans.')
+                ->warning()
+                ->send();
+        }
+
+        $order->refresh();
         $this->lastCreatedGatewayAttempt()?->refresh();
     }
-
 
 
     private function availableService(int $serviceId): Service
