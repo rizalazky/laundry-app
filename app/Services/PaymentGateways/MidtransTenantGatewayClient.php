@@ -127,6 +127,8 @@ class MidtransTenantGatewayClient
         TenantPaymentGatewayConfiguration $configuration,
         string $transactionId,
     ): array {
+        $this->assertConfigured($configuration);
+
         if (blank($transactionId) || strlen($transactionId) > 255) {
             throw new RuntimeException('ID transaksi QRIS Midtrans tidak valid.');
         }
