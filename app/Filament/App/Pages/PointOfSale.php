@@ -1211,30 +1211,6 @@ class PointOfSale extends Page implements HasForms
         };
     }
 
-    public function addPaymentLine(): void
-    {
-        if ($this->paymentMode === 'pay_later' || $this->paymentChannel !== 'manual') {
-            return;
-        }
-
-        $defaultMethodId = $this->defaultPaymentMethodId();
-
-        if ($defaultMethodId === null) {
-            Notification::make()
-                ->title('Belum ada metode pembayaran manual yang tersedia di outlet ini')
-                ->warning()
-                ->send();
-
-            return;
-        }
-
-        $this->paymentLines[] = [
-            'amount' => $this->paymentMode === 'partial' ? '' : max(0, (float) $this->paymentRemaining()),
-            'method' => $defaultMethodId,
-            'reference' => '',
-        ];
-    }
-
     public function removePaymentLine(int $index): void
     {
         unset($this->paymentLines[$index]);
