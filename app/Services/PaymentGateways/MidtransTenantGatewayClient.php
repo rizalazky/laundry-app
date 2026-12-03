@@ -111,6 +111,10 @@ class MidtransTenantGatewayClient
     }
 
 
+    /**
+     * @param array<string, mixed> $payload
+     */
+    public function verifyWebhook(
         TenantPaymentGatewayConfiguration $configuration,
         array $payload,
     ): bool {
