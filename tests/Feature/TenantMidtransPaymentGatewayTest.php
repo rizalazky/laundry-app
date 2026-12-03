@@ -117,7 +117,33 @@ class TenantMidtransPaymentGatewayTest extends TestCase
             && $request['transaction_details']['gross_amount'] === 125000);
     }
 
-    public function test_connection_check_accepts_midtrans_payment_not_found_response_as_valid_credentials(): void
+    public function test_it_creates_a_qris_core_api_charge_and_returns_the_qr_code_url(): void
+    {
+        $configuration = $this->configuration('sandbox');
+        $notificationUrl = route('webhooks.midtrans');
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/charge' => Http::response([
+                'status_code' => '201', 'transaction_id' => 'qris-transaction-123',
+                'order_id' => 'LND-1-01JXYZ', 'gross_amount' => '125000.00', 'currency' => 'IDR',
+                'payment_type' => 'qris', 'transaction_status' => 'pending',
+                'actions' => [['name' => 'generate-qr-code', 'method' => 'GET', 'url' => 'https://api.sandbox.midtrans.com/v2/qris/qris-transaction-123/qr-code']],
+                'qr_string' => '000201010212TESTQRIS', 'acquirer' => 'gopay',
+            ], 201),
+        ]);
+        $result = app(MidtransTenantGatewayClient::class)->createQrisTransaction($configuration, [
+            'payment_type' => 'qris', 'transaction_details' => ['order_id' => 'LND-1-01JXYZ', 'gross_amount' => 125000],
+        ]);
+        $this->assertSame('qris-transaction-123', $result['transaction_id']);
+        $this->assertSame('https://api.sandbox.midtrans.com/v2/qris/qris-transaction-123/qr-code', $result['qr_code_url']);
+        $this->assertSame('000201010212TESTQRIS', $result['qr_string']);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
+            && $request->url() === 'https://api.sandbox.midtrans.com/v2/charge'
+            && $request->hasHeader('Authorization', 'Basic '.base64_encode('sandbox-server-secret:'))
+            && $request->hasHeader('X-Override-Notification', $notificationUrl)
+            && $request['payment_type'] === 'qris'
+            && $request['transaction_details']['gross_amount'] === 125000);
+    }
+
     {
         $configuration = $this->configuration('sandbox');
 
