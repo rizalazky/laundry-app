@@ -1214,7 +1214,7 @@ class PointOfSaleTest extends TestCase
         ]);
 
         $page->call('refreshOrderResult')
-            ->assertSee('Status sesi: Pending');
+            ->assertSee('Status pembayaran: Pending');
 
         $this->assertSame(OrderGatewayPaymentAttempt::STATUS_PENDING, $attempt->fresh()->status);
         $this->assertSame('0.00', $order->fresh()->paid_amount);
