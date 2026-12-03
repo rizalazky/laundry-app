@@ -89,14 +89,16 @@ class MidtransTenantGatewayClient
                 }
             }
         }
-        $expectedHost = parse_url($configuration->apiBaseUrl(), PHP_URL_HOST);
-        $qrCodeHost = is_string($qrCodeUrl) ? parse_url($qrCodeUrl, PHP_URL_HOST) : null;
-        if (blank($data['transaction_id'] ?? null) || blank($data['order_id'] ?? null)
-            || blank($data['gross_amount'] ?? null) || blank($data['transaction_status'] ?? null)
-            || blank($qrCodeUrl) || parse_url($qrCodeUrl, PHP_URL_SCHEME) !== 'https'
-            || $qrCodeHost !== $expectedHost) {
-            throw new RuntimeException('Respons transaksi QRIS Midtrans tidak memuat identitas transaksi dan QR Code yang valid.');
+        foreach (['transaction_id', 'order_id', 'gross_amount', 'transaction_status'] as $requiredField) {
+            if (blank($data[$requiredField] ?? null)) {
+                throw new RuntimeException('Respons transaksi QRIS Midtrans tidak memuat identitas transaksi yang valid.');
+            }
         }
+
+        // Core API responses may omit the QR action even though the transaction
+        // was created successfully. Build the documented QR endpoint from the
+        // trusted configured API base URL and the provider transaction ID.
+        $qrCodeUrl = $this->qrisCodeUrl($configuration, (string) $data['transaction_id']);
         return [
             'transaction_id' => (string) $data['transaction_id'],
             'order_id' => (string) $data['order_id'],
@@ -110,6 +112,55 @@ class MidtransTenantGatewayClient
         ];
     }
 
+
+    /**
+     * Build a QR image URL only from the configured Midtrans API host.
+     */
+    public function qrisCodeUrl(
+        TenantPaymentGatewayConfiguration $configuration,
+        string $transactionId,
+    ): string {
+        $this->assertConfigured($configuration);
+
+        if (blank($transactionId) || strlen($transactionId) > 255) {
+            throw new RuntimeException('ID transaksi QRIS Midtrans tidak valid.');
+        }
+
+        return rtrim($configuration->apiBaseUrl(), '/')
+            .'/v2/qris/'.rawurlencode($transactionId).'/qr-code';
+    }
+
+    /**
+     * Fetch the QR image server-side so the browser never receives the tenant Server Key.
+     *
+     * @return array{body: string, content_type: string}
+     */
+    public function getQrisCodeImage(
+        TenantPaymentGatewayConfiguration $configuration,
+        string $transactionId,
+    ): array {
+        $url = $this->qrisCodeUrl($configuration, $transactionId);
+        $path = '/v2/qris/'.rawurlencode($transactionId).'/qr-code';
+
+        $response = $this->request($configuration)
+            ->withHeaders(['Accept' => 'image/png'])
+            ->get($path);
+
+        if (! $response->successful()) {
+            throw new RuntimeException('Midtrans gagal mengambil QR Code (HTTP '.$response->status().').');
+        }
+
+        $contentType = strtolower(trim(explode(';', (string) $response->header('Content-Type'))[0]));
+
+        if (! in_array($contentType, ['image/png', 'image/jpeg', 'image/webp'], true)) {
+            throw new RuntimeException('Respons QR Code Midtrans bukan berkas gambar yang valid.');
+        }
+
+        return [
+            'body' => $response->body(),
+            'content_type' => $contentType,
+        ];
+    }
 
     /**
      * @param array<string, mixed> $payload
