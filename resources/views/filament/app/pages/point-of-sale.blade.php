@@ -289,7 +289,7 @@
                         @elseif ($paymentChannel === 'gateway' && filled($gatewayPaymentMethodId))
                             <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
                                 <button type="button" wire:click="openPaymentLineEditor(0)" class="flex w-full items-center justify-between gap-3 text-left">
-                                    <span class="text-sm font-medium">{{ $this->selectedGatewayPaymentMethod()?->name ?? 'Pembayaran Online (Midtrans)' }}</span>
+                                    <span class="text-sm font-medium">{{ $this->selectedGatewayPaymentMethod()?->name ?? 'QRIS (Midtrans)' }}</span>
                                     <span class="text-sm font-semibold tabular-nums">Rp {{ number_format((float) $gatewayPaymentAmount, 0, ',', '.') }}</span>
                                 </button>
                                 <p class="mt-1 text-xs text-gray-500">Pembayaran QRIS akan ditampilkan setelah order dibuat.</p>
@@ -447,7 +447,7 @@
                             <div>
                                 <p class="font-semibold text-primary-800 dark:text-primary-300">Pembayaran QRIS Midtrans</p>
                                 @if ($attempt)
-                                    <p class="mt-1 text-sm text-primary-700 dark:text-primary-400">Status sesi: {{ ucfirst($attempt->status) }} · Rp {{ number_format((float) $attempt->amount, 0, ',', '.') }}</p>
+                                    <p class="mt-1 text-sm text-primary-700 dark:text-primary-400">Status pembayaran: {{ ucfirst($attempt->status) }} · Rp {{ number_format((float) $attempt->amount, 0, ',', '.') }}</p>
                                 @endif
                                 @if ($order->payment_status->value !== 'paid')
                                     <p class="mt-1 text-xs text-primary-700 dark:text-primary-400">Scan QRIS menggunakan aplikasi pembayaran. Order baru dianggap lunas setelah status pembayaran diverifikasi oleh backend.</p>
