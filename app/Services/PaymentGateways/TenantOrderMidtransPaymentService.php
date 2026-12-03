@@ -144,7 +144,7 @@ class TenantOrderMidtransPaymentService
                         return ['attempt' => $attempt->fresh()];
                     }
                 }
-            } catch (\\Throwable $recoveryException) {
+            } catch (\Throwable $recoveryException) {
                 report($recoveryException);
             }
 
