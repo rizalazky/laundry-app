@@ -988,9 +988,9 @@ class PointOfSaleTest extends TestCase
 
         Http::preventStrayRequests();
         Http::fake([
-            'https://api.sandbox.midtrans.com/v2/charge' => Http::response([
+            'https://api.sandbox.midtrans.com/v2/charge' => fn (Request $request) => Http::response([
                 'status_code' => '201', 'transaction_id' => 'pos-qris-transaction',
-                'order_id' => 'LND-'.$this->tenant->getKey().'-01JXYZ', 'gross_amount' => '7000.00',
+                'order_id' => $request['transaction_details']['order_id'], 'gross_amount' => '7000.00',
                 'currency' => 'IDR', 'payment_type' => 'qris', 'transaction_status' => 'pending',
                 'actions' => [['name' => 'generate-qr-code', 'method' => 'GET', 'url' => 'https://api.sandbox.midtrans.com/v2/qris/pos-qris-transaction/qr-code']],
                 'qr_string' => '000201010212POSQRIS', 'acquirer' => 'gopay',
@@ -1060,8 +1060,8 @@ class PointOfSaleTest extends TestCase
 
         Http::preventStrayRequests();
         Http::fake([
-            'https://api.sandbox.midtrans.com/v2/charge' => Http::response([
-                'status_code' => '201', 'transaction_id' => 'pos-dp-qris-transaction', 'order_id' => 'LND-'.$this->tenant->getKey().'-01JXYZ',
+            'https://api.sandbox.midtrans.com/v2/charge' => fn (Request $request) => Http::response([
+                'status_code' => '201', 'transaction_id' => 'pos-dp-qris-transaction', 'order_id' => $request['transaction_details']['order_id'],
                 'gross_amount' => '3000.00', 'currency' => 'IDR', 'payment_type' => 'qris', 'transaction_status' => 'pending',
                 'actions' => [['name' => 'generate-qr-code', 'method' => 'GET', 'url' => 'https://api.sandbox.midtrans.com/v2/qris/pos-dp-qris-transaction/qr-code']],
                 'qr_string' => '000201010212POSDPQRIS', 'acquirer' => 'gopay',
@@ -1184,8 +1184,8 @@ class PointOfSaleTest extends TestCase
 
         Http::preventStrayRequests();
         Http::fake([
-            'https://api.sandbox.midtrans.com/v2/charge' => Http::response([
-                'status_code' => '201', 'transaction_id' => 'pos-pending-qris-transaction', 'order_id' => 'LND-'.$this->tenant->getKey().'-01JXYZ',
+            'https://api.sandbox.midtrans.com/v2/charge' => fn (Request $request) => Http::response([
+                'status_code' => '201', 'transaction_id' => 'pos-pending-qris-transaction', 'order_id' => $request['transaction_details']['order_id'],
                 'gross_amount' => '7000.00', 'currency' => 'IDR', 'payment_type' => 'qris', 'transaction_status' => 'pending',
                 'actions' => [['name' => 'generate-qr-code', 'method' => 'GET', 'url' => 'https://api.sandbox.midtrans.com/v2/qris/pos-pending-qris-transaction/qr-code']],
                 'qr_string' => '000201010212POSPENDINGQRIS', 'acquirer' => 'gopay',
