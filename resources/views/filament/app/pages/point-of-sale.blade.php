@@ -453,15 +453,18 @@
                                     <p class="mt-1 text-xs text-primary-700 dark:text-primary-400">Scan QRIS menggunakan aplikasi pembayaran. Order baru dianggap lunas setelah status pembayaran diverifikasi oleh backend.</p>
                                 @endif
                             </div>
-                            @if ($attempt?->status === 'pending' && filled(data_get($attempt->provider_metadata, 'qr_code_url')))
+                            @if ($attempt?->status === 'pending' && filled($attempt->provider_transaction_id))
                                 <div class="flex flex-col items-center gap-3 rounded-xl bg-white p-4 dark:bg-gray-950">
-                                    <img src="{{ data_get($attempt->provider_metadata, 'qr_code_url') }}" alt="QRIS pembayaran {{ $order->invoice_no }}" class="h-64 w-64 max-w-full object-contain" />
+                                    <img src="{{ route('payments.midtrans.qris', ['attempt' => $attempt->getKey()]) }}" alt="QRIS pembayaran {{ $order->invoice_no }}" class="h-64 w-64 max-w-full object-contain" />
                                     <p class="text-center text-sm font-semibold text-gray-900 dark:text-white">Scan QRIS untuk membayar Rp {{ number_format((float) $attempt->amount, 0, ',', '.') }}</p>
                                     @if ($attempt->expires_at)
                                         <p class="text-xs text-gray-500 dark:text-gray-400">QR berlaku sampai {{ $attempt->expires_at->format('H:i') }} WIB</p>
                                     @endif
                                 </div>
                                 <x-filament::button type="button" color="gray" outlined wire:click="refreshOrderResult">Perbarui status pembayaran</x-filament::button>
+                            @elseif ($attempt?->status === 'creating')
+                                <p class="text-sm text-warning-700 dark:text-warning-400">Sedang memastikan status transaksi ke Midtrans. Jangan membuat QRIS baru selama pemeriksaan berlangsung.</p>
+                                <x-filament::button type="button" color="gray" outlined wire:click="refreshOrderResult">Periksa status transaksi</x-filament::button>
                             @elseif ($attempt?->status === 'pending')
                                 <p class="text-sm text-primary-700 dark:text-primary-400">Transaksi QRIS sedang diproses. Perbarui status pembayaran beberapa saat lagi.</p>
                                 <x-filament::button type="button" color="gray" outlined wire:click="refreshOrderResult">Perbarui status pembayaran</x-filament::button>
