@@ -13,7 +13,7 @@ class EnsureTenantPaymentMethods
         ['code' => 'qris', 'name' => 'QRIS Statis', 'category' => 'qris'],
         ['code' => 'edc_debit', 'name' => 'EDC Debit', 'category' => 'edc_debit'],
         ['code' => 'edc_credit', 'name' => 'EDC Credit', 'category' => 'edc_credit'],
-        ['code' => 'midtrans', 'name' => 'Pembayaran Online (Midtrans)', 'category' => 'gateway', 'processing_type' => 'gateway', 'is_active' => false],
+        ['code' => 'midtrans', 'name' => 'QRIS (Midtrans)', 'category' => 'gateway', 'processing_type' => 'gateway', 'is_active' => false],
     ];
 
     public function handle(Tenant $tenant): void
