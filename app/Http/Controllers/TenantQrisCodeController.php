@@ -44,11 +44,20 @@ class TenantQrisCodeController extends Controller
             404,
         );
 
-        $authorization->authorizeOrder(
-            $user,
-            $order,
-            ['tenant_owner', 'branch_manager', 'cashier'],
+        abort_unless(
+            in_array($user->role, ['tenant_owner', 'branch_manager', 'cashier'], true),
+            403,
         );
+
+        try {
+            $authorization->authorizeOrder(
+                $user,
+                $order,
+                ['tenant_owner', 'branch_manager', 'cashier'],
+            );
+        } catch (DomainException) {
+            abort(403);
+        }
 
         $configuration = TenantPaymentGatewayConfiguration::query()
             ->withoutGlobalScope('tenant')
