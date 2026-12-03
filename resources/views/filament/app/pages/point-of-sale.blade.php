@@ -256,6 +256,7 @@
                 </div>
 
                 @if ($paymentMode !== 'pay_later' && (float) $this->grandTotal() > 0)
+                    @if (count($this->paymentMethods()) > 0 || count($this->gatewayPaymentMethods()) > 0)
                     <div class="space-y-3">
                         <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">Metode pembayaran</p>
                         <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
