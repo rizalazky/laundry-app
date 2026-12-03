@@ -155,6 +155,63 @@ class TenantMidtransPaymentGatewayTest extends TestCase
             && $request['transaction_details']['gross_amount'] === 125000);
     }
 
+    public function test_it_builds_a_trusted_qris_endpoint_when_charge_response_omits_actions(): void
+    {
+        $configuration = $this->configuration('sandbox');
+
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/charge' => Http::response([
+                'status_code' => '201',
+                'transaction_id' => 'qris-without-actions',
+                'order_id' => 'LND-1-01JXYZ',
+                'gross_amount' => '125000.00',
+                'currency' => 'IDR',
+                'payment_type' => 'qris',
+                'transaction_status' => 'pending',
+            ], 201),
+        ]);
+
+        $result = app(MidtransTenantGatewayClient::class)->createQrisTransaction($configuration, [
+            'payment_type' => 'qris',
+            'qris' => ['acquirer' => 'gopay'],
+            'transaction_details' => [
+                'order_id' => 'LND-1-01JXYZ',
+                'gross_amount' => 125000,
+            ],
+        ]);
+
+        $this->assertSame(
+            'https://api.sandbox.midtrans.com/v2/qris/qris-without-actions/qr-code',
+            $result['qr_code_url'],
+        );
+    }
+
+    public function test_it_fetches_qris_images_server_side_with_the_tenant_server_key(): void
+    {
+        $configuration = $this->configuration('sandbox');
+
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/qris/qris-image-123/qr-code' => Http::response(
+                'fake-png-binary',
+                200,
+                ['Content-Type' => 'image/png'],
+            ),
+        ]);
+
+        $result = app(MidtransTenantGatewayClient::class)->getQrisCodeImage(
+            $configuration,
+            'qris-image-123',
+        );
+
+        $this->assertSame('fake-png-binary', $result['body']);
+        $this->assertSame('image/png', $result['content_type']);
+
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'GET'
+            && $request->url() === 'https://api.sandbox.midtrans.com/v2/qris/qris-image-123/qr-code'
+            && $request->hasHeader('Authorization', 'Basic '.base64_encode('sandbox-server-secret:'))
+            && $request->hasHeader('Accept', 'image/png'));
+    }
+
     public function test_connection_check_accepts_midtrans_payment_not_found_response_as_valid_credentials(): void
     {
         $configuration = $this->configuration('sandbox');
