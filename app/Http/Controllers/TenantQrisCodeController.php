@@ -7,6 +7,7 @@ use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\TenantPaymentGatewayConfiguration;
 use App\Models\User;
 use App\Services\PaymentGateways\MidtransTenantGatewayClient;
+use DomainException;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
