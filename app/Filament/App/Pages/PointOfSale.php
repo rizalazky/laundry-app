@@ -1708,6 +1708,25 @@ class PointOfSale extends Page implements HasForms
             : $query->latest('id')->first();
     }
 
+    public function hasLegacyAmbiguousGatewayAttempts(): bool
+    {
+        $order = $this->lastCreatedOrder();
+
+        if ($order === null) {
+            return false;
+        }
+
+        $branch = $this->currentBranch();
+
+        return OrderGatewayPaymentAttempt::query()
+            ->where('tenant_id', $branch->tenant_id)
+            ->where('branch_id', $branch->getKey())
+            ->where('order_id', $order->getKey())
+            ->where('status', OrderGatewayPaymentAttempt::STATUS_FAILED)
+            ->where('failure_reason', 'QRIS transaction creation failed.')
+            ->exists();
+    }
+
     public function startGatewayPayment(): void
     {
         abort_unless(static::canAccess(), 403);
