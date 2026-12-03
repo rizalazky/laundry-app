@@ -1,14 +1,14 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Actions\\Orders\\OrderActionAuthorization;
-use App\\Models\\OrderGatewayPaymentAttempt;
-use App\\Models\\TenantPaymentGatewayConfiguration;
-use App\\Models\\User;
-use App\\Services\\PaymentGateways\\MidtransTenantGatewayClient;
-use Illuminate\\Http\\Request;
-use Symfony\\Component\\HttpFoundation\\Response;
+use App\Actions\Orders\OrderActionAuthorization;
+use App\Models\OrderGatewayPaymentAttempt;
+use App\Models\TenantPaymentGatewayConfiguration;
+use App\Models\User;
+use App\Services\PaymentGateways\MidtransTenantGatewayClient;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
 
 class TenantQrisCodeController extends Controller
 {
