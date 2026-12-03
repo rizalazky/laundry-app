@@ -1737,7 +1737,7 @@ class PointOfSale extends Page implements HasForms
             $this->gatewayStartError = 'QRIS belum berhasil dibuat. Order tetap tersimpan dan belum dianggap lunas. Silakan coba lagi atau gunakan metode pembayaran lain.';
 
             Notification::make()
-                ->title('Sesi pembayaran belum berhasil dibuat')
+                ->title('QRIS belum berhasil dibuat')
                 ->body($this->gatewayStartError)
                 ->danger()
                 ->send();
