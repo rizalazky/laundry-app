@@ -1029,6 +1029,7 @@ class PointOfSaleTest extends TestCase
             && $request->hasHeader('Authorization', 'Basic '.base64_encode('tenant-sandbox-server-key:'))
             && $request->hasHeader('X-Override-Notification', route('webhooks.midtrans'))
             && $request['payment_type'] === 'qris'
+            && $request['qris']['acquirer'] === 'gopay'
             && $request['transaction_details']['order_id'] === $attempt->provider_reference
             && $request['transaction_details']['gross_amount'] === 7000);
 
