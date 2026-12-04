@@ -23,6 +23,6 @@ class Dashboard extends BaseDashboard
         return $user !== null
             && $user->is_active
             && $user->tenant_id !== null
-            && $user->role === 'tenant_owner';
+            && in_array($user->role, ['tenant_owner', 'branch_manager', 'cashier', 'operator', 'courier'], true);
     }
 }
