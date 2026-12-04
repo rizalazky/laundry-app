@@ -6,7 +6,7 @@ use App\Models\Order;
 
 class CustomerOrderTrackingController extends Controller
 {
-    public function __invoke(string $token)
+    public function __invoke(string $token, TenantOrderMidtransPaymentService $payments)
     {
         abort_unless(preg_match('/^[A-Za-z0-9]{64}$/', $token) === 1, 404);
 
@@ -28,7 +28,46 @@ class CustomerOrderTrackingController extends Controller
 
         abort_unless($order !== null && $order->tenant?->is_active, 404);
 
-        return response()->view('orders.track', ['order' => $order])
+        $qrisAttempt = null;
+
+        if ($order->payment_status?->value !== 'paid' && (float) $order->balanceDue() > 0) {
+            $candidate = OrderGatewayPaymentAttempt::query()
+                ->where('tenant_id', $order->tenant_id)
+                ->where('order_id', $order->getKey())
+                ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
+                ->where('status', OrderGatewayPaymentAttempt::STATUS_PENDING)
+                ->latest('id')
+                ->first();
+
+            if ($candidate !== null
+                && ($candidate->expires_at === null || $candidate->expires_at->isFuture())
+                && (float) $candidate->amount > 0
+                && (float) $candidate->amount <= (float) $order->balanceDue()) {
+                try {
+                    $payments->refreshPublicStatus($candidate);
+                    $candidate->refresh();
+                    $order->refresh();
+
+                    if ($candidate->status === OrderGatewayPaymentAttempt::STATUS_PENDING
+                        && ($candidate->expires_at === null || $candidate->expires_at->isFuture())
+                        && $order->payment_status?->value !== 'paid'
+                        && (float) $order->balanceDue() > 0
+                        && (float) $candidate->amount <= (float) $order->balanceDue()) {
+                        $qrisAttempt = $candidate;
+                    }
+                } catch (\\Throwable $exception) {
+                    report($exception);
+                }
+            }
+        }
+
+        return response()->view('orders.track', [
+            'order' => $order,
+            'qrisAttempt' => $qrisAttempt,
+            'qrisImageUrl' => $qrisAttempt !== null
+                ? route('customer.orders.track.qris', ['token' => $token])
+                : null,
+        ])
             ->header('Cache-Control', 'no-store, private')
             ->header('Referrer-Policy', 'no-referrer');
     }
