@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\RegisterOwnerController;
 use App\Http\Controllers\CustomerOrderTrackingController;
+use App\Http\Controllers\CustomerOrderTrackingQrisController;
 use App\Http\Controllers\OrderItemPhotoController;
 use App\Http\Controllers\OrderReceiptController;
 use App\Http\Controllers\OrderPackageLabelController;
