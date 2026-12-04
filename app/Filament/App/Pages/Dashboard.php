@@ -13,6 +13,20 @@ class Dashboard extends BaseDashboard
         abort_unless(static::canAccess(), 403);
     }
 
+    public function getTitle(): string|Htmlable
+    {
+        $user = Auth::user();
+
+        return match ($user?->role) {
+            'tenant_owner' => 'Dashboard Owner',
+            'branch_manager' => 'Dashboard Manager',
+            'cashier' => 'Dashboard Kasir',
+            'operator' => 'Dashboard Produksi',
+            'courier' => 'Dashboard Kurir',
+            default => 'Dashboard',
+        };
+    }
+
     public static function canAccess(): bool
     {
         $authenticatedUserId = Auth::id();
