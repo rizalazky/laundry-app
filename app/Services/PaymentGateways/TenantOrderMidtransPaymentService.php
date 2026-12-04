@@ -173,6 +173,74 @@ class TenantOrderMidtransPaymentService
     }
 
     /**
+     * Reconcile a customer-facing tracking request against Midtrans before exposing a QR.
+     * The caller must first resolve the order through its unguessable tracking token.
+     */
+    public function refreshPublicStatus(OrderGatewayPaymentAttempt $attempt): string
+    {
+        if (! in_array($attempt->status, [
+            OrderGatewayPaymentAttempt::STATUS_CREATING,
+            OrderGatewayPaymentAttempt::STATUS_PENDING,
+        ], true)) {
+            return $attempt->status;
+        }
+
+        $configuration = TenantPaymentGatewayConfiguration::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $attempt->tenant_id)
+            ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
+            ->where('environment', $attempt->environment)
+            ->first();
+
+        if ($configuration === null || ! $configuration->isConfigured()) {
+            return $attempt->status;
+        }
+
+        $providerStatus = $this->gateway->getTransactionStatus(
+            $configuration,
+            $attempt->provider_reference,
+        );
+
+        if (($providerStatus['_status_not_found'] ?? false) === true) {
+            return $attempt->status;
+        }
+
+        if ((string) ($providerStatus['order_id'] ?? '') !== $attempt->provider_reference) {
+            throw new RuntimeException('Midtrans status response order reference mismatch.');
+        }
+
+        $providerAmount = BigDecimal::of((string) ($providerStatus['gross_amount'] ?? '0'))->toScale(2);
+        $expectedAmount = BigDecimal::of((string) $attempt->amount)->toScale(2);
+        $providerCurrency = strtoupper((string) ($providerStatus['currency'] ?? 'IDR'));
+
+        if (! $providerAmount->isEqualTo($expectedAmount) || $providerCurrency !== 'IDR') {
+            DB::transaction(function () use ($attempt): void {
+                $lockedAttempt = OrderGatewayPaymentAttempt::query()
+                    ->withoutGlobalScope('tenant')
+                    ->whereKey($attempt->getKey())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                if ($lockedAttempt->status !== OrderGatewayPaymentAttempt::STATUS_SETTLED) {
+                    $lockedAttempt->forceFill([
+                        'status' => OrderGatewayPaymentAttempt::STATUS_FAILED,
+                        'failure_reason' => 'Midtrans amount or currency did not match the payment attempt.',
+                    ])->save();
+                }
+            });
+
+            return OrderGatewayPaymentAttempt::STATUS_FAILED;
+        }
+
+        return $this->reconcileStatus(
+            $attempt,
+            $providerStatus,
+            (string) ($providerStatus['transaction_status'] ?? 'pending'),
+            (string) ($providerStatus['fraud_status'] ?? ''),
+        );
+    }
+
+    /**
      * Reconcile a cashier-requested refresh using Midtrans' server-side status API.
      * Browser return/callback data is never accepted as payment evidence.
      */
