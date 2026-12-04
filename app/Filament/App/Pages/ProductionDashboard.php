@@ -2,6 +2,8 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Filament\App\Dashboards\StaffDashboard;
+
 class ProductionDashboard extends StaffDashboard
 {
     protected static string $role = 'operator';
