@@ -3,11 +3,17 @@
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\RegisterOwnerController;
 use App\Http\Controllers\CustomerOrderTrackingController;
+use App\Http\Controllers\CustomerOrderTrackingQrisController;
 use App\Http\Controllers\OrderItemPhotoController;
 use App\Http\Controllers\OrderReceiptController;
 use App\Http\Controllers\OrderPackageLabelController;
 use App\Http\Controllers\TenantQrisCodeController;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/track/{token}/qris', CustomerOrderTrackingQrisController::class)
+    ->where('token', '[A-Za-z0-9]{64}')
+    ->middleware('throttle:30,1')
+    ->name('customer.orders.track.qris');
 
 Route::get('/track/{token}', CustomerOrderTrackingController::class)
     ->where('token', '[A-Za-z0-9]{64}')

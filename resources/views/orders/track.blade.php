@@ -26,6 +26,13 @@
         .stage { font-weight: 650; }
         .time { display: block; margin-top: 3px; color: #6b7280; font-size: 12px; }
         .footer { text-align: center; color: #6b7280; font-size: 12px; padding: 8px; }
+        .payment-status { display: inline-block; padding: 7px 11px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+        .payment-status.paid { background: #dcfce7; color: #166534; }
+        .payment-status.unpaid { background: #fee2e2; color: #991b1b; }
+        .payment-status.partial { background: #fef3c7; color: #92400e; }
+        .qris-wrap { text-align: center; padding: 18px 12px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 12px; }
+        .qris-image { display: block; width: min(100%, 280px); height: auto; margin: 12px auto; }
+        .amount { font-size: 22px; font-weight: 750; margin: 8px 0; }
         @media (max-width: 420px) { .details { grid-template-columns: 1fr; gap: 12px; } }
     </style>
 </head>
@@ -46,6 +53,50 @@
                 <span class="detail-value">{{ $order->due_at?->format('d M Y, H:i') ?? 'Belum ditentukan' }}</span>
             </div>
         </div>
+    </section>
+
+    <section class="card">
+        <h2>Pembayaran</h2>
+        @php
+            $paymentStatus = $order->payment_status;
+            $statusValue = $paymentStatus?->value ?? 'unpaid';
+            $statusLabel = $paymentStatus?->label() ?? 'Belum Bayar';
+        @endphp
+        <div class="payment-status {{ $statusValue === 'paid' ? 'paid' : ($statusValue === 'partial' ? 'partial' : 'unpaid') }}">
+            {{ $statusLabel }}
+        </div>
+        <div class="details">
+            <div>
+                <span class="detail-label">Total tagihan</span>
+                <span class="detail-value">Rp {{ number_format((float) $order->total, 0, ',', '.') }}</span>
+            </div>
+            <div>
+                <span class="detail-label">Sudah dibayar</span>
+                <span class="detail-value">Rp {{ number_format((float) $order->paid_amount, 0, ',', '.') }}</span>
+            </div>
+            <div>
+                <span class="detail-label">Sisa tagihan</span>
+                <span class="detail-value">Rp {{ number_format(max(0, (float) $order->balanceDue()), 0, ',', '.') }}</span>
+            </div>
+        </div>
+
+        @if ($paymentStatus?->value === 'paid' || (float) $order->balanceDue() <= 0)
+            <div class="qris-wrap" style="margin-top: 20px;">
+                <div class="payment-status paid">LUNAS</div>
+                <p class="muted" style="margin-bottom: 0;">Terima kasih, pembayaran pesanan ini sudah kami terima.</p>
+            </div>
+        @elseif ($qrisAttempt !== null && $qrisImageUrl !== null)
+            <div class="qris-wrap" style="margin-top: 20px;">
+                <strong>Scan QRIS untuk membayar</strong>
+                <div class="amount">Rp {{ number_format((float) $qrisAttempt->amount, 0, ',', '.') }}</div>
+                <img class="qris-image" src="{{ $qrisImageUrl }}" alt="QRIS pembayaran pesanan">
+                <p class="muted" style="margin-bottom: 0;">Gunakan aplikasi pembayaran yang mendukung QRIS. QRIS hanya berlaku selama transaksi masih aktif.</p>
+            </div>
+        @else
+            @if ((float) $order->balanceDue() > 0)
+                <p class="muted" style="margin-top: 18px; margin-bottom: 0;">Masih ada tagihan yang perlu dibayar. Silakan hubungi kasir untuk mendapatkan QRIS pembayaran.</p>
+            @endif
+        @endif
     </section>
 
     <section class="card">
