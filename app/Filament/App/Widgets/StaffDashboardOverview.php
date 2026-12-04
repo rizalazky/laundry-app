@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Filament\\App\\Widgets;
+namespace App\Filament\App\Widgets;
 
-use App\\Models\\User;
-use Filament\\Widgets\\StatsOverviewWidget;
-use Filament\\Widgets\\StatsOverviewWidget\\Stat;
-use Illuminate\\Support\\Facades\\Auth;
+use App\Models\User;
+use Filament\Widgets\StatsOverviewWidget;
+use Filament\Widgets\StatsOverviewWidget\Stat;
+use Illuminate\Support\Facades\Auth;
 
 class StaffDashboardOverview extends StatsOverviewWidget
 {
