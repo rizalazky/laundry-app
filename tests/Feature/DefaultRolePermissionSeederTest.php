@@ -2,12 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Filament\App\Pages\PointOfSale;
+use App\Models\Branch;
 use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\DefaultRolePermissionService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\TenantRolePermissionSeeder;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -20,12 +24,14 @@ class DefaultRolePermissionSeederTest extends TestCase
         $this->seed(PermissionSeeder::class);
 
         $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
 
-        $this->assertDatabaseHas('role_permissions', [
-            'tenant_id' => $tenant->getKey(),
-            'role' => 'cashier',
-            'permission_id' => Permission::query()->where('slug', 'orders.create')->value('id'),
-        ]);
+        $this->actingAs($cashier);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($branch);
+
+        $this->assertTrue(PointOfSale::canAccess());
 
         $this->assertDatabaseHas('role_permissions', [
             'tenant_id' => $tenant->getKey(),
