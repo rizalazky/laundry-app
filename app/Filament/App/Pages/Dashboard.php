@@ -23,6 +23,6 @@ class Dashboard extends BaseDashboard
         return $user !== null
             && $user->is_active
             && $user->tenant_id !== null
-            && $user->hasPermissionTo('dashboard.view');
+            && $user->role === 'tenant_owner';
     }
 }
