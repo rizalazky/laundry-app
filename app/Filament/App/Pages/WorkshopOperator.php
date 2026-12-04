@@ -26,9 +26,9 @@ class WorkshopOperator extends Page
 
     protected static ?string $slug = 'workshop-operator';
 
-    protected static ?string $title = 'Antrean Workshop';
+    protected static ?string $title = 'Workshop Order';
 
-    protected static ?string $navigationLabel = 'Antrean Workshop';
+    protected static ?string $navigationLabel = 'Workshop Order';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-qr-code';
 
@@ -61,8 +61,9 @@ class WorkshopOperator extends Page
         return $user instanceof User
             && $user->is_active
             && $user->tenant_id !== null
-            && in_array($user->role, ['tenant_owner', 'branch_manager', 'operator'], true)
-            && $user->hasPermissionTo('orders.view');
+            && $user->role === 'operator'
+            && $user->hasPermissionTo('workshop.queue.view')
+            && $user->hasPermissionTo('workshop.queue.update');
     }
 
     public function mount(): void

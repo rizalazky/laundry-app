@@ -26,7 +26,7 @@ class RecentOrderActivity extends BaseWidget
         return $user !== null
             && $user->is_active
             && $user->tenant_id !== null
-            && $user->hasPermissionTo('dashboard.view');
+            && $user->role === 'tenant_owner';
     }
 
     public function hydrate(): void
@@ -51,7 +51,7 @@ class RecentOrderActivity extends BaseWidget
             $user !== null
                 && $user->is_active
                 && $user->tenant_id !== null
-                && $user->hasPermissionTo('dashboard.view'),
+                && $user->role === 'tenant_owner',
             403,
         );
 

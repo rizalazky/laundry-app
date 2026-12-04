@@ -32,7 +32,7 @@ class TodayAttendanceSummary extends StatsOverviewWidget
         return $user !== null
             && $user->is_active
             && $user->tenant_id !== null
-            && $user->hasPermissionTo('dashboard.view');
+            && $user->role === 'tenant_owner';
     }
 
     public function hydrate(): void
@@ -53,7 +53,7 @@ class TodayAttendanceSummary extends StatsOverviewWidget
     {
         $user = static::authenticatedActor();
 
-        if ($user === null || ! $user->hasPermissionTo('dashboard.view')) {
+        if ($user === null || ! $user->is_active || $user->role !== 'tenant_owner') {
             return [];
         }
 

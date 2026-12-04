@@ -2,10 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Filament\App\Pages\BranchManagerDashboard;
+use App\Filament\App\Pages\CashierDashboard;
+use App\Filament\App\Pages\CourierDashboard;
 use App\Filament\App\Pages\Dashboard;
+use App\Filament\App\Pages\ProductionDashboard;
 use App\Filament\App\Widgets\CompanyFinancialSummary;
 use App\Filament\App\Widgets\RecentOrderActivity;
+use App\Filament\App\Widgets\StaffDashboardOverview;
 use App\Filament\App\Widgets\TodayAttendanceSummary;
+use App\Models\Branch;
 use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Tenant;
@@ -17,18 +23,38 @@ class DashboardPermissionTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_staff_requires_dashboard_view_permission(): void
+    public function test_each_staff_role_has_its_own_dashboard_without_owner_dashboard_permission(): void
     {
         $tenant = Tenant::factory()->create();
+
+        $dashboards = [
+            'branch_manager' => BranchManagerDashboard::class,
+            'cashier' => CashierDashboard::class,
+            'operator' => ProductionDashboard::class,
+            'courier' => CourierDashboard::class,
+        ];
+
+        foreach ($dashboards as $role => $dashboardClass) {
+            $user = User::factory()->for($tenant)->withRole($role)->create();
+
+            $this->actingAs($user);
+
+            $this->assertTrue(Dashboard::canAccess());
+            $this->assertTrue($dashboardClass::canAccess());
+            $this->assertTrue(StaffDashboardOverview::canView());
+        }
+    }
+
+    public function test_staff_can_open_the_panel_root_dashboard_without_dashboard_permission(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create(['code' => 'STAFF-01']);
         $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($branch);
 
-        $this->actingAs($cashier);
-
-        $this->assertFalse(Dashboard::canAccess());
-
-        $this->grantPermission($tenant, 'cashier', 'dashboard.view');
-
-        $this->assertTrue(Dashboard::canAccess());
+        $this->actingAs($cashier)
+            ->get('/app/STAFF-01')
+            ->assertOk();
     }
 
     public function test_inactive_staff_cannot_access_dashboard_even_with_permission(): void
@@ -97,4 +123,18 @@ class DashboardPermissionTest extends TestCase
             'permission_id' => $permission->id,
         ]);
     }
+    public function test_staff_dashboard_does_not_render_owner_financial_or_company_widgets(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+
+        $this->actingAs($cashier);
+
+        $this->assertTrue(StaffDashboardOverview::canView());
+        $this->assertFalse(CompanyFinancialSummary::canView());
+        $this->assertFalse(RecentOrderActivity::canView());
+        $this->assertFalse(TodayAttendanceSummary::canView());
+    }
+
+
 }

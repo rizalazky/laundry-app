@@ -44,9 +44,11 @@ class WorkshopOperatorTest extends TestCase
         $unmappedOrder = Order::factory()->for($unmappedOutlet)->create(['invoice_no' => 'OUT-02-0001']);
         $foreignOrder = Order::factory()->for($foreignOutlet)->create(['invoice_no' => 'OUT-03-0001']);
 
-        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $operator->branches()->attach([$workshop->id, $secondWorkshop->id]);
+        $this->grantWorkshopPermissions($tenant);
 
-        $this->actingAs($owner);
+        $this->actingAs($operator);
         Filament::setCurrentPanel('app');
         Filament::setTenant($workshop);
 
@@ -63,25 +65,17 @@ class WorkshopOperatorTest extends TestCase
             ->assertDontSee($mappedOrder->invoice_no);
     }
 
-    public function test_workshop_queue_access_is_rechecked_after_orders_view_permission_is_revoked(): void
+    public function test_workshop_queue_access_is_rechecked_after_workshop_view_permission_is_revoked(): void
     {
         $tenant = Tenant::factory()->create();
         $branch = Branch::factory()->for($tenant)->create(['is_workshop' => true]);
-        $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
-        $manager->branches()->attach($branch);
+        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $operator->branches()->attach($branch);
+        $this->grantWorkshopPermissions($tenant);
 
-        $permission = Permission::query()->firstOrCreate(
-            ['slug' => 'orders.view'],
-            ['name' => 'Lihat Order', 'group' => 'Operasional'],
-        );
+        $permission = Permission::query()->where('slug', 'workshop.queue.view')->firstOrFail();
 
-        RolePermission::query()->create([
-            'tenant_id' => $tenant->id,
-            'role' => 'branch_manager',
-            'permission_id' => $permission->id,
-        ]);
-
-        $this->actingAs($manager);
+        $this->actingAs($operator);
         Filament::setCurrentPanel('app');
         Filament::setTenant($branch);
 
@@ -89,7 +83,7 @@ class WorkshopOperatorTest extends TestCase
 
         RolePermission::query()
             ->where('tenant_id', $tenant->id)
-            ->where('role', 'branch_manager')
+            ->where('role', 'operator')
             ->where('permission_id', $permission->id)
             ->delete();
 
@@ -97,20 +91,22 @@ class WorkshopOperatorTest extends TestCase
     }
 
 
-    public function test_workshop_queue_is_denied_after_authenticated_owner_is_deactivated(): void
+    public function test_workshop_queue_is_denied_after_authenticated_operator_is_deactivated(): void
     {
         $tenant = Tenant::factory()->create();
         $branch = Branch::factory()->for($tenant)->create(['is_workshop' => true]);
-        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $operator->branches()->attach($branch);
+        $this->grantWorkshopPermissions($tenant);
 
-        $this->actingAs($owner);
+        $this->actingAs($operator);
         Filament::setCurrentPanel('app');
         Filament::setTenant($branch);
 
         $component = Livewire::test(WorkshopOperator::class);
 
-        // Keep Auth's in-memory owner active while persisting deactivation.
-        User::query()->whereKey($owner->getKey())->update(['is_active' => false]);
+        // Keep Auth's in-memory operator active while persisting deactivation.
+        User::query()->whereKey($operator->getKey())->update(['is_active' => false]);
 
         $component->call('queueOrders')->assertForbidden();
     }
@@ -127,12 +123,11 @@ class WorkshopOperatorTest extends TestCase
             'workshop_id' => $workshop->id,
         ]);
 
-        $worker = User::factory()->for($tenant)->withRole('operator')->create(['name' => 'Operator Workshop']);
-        $worker->branches()->attach($workshop);
+        $operator = User::factory()->for($tenant)->withRole('operator')->create(['name' => 'Operator Workshop']);
+        $operator->branches()->attach($workshop);
+        $this->grantWorkshopPermissions($tenant);
 
-        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
-
-        $this->actingAs($owner);
+        $this->actingAs($operator);
         Filament::setCurrentPanel('app');
         Filament::setTenant($workshop);
 
@@ -140,7 +135,7 @@ class WorkshopOperatorTest extends TestCase
             ->set('barcode', $order->invoice_no)
             ->call('scanOrder')
             ->assertSet('selectedOrderId', $order->id)
-            ->set('workerId', $worker->id)
+            ->set('workerId', $operator->id)
             ->set('machineCode', 'WASH-01')
             ->call('changeStage', OrderStatus::Washing->value)
             ->assertHasNoErrors();
@@ -158,7 +153,7 @@ class WorkshopOperatorTest extends TestCase
             'tenant_id' => $tenant->id,
             'order_id' => $order->id,
             'stage' => 'washer',
-            'worker_id' => $worker->id,
+            'worker_id' => $operator->id,
             'machine_code' => 'WASH-01',
             'finished_at' => null,
         ]);
@@ -226,5 +221,35 @@ class WorkshopOperatorTest extends TestCase
             'worker_id' => $operator->id,
             'stage' => 'washer',
         ]);
+    }
+
+    public function test_cashier_and_branch_manager_cannot_access_workshop_order(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create(['is_workshop' => true]);
+
+        foreach (['cashier', 'branch_manager'] as $role) {
+            $staff = User::factory()->for($tenant)->withRole($role)->create();
+            $staff->branches()->attach($branch);
+            $this->actingAs($staff);
+
+            $this->assertFalse(WorkshopOperator::canAccess());
+        }
+    }
+
+    private function grantWorkshopPermissions(Tenant $tenant): void
+    {
+        foreach (['workshop.queue.view', 'workshop.queue.update'] as $slug) {
+            $permission = Permission::query()->firstOrCreate(
+                ['slug' => $slug],
+                ['name' => $slug, 'group' => 'Workshop'],
+            );
+
+            RolePermission::query()->firstOrCreate([
+                'tenant_id' => $tenant->id,
+                'role' => 'operator',
+                'permission_id' => $permission->id,
+            ]);
+        }
     }
 }
