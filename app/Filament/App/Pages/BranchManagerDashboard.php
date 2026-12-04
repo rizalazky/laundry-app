@@ -2,6 +2,8 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Filament\App\Dashboards\StaffDashboard;
+
 class BranchManagerDashboard extends StaffDashboard
 {
     protected static string $role = 'branch_manager';
