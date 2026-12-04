@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Filament\\App\\Pages;
+namespace App\Filament\App\Pages;
 
-use App\\Filament\\App\\Widgets\\StaffDashboardOverview;
-use App\\Models\\User;
-use Filament\\Pages\\Dashboard as BaseDashboard;
-use Illuminate\\Support\\Facades\\Auth;
+use App\Filament\App\Widgets\StaffDashboardOverview;
+use App\Models\User;
+use Filament\Pages\Dashboard as BaseDashboard;
+use Illuminate\Support\Facades\Auth;
 
 abstract class StaffDashboard extends BaseDashboard
 {
