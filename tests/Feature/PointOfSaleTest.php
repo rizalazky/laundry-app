@@ -1266,7 +1266,12 @@ class PointOfSaleTest extends TestCase
         $whatsappUrl = $page->instance()->whatsappUrl($order);
         $this->assertNotNull($whatsappUrl);
         parse_str((string) parse_url($whatsappUrl, PHP_URL_QUERY), $query);
+        $this->assertStringContainsString('FAKTUR ELEKTRONIK TRANSAKSI REGULER', $query['text']);
         $this->assertStringContainsString($order->invoice_no, $query['text']);
+        $this->assertStringContainsString('Detail pesanan:', $query['text']);
+        $this->assertStringContainsString('Detail biaya :', $query['text']);
+        $this->assertStringContainsString('Sisa tagihan :', $query['text']);
+        $this->assertStringContainsString('Status: Belum lunas', $query['text']);
         $this->assertStringContainsString(
             route('customer.orders.track', ['token' => $order->tracking_token]),
             $query['text'],
