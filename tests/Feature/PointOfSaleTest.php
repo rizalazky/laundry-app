@@ -1297,4 +1297,21 @@ class PointOfSaleTest extends TestCase
 
 
 
+    public function test_pos_is_available_to_cashiers_with_order_create_permission_but_not_to_production_operators(): void
+    {
+        $cashier = $this->cashier();
+        $this->actingAs($cashier);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($this->branch);
+
+        $this->assertTrue(PointOfSale::canAccess());
+
+        $operator = User::factory()->for($this->tenant)->withRole('operator')->create();
+        $operator->branches()->attach($this->branch);
+        $this->actingAs($operator);
+
+        $this->assertFalse(PointOfSale::canAccess());
+    }
+
+
 }
