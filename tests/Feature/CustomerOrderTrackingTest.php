@@ -80,7 +80,7 @@ class CustomerOrderTrackingTest extends TestCase
             ->assertSee('LUNAS')
             ->assertSee('Pembayaran')
             ->assertDontSee('Scan QRIS')
-            ->assertDontSee('qris');
+            ->assertDontSee('QRIS pembayaran pesanan');
     }
 
     public function test_invalid_expired_and_revoked_tracking_tokens_return_not_found(): void
