@@ -32,6 +32,7 @@ class CustomerOrderTrackingController extends Controller
 
         if ($order->payment_status?->value !== 'paid' && (float) $order->balanceDue() > 0) {
             $candidate = OrderGatewayPaymentAttempt::query()
+                ->withoutGlobalScope('tenant')
                 ->where('tenant_id', $order->tenant_id)
                 ->where('order_id', $order->getKey())
                 ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
