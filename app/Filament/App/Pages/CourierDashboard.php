@@ -2,6 +2,8 @@
 
 namespace App\Filament\App\Pages;
 
+use App\Filament\App\Dashboards\StaffDashboard;
+
 class CourierDashboard extends StaffDashboard
 {
     protected static string $role = 'courier';
