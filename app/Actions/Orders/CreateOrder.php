@@ -12,6 +12,7 @@ use App\Models\Customer;
 use App\Models\CustomerMembership;
 use App\Models\MemberTier;
 use App\Models\Order;
+use App\Models\OrderPackage;
 use App\Models\OrderStatusLog;
 use App\Models\Service;
 use App\Models\TenantPaymentMethod;
@@ -288,7 +289,30 @@ class CreateOrder
                 'paid_amount' => '0.00',
             ])->save();
 
-            $order->items()->createMany($lines);
+            $orderItems = $order->items()->createMany($lines);
+
+            // Every new order starts with one production package so its label
+            // is available immediately from the POS result screen.
+            $package = OrderPackage::query()->create([
+                'tenant_id' => $branch->tenant_id,
+                'order_id' => $order->getKey(),
+                'created_by' => $user->getKey(),
+                'code' => 'PKG-01',
+                'name' => 'Paket Utama',
+            ]);
+
+            $now = now();
+
+            DB::table('order_package_items')->insert(
+                $orderItems->map(fn ($item): array => [
+                    'tenant_id' => $branch->tenant_id,
+                    'order_id' => $order->getKey(),
+                    'order_package_id' => $package->getKey(),
+                    'order_item_id' => $item->getKey(),
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ])->all(),
+            );
 
             if ($promotion !== null) {
                 $promotion['voucher']->increment('used_count');

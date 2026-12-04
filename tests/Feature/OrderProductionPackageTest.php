@@ -105,6 +105,32 @@ class OrderProductionPackageTest extends TestCase
         );
     }
 
+    public function test_new_orders_automatically_create_a_printable_default_package_with_all_items(): void
+    {
+        ['order' => $order, 'items' => $items] = $this->makeOrder();
+
+        $package = $order->packages()->with('items')->sole();
+
+        $this->assertSame('PKG-01', $package->code);
+        $this->assertSame('Paket Utama', $package->name);
+        $this->assertSame($this->owner->getKey(), $package->created_by);
+        $this->assertSame(
+            collect($items)->map(fn ($item): int => (int) $item->getKey())->all(),
+            $package->items->modelKeys(),
+        );
+
+        $operator = $this->staff('operator', 'orders.view');
+
+        $this->actingAs($operator)
+            ->get(route('orders.packages.label', ['order' => $order, 'package' => $package]))
+            ->assertOk()
+            ->assertSee('PKG-01')
+            ->assertSee('Paket Utama')
+            ->assertSee('Cuci Kiloan')
+            ->assertSee('Setrika')
+            ->assertSee('Cuci Sepatu');
+    }
+
     public function test_order_can_be_grouped_into_multiple_packages_and_each_label_only_shows_its_items(): void
     {
         ['order' => $order, 'items' => $items] = $this->makeOrder();
@@ -157,7 +183,8 @@ class OrderProductionPackageTest extends TestCase
             $this->assertSame('Satu item hanya boleh masuk ke satu paket produksi.', $exception->getMessage());
         }
 
-        $this->assertSame(0, OrderPackage::query()->where('order_id', $order->id)->count());
+        $this->assertSame(1, OrderPackage::query()->where('order_id', $order->id)->count());
+        $this->assertSame(3, OrderPackage::query()->where('order_id', $order->id)->firstOrFail()->items()->count());
     }
 
     public function test_package_cannot_include_an_item_from_another_order(): void
