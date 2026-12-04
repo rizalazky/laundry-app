@@ -1,0 +1,106 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Permission;
+use App\Models\RolePermission;
+use App\Models\Tenant;
+use Illuminate\Support\Facades\DB;
+
+class DefaultRolePermissionService
+{
+    /**
+     * Initial least-privilege access for each fixed staff role.
+     *
+     * Existing role matrices are intentionally left untouched. Defaults are
+     * only applied when that tenant/role has no permission rows yet.
+     *
+     * @var array<string, array<int, string>>
+     */
+    private const DEFAULTS = [
+        'branch_manager' => [
+            'dashboard.view',
+            'orders.view',
+            'orders.create',
+            'orders.update',
+            'orders.payment',
+            'customers.view',
+            'customers.manage',
+            'services.view',
+            'inventory.view',
+            'stock.view',
+            'stock.manage',
+            'workshop.queue.view',
+            'workshop.queue.update',
+            'courier_tasks.view',
+            'courier_tasks.manage',
+            'courier_tasks.update',
+            'attendance.view',
+            'branches.view',
+            'reports.view',
+        ],
+        'cashier' => [
+            'dashboard.view',
+            'orders.view',
+            'orders.create',
+            'orders.payment',
+            'customers.view',
+            'customers.manage',
+            'memberships.view',
+            'promotions.view',
+            'loyalty.view',
+            'services.view',
+        ],
+        'operator' => [
+            'dashboard.view',
+            'orders.view',
+            'services.view',
+            'workshop.queue.view',
+            'workshop.queue.update',
+        ],
+        'courier' => [
+            'dashboard.view',
+            'courier_tasks.view',
+            'courier_tasks.update',
+        ],
+    ];
+
+    public function provision(Tenant $tenant): void
+    {
+        $tenantId = $tenant->getKey();
+
+        $allSlugs = collect(self::DEFAULTS)->flatten()->unique()->values();
+        $permissions = Permission::query()
+            ->whereIn('slug', $allSlugs)
+            ->pluck('id', 'slug');
+
+        DB::transaction(function () use ($tenantId, $permissions): void {
+            foreach (self::DEFAULTS as $role => $slugs) {
+                $alreadyConfigured = RolePermission::query()
+                    ->where('tenant_id', $tenantId)
+                    ->where('role', $role)
+                    ->exists();
+
+                if ($alreadyConfigured) {
+                    continue;
+                }
+
+                $rows = collect($slugs)
+                    ->map(fn (string $slug): ?array => isset($permissions[$slug]) ? [
+                        'tenant_id' => $tenantId,
+                        'role' => $role,
+                        'permission_id' => $permissions[$slug],
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ] : null)
+                    ->filter()
+                    ->values()
+                    ->all();
+
+                if ($rows !== []) {
+                    RolePermission::query()->insertOrIgnore($rows);
+                }
+            }
+        });
+    }
+}
