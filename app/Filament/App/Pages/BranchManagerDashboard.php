@@ -1,6 +1,6 @@
 <?php
 
-namespace App\\Filament\\App\\Pages;
+namespace App\Filament\App\Pages;
 
 class BranchManagerDashboard extends StaffDashboard
 {
