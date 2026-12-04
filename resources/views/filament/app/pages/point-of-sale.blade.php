@@ -429,7 +429,13 @@
 
         @elseif ($checkoutStep === 'result')
             @if ($order = $this->lastCreatedOrder())
-                <section class="mx-auto w-full max-w-2xl space-y-5 rounded-xl border border-success-200 bg-success-50 p-6 dark:border-success-500/30 dark:bg-success-400/10">
+                @php($attempt = $this->lastCreatedGatewayAttempt())
+                <section
+                    @if (in_array($attempt?->status, ['creating', 'pending'], true) || $this->hasLegacyAmbiguousGatewayAttempts())
+                        wire:poll.5s
+                    @endif
+                    class="mx-auto w-full max-w-2xl space-y-5 rounded-xl border border-success-200 bg-success-50 p-6 dark:border-success-500/30 dark:bg-success-400/10"
+                >
                     <div class="text-center">
                         <x-filament::icon icon="heroicon-o-check-circle" class="mx-auto h-12 w-12 text-success-600 dark:text-success-400" />
                         <h2 class="mt-3 text-xl font-bold text-success-800 dark:text-success-300">Order berhasil dibuat</h2>
@@ -442,7 +448,6 @@
                         <div><p class="text-gray-500 dark:text-gray-400">Sisa tagihan</p><p class="font-semibold">Rp {{ number_format((float) $order->balanceDue(), 0, ',', '.') }}</p></div>
                     </div>
                     @if ($this->lastCreatedGatewayMethodId !== null)
-                        @php($attempt = $this->lastCreatedGatewayAttempt())
                         <div class="space-y-3 rounded-xl border border-primary-200 bg-primary-50 p-4 dark:border-primary-500/30 dark:bg-primary-400/10">
                             <div>
                                 <p class="font-semibold text-primary-800 dark:text-primary-300">Pembayaran QRIS Midtrans</p>
@@ -466,7 +471,7 @@
                                 <p class="text-sm text-warning-700 dark:text-warning-400">Sedang memastikan status transaksi ke Midtrans. Jangan membuat QRIS baru selama pemeriksaan berlangsung.</p>
                                 <x-filament::button type="button" color="gray" outlined wire:click="refreshOrderResult">Periksa status transaksi</x-filament::button>
                             @elseif ($attempt?->status === 'pending')
-                                <p class="text-sm text-primary-700 dark:text-primary-400">Transaksi QRIS sedang diproses. Perbarui status pembayaran beberapa saat lagi.</p>
+                                <p class="text-sm text-primary-700 dark:text-primary-400">Transaksi QRIS sedang diproses. Status akan diperbarui otomatis setelah konfirmasi dari Midtrans.</p>
                                 <x-filament::button type="button" color="gray" outlined wire:click="refreshOrderResult">Perbarui status pembayaran</x-filament::button>
                             @elseif ($this->hasLegacyAmbiguousGatewayAttempts())
                                 <p class="text-sm text-warning-700 dark:text-warning-400">Attempt QRIS lama perlu diperiksa ke Midtrans. Jangan membuat QRIS baru sebelum status transaksi sebelumnya dipastikan.</p>
@@ -510,8 +515,11 @@
                                         rel="noopener noreferrer"
                                         class="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800"
                                     >
-                                        <span>{{ $package->code }} · {{ $package->name }}</span>
-                                        <span class="shrink-0 text-xs text-gray-500">{{ $package->items_count }} item</span>
+                                        <span class="inline-flex items-center gap-2">
+                                            <x-filament::icon icon="heroicon-o-printer" class="h-4 w-4" />
+                                            <span>{{ $package->code }} · {{ $package->name }}</span>
+                                        </span>
+                                        <span class="shrink-0 text-xs text-gray-500">Cetak · {{ $package->items_count }} item</span>
                                     </a>
                                 @endforeach
                             </div>
