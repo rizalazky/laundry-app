@@ -11,6 +11,11 @@ abstract class StaffDashboard extends BaseDashboard
 {
     protected static string $role = '';
 
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
+
     public function hydrate(): void
     {
         abort_unless(static::canAccess(), 403);
