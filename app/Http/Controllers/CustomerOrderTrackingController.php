@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\OrderGatewayPaymentAttempt;
+use App\Models\TenantPaymentGatewayConfiguration;
+use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 
 class CustomerOrderTrackingController extends Controller
 {
@@ -56,7 +59,7 @@ class CustomerOrderTrackingController extends Controller
                         && (float) $candidate->amount <= (float) $order->balanceDue()) {
                         $qrisAttempt = $candidate;
                     }
-                } catch (\\Throwable $exception) {
+                } catch (\Throwable $exception) {
                     report($exception);
                 }
             }
