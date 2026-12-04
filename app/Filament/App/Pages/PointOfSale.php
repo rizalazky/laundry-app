@@ -10,6 +10,8 @@ use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use App\Services\OrderItemPhotoService;
 use Closure;
 use App\Enums\ServiceUnit;
+use App\Enums\PaymentStatus;
+use App\Enums\PaymentType;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\CustomerMembership;
@@ -1575,8 +1577,8 @@ class PointOfSale extends Page implements HasForms
         $message[] = 'Pembayaran :';
 
         foreach ($order->payments as $payment) {
-            $prefix = $payment->type === \\App\\Enums\\PaymentType::Refund ? '↩️ Refund ' : '💵 ';
-            $amount = $payment->type === \\App\\Enums\\PaymentType::Refund
+            $prefix = $payment->type === PaymentType::Refund ? '↩️ Refund ' : '💵 ';
+            $amount = $payment->type === PaymentType::Refund
                 ? '-'.$formatMoney($payment->amount)
                 : $formatMoney($payment->amount);
 
@@ -1590,7 +1592,7 @@ class PointOfSale extends Page implements HasForms
         $message[] = '';
         $message[] = 'Sisa tagihan : '.$formatMoney($order->balanceDue());
         $message[] = '';
-        $message[] = 'Status: '.($order->payment_status === \\App\\Enums\\PaymentStatus::Paid ? 'Lunas' : 'Belum lunas');
+        $message[] = 'Status: '.($order->payment_status === PaymentStatus::Paid ? 'Lunas' : 'Belum lunas');
         $message[] = '';
         $message[] = 'Status pesanan: '.$order->status->label();
 
@@ -1609,7 +1611,7 @@ class PointOfSale extends Page implements HasForms
             $message[] = 'Terima kasih telah mempercayakan laundry Anda kepada '.$order->tenant->name.'.';
         }
 
-        return 'https://wa.me/'.$phone.'?text='.rawurlencode(implode("\\n", $message));
+        return 'https://wa.me/'.$phone.'?text='.rawurlencode(implode("\n", $message));
     }
 
     /**
