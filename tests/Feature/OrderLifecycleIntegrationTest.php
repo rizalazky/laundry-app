@@ -56,7 +56,7 @@ class OrderLifecycleIntegrationTest extends TestCase
         ]);
 
         $cashier = $this->staff($tenant, $outlet, 'cashier', ['orders.create', 'orders.view']);
-        $operator = $this->staff($tenant, $workshop, 'operator', ['orders.view']);
+        $operator = $this->staff($tenant, $workshop, 'operator', ['orders.view', 'workshop.queue.view', 'workshop.queue.update']);
         $courier = $this->staff($tenant, $outlet, 'courier', ['courier_tasks.update']);
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 

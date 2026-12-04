@@ -123,10 +123,7 @@ class WorkshopOperatorTest extends TestCase
             'workshop_id' => $workshop->id,
         ]);
 
-        $worker = User::factory()->for($tenant)->withRole('operator')->create(['name' => 'Operator Workshop']);
-        $worker->branches()->attach($workshop);
-
-        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $operator = User::factory()->for($tenant)->withRole('operator')->create(['name' => 'Operator Workshop']);
         $operator->branches()->attach($workshop);
         $this->grantWorkshopPermissions($tenant);
 
@@ -138,7 +135,7 @@ class WorkshopOperatorTest extends TestCase
             ->set('barcode', $order->invoice_no)
             ->call('scanOrder')
             ->assertSet('selectedOrderId', $order->id)
-            ->set('workerId', $worker->id)
+            ->set('workerId', $operator->id)
             ->set('machineCode', 'WASH-01')
             ->call('changeStage', OrderStatus::Washing->value)
             ->assertHasNoErrors();
@@ -156,7 +153,7 @@ class WorkshopOperatorTest extends TestCase
             'tenant_id' => $tenant->id,
             'order_id' => $order->id,
             'stage' => 'washer',
-            'worker_id' => $worker->id,
+            'worker_id' => $operator->id,
             'machine_code' => 'WASH-01',
             'finished_at' => null,
         ]);
