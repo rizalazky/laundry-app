@@ -2,8 +2,12 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\App\Pages\BranchManagerDashboard;
+use App\Filament\App\Pages\CashierDashboard;
+use App\Filament\App\Pages\CourierDashboard;
 use App\Filament\App\Pages\Dashboard;
 use App\Filament\App\Pages\GeneralSettings;
+use App\Filament\App\Pages\ProductionDashboard;
 use App\Filament\App\Pages\Tenancy\EditBranchProfile;
 use App\Filament\App\Pages\Tenancy\RegisterBranch;
 use App\Filament\Auth\EditUserProfile;
@@ -69,6 +73,10 @@ class AppPanelProvider extends PanelProvider
             ->discoverPages(in: app_path('Filament/App/Pages'), for: 'App\\Filament\\App\\Pages')
             ->pages([
                 Dashboard::class,
+                BranchManagerDashboard::class,
+                CashierDashboard::class,
+                ProductionDashboard::class,
+                CourierDashboard::class,
                 GeneralSettings::class,
             ])
             ->discoverWidgets(in: app_path('Filament/App/Widgets'), for: 'App\\Filament\\App\\Widgets')
