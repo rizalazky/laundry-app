@@ -2,10 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Filament\App\Pages\BranchManagerDashboard;
+use App\Filament\App\Pages\CashierDashboard;
+use App\Filament\App\Pages\CourierDashboard;
 use App\Filament\App\Pages\Dashboard;
+use App\Filament\App\Pages\ProductionDashboard;
 use App\Filament\App\Widgets\CompanyFinancialSummary;
 use App\Filament\App\Widgets\RecentOrderActivity;
+use App\Filament\App\Widgets\StaffDashboardOverview;
 use App\Filament\App\Widgets\TodayAttendanceSummary;
+use App\Models\Branch;
 use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Tenant;
