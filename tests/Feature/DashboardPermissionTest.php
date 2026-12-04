@@ -123,4 +123,18 @@ class DashboardPermissionTest extends TestCase
             'permission_id' => $permission->id,
         ]);
     }
+    public function test_staff_dashboard_does_not_render_owner_financial_or_company_widgets(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+
+        $this->actingAs($cashier);
+
+        $this->assertTrue(StaffDashboardOverview::canView());
+        $this->assertFalse(CompanyFinancialSummary::canView());
+        $this->assertFalse(RecentOrderActivity::canView());
+        $this->assertFalse(TodayAttendanceSummary::canView());
+    }
+
+
 }
