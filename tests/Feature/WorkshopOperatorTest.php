@@ -44,9 +44,11 @@ class WorkshopOperatorTest extends TestCase
         $unmappedOrder = Order::factory()->for($unmappedOutlet)->create(['invoice_no' => 'OUT-02-0001']);
         $foreignOrder = Order::factory()->for($foreignOutlet)->create(['invoice_no' => 'OUT-03-0001']);
 
-        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $operator->branches()->attach([$workshop->id, $secondWorkshop->id]);
+        $this->grantWorkshopPermissions($tenant);
 
-        $this->actingAs($owner);
+        $this->actingAs($operator);
         Filament::setCurrentPanel('app');
         Filament::setTenant($workshop);
 
@@ -67,21 +69,13 @@ class WorkshopOperatorTest extends TestCase
     {
         $tenant = Tenant::factory()->create();
         $branch = Branch::factory()->for($tenant)->create(['is_workshop' => true]);
-        $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
-        $manager->branches()->attach($branch);
+        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $operator->branches()->attach($branch);
+        $this->grantWorkshopPermissions($tenant);
 
-        $permission = Permission::query()->firstOrCreate(
-            ['slug' => 'orders.view'],
-            ['name' => 'Lihat Order', 'group' => 'Operasional'],
-        );
+        $permission = Permission::query()->where('slug', 'workshop.queue.view')->firstOrFail();
 
-        RolePermission::query()->create([
-            'tenant_id' => $tenant->id,
-            'role' => 'branch_manager',
-            'permission_id' => $permission->id,
-        ]);
-
-        $this->actingAs($manager);
+        $this->actingAs($operator);
         Filament::setCurrentPanel('app');
         Filament::setTenant($branch);
 
@@ -89,7 +83,7 @@ class WorkshopOperatorTest extends TestCase
 
         RolePermission::query()
             ->where('tenant_id', $tenant->id)
-            ->where('role', 'branch_manager')
+            ->where('role', 'operator')
             ->where('permission_id', $permission->id)
             ->delete();
 
@@ -97,20 +91,22 @@ class WorkshopOperatorTest extends TestCase
     }
 
 
-    public function test_workshop_queue_is_denied_after_authenticated_owner_is_deactivated(): void
+    public function test_workshop_queue_is_denied_after_authenticated_operator_is_deactivated(): void
     {
         $tenant = Tenant::factory()->create();
         $branch = Branch::factory()->for($tenant)->create(['is_workshop' => true]);
-        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $operator->branches()->attach($branch);
+        $this->grantWorkshopPermissions($tenant);
 
-        $this->actingAs($owner);
+        $this->actingAs($operator);
         Filament::setCurrentPanel('app');
         Filament::setTenant($branch);
 
         $component = Livewire::test(WorkshopOperator::class);
 
-        // Keep Auth's in-memory owner active while persisting deactivation.
-        User::query()->whereKey($owner->getKey())->update(['is_active' => false]);
+        // Keep Auth's in-memory operator active while persisting deactivation.
+        User::query()->whereKey($operator->getKey())->update(['is_active' => false]);
 
         $component->call('queueOrders')->assertForbidden();
     }
@@ -130,9 +126,11 @@ class WorkshopOperatorTest extends TestCase
         $worker = User::factory()->for($tenant)->withRole('operator')->create(['name' => 'Operator Workshop']);
         $worker->branches()->attach($workshop);
 
-        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $operator->branches()->attach($workshop);
+        $this->grantWorkshopPermissions($tenant);
 
-        $this->actingAs($owner);
+        $this->actingAs($operator);
         Filament::setCurrentPanel('app');
         Filament::setTenant($workshop);
 
