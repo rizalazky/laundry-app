@@ -48,11 +48,12 @@ class CustomerOrderTrackingController extends Controller
                 && (float) $candidate->amount > 0
                 && (float) $candidate->amount <= (float) $order->balanceDue()) {
                 try {
-                    $payments->refreshPublicStatus($candidate);
+                    $refreshedStatus = $payments->refreshPublicStatus($candidate);
                     $candidate->refresh();
                     $order->refresh();
 
-                    if ($candidate->status === OrderGatewayPaymentAttempt::STATUS_PENDING
+                    if ($refreshedStatus === OrderGatewayPaymentAttempt::STATUS_PENDING
+                        && $candidate->status === OrderGatewayPaymentAttempt::STATUS_PENDING
                         && ($candidate->expires_at === null || $candidate->expires_at->isFuture())
                         && $order->payment_status?->value !== 'paid'
                         && (float) $order->balanceDue() > 0
