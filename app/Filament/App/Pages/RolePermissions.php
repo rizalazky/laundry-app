@@ -24,11 +24,19 @@ class RolePermissions extends Page
     protected static string|UnitEnum|null $navigationGroup = 'Karyawan & SDM';
     protected static ?int $navigationSort = 50;
 
-
     public string $role = 'cashier';
 
     /** @var array<int, int|string> */
     public array $selectedPermissions = [];
+
+    /**
+     * Keep the permission matrix implementation available for maintenance,
+     * but do not expose it as a normal navigation destination.
+     */
+    public static function shouldRegisterNavigation(): bool
+    {
+        return false;
+    }
 
     public static function canAccess(): bool
     {
