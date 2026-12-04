@@ -65,7 +65,7 @@ class WorkshopOperatorTest extends TestCase
             ->assertDontSee($mappedOrder->invoice_no);
     }
 
-    public function test_workshop_queue_access_is_rechecked_after_orders_view_permission_is_revoked(): void
+    public function test_workshop_queue_access_is_rechecked_after_workshop_view_permission_is_revoked(): void
     {
         $tenant = Tenant::factory()->create();
         $branch = Branch::factory()->for($tenant)->create(['is_workshop' => true]);
@@ -225,6 +225,7 @@ class WorkshopOperatorTest extends TestCase
             'stage' => 'washer',
         ]);
     }
+
     public function test_cashier_and_branch_manager_cannot_access_workshop_order(): void
     {
         $tenant = Tenant::factory()->create();
@@ -254,5 +255,4 @@ class WorkshopOperatorTest extends TestCase
             ]);
         }
     }
-
 }
