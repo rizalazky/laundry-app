@@ -225,4 +225,34 @@ class WorkshopOperatorTest extends TestCase
             'stage' => 'washer',
         ]);
     }
+    public function test_cashier_and_branch_manager_cannot_access_workshop_order(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create(['is_workshop' => true]);
+
+        foreach (['cashier', 'branch_manager'] as $role) {
+            $staff = User::factory()->for($tenant)->withRole($role)->create();
+            $staff->branches()->attach($branch);
+            $this->actingAs($staff);
+
+            $this->assertFalse(WorkshopOperator::canAccess());
+        }
+    }
+
+    private function grantWorkshopPermissions(Tenant $tenant): void
+    {
+        foreach (['workshop.queue.view', 'workshop.queue.update'] as $slug) {
+            $permission = Permission::query()->firstOrCreate(
+                ['slug' => $slug],
+                ['name' => $slug, 'group' => 'Workshop'],
+            );
+
+            RolePermission::query()->firstOrCreate([
+                'tenant_id' => $tenant->id,
+                'role' => 'operator',
+                'permission_id' => $permission->id,
+            ]);
+        }
+    }
+
 }
