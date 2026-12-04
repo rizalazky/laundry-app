@@ -48,8 +48,38 @@ class CustomerOrderTrackingTest extends TestCase
             ->assertDontSee('Nama Rahasia')
             ->assertDontSee('081234567890')
             ->assertDontSee('Catatan internal rahasia')
-            ->assertDontSee('Rp ');
+            ->assertSee('Pembayaran')
+            ->assertSee('Sisa tagihan')
+            ->assertDontSee('Scan QRIS');
 
+    }
+
+    public function test_tracking_page_shows_paid_status_and_never_displays_a_qris_for_a_paid_order(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+        $service = Service::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $order = app(CreateOrder::class)->handle(
+            branch: $branch,
+            user: $owner,
+            customerId: $customer->id,
+            items: [['service_id' => $service->id, 'quantity' => 1]],
+        );
+
+        Payment::factory()->for($order)->create([
+            'amount' => $order->total,
+        ]);
+        $order->recalculatePayment();
+
+        $this->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee('LUNAS')
+            ->assertSee('Pembayaran')
+            ->assertDontSee('Scan QRIS')
+            ->assertDontSee('qris');
     }
 
     public function test_invalid_expired_and_revoked_tracking_tokens_return_not_found(): void
