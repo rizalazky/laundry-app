@@ -25,6 +25,7 @@ class CustomerOrderTrackingQrisController extends Controller
         abort_if($order->payment_status?->value === 'paid' || (float) $order->balanceDue() <= 0, 404);
 
         $attempt = OrderGatewayPaymentAttempt::query()
+            ->withoutGlobalScope('tenant')
             ->where('tenant_id', $order->tenant_id)
             ->where('order_id', $order->getKey())
             ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
@@ -34,6 +35,7 @@ class CustomerOrderTrackingQrisController extends Controller
 
         abort_unless(
             $attempt !== null
+                && filled($attempt->provider_transaction_id)
                 && ($attempt->expires_at === null || $attempt->expires_at->isFuture())
                 && (float) $attempt->amount > 0
                 && (float) $attempt->amount <= (float) $order->balanceDue(),
@@ -61,6 +63,7 @@ class CustomerOrderTrackingQrisController extends Controller
         );
 
         $configuration = TenantPaymentGatewayConfiguration::query()
+            ->withoutGlobalScope('tenant')
             ->where('tenant_id', $attempt->tenant_id)
             ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
             ->where('environment', $attempt->environment)
