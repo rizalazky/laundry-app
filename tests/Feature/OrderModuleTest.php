@@ -502,23 +502,32 @@ class OrderModuleTest extends TestCase
 
         $this->actAsInPanel($cashier);
 
-        Livewire::withQueryParams([
+        $statusFilter = http_build_query([
             'filters' => ['status' => ['values' => [OrderStatus::Ready->value]]],
-        ])->test(ListOrders::class)
-            ->assertCanSeeTableRecords([$ready])
-            ->assertCanNotSeeTableRecords([$received]);
+        ]);
 
-        Livewire::withQueryParams([
+        $this->get('/app/PUSAT/orders?'.$statusFilter)
+            ->assertOk()
+            ->assertSee($ready->invoice_no)
+            ->assertDontSee($received->invoice_no);
+
+        $overdueFilter = http_build_query([
             'filters' => ['deadline' => ['value' => 'overdue']],
-        ])->test(ListOrders::class)
-            ->assertCanSeeTableRecords([$overdue])
-            ->assertCanNotSeeTableRecords([$dueToday]);
+        ]);
 
-        Livewire::withQueryParams([
+        $this->get('/app/PUSAT/orders?'.$overdueFilter)
+            ->assertOk()
+            ->assertSee($overdue->invoice_no)
+            ->assertDontSee($dueToday->invoice_no);
+
+        $todayFilter = http_build_query([
             'filters' => ['deadline' => ['value' => 'today']],
-        ])->test(ListOrders::class)
-            ->assertCanSeeTableRecords([$dueToday])
-            ->assertCanNotSeeTableRecords([$overdue]);
+        ]);
+
+        $this->get('/app/PUSAT/orders?'.$todayFilter)
+            ->assertOk()
+            ->assertSee($dueToday->invoice_no)
+            ->assertDontSee($overdue->invoice_no);
     }
 
     public function test_cashier_dashboard_order_links_use_order_filters_instead_of_tabs(): void
