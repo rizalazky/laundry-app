@@ -520,7 +520,7 @@ class FinancialSettlementTest extends TestCase
      */
     private function postClearingBalance(Tenant $tenant, Branch $branch, string $accountCode, string $amount): void
     {
-        $offsetAccountCode = $accountCode === '1030' ? '1100' : '1010';
+        $offsetAccountCode = $accountCode === '1030' ? '1100' : '3000';
 
         app(CreateJournal::class)->handle(
             tenantId: $tenant->id,

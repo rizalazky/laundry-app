@@ -166,7 +166,7 @@ class CashDrawerReconciliationTest extends TestCase
             description: $description,
             entries: [
                 ['account_code' => '1000', 'debit' => $amount, 'credit' => '0.00'],
-                ['account_code' => '1010', 'debit' => '0.00', 'credit' => $amount],
+                ['account_code' => '3000', 'debit' => '0.00', 'credit' => $amount],
             ],
         );
     }
