@@ -22,6 +22,8 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
+use Hammadzafar05\MobileBottomNav\MobileBottomNav;
+use Hammadzafar05\MobileBottomNav\MobileBottomNavItem;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -57,6 +59,36 @@ class AppPanelProvider extends PanelProvider
             ->tenantMiddleware([
                 EnsureActiveSubscription::class,
             ], isPersistent: true)
+            ->plugins([
+                MobileBottomNav::make()
+                    ->items([
+                        MobileBottomNavItem::make('Beranda')
+                            ->icon('heroicon-o-home')
+                            ->activeIcon('heroicon-s-home')
+                            ->url(fn (): string => CashierDashboard::getUrl())
+                            ->isActive(fn (): bool => url()->current() === url(CashierDashboard::getUrl()))
+                            ->visible(fn (): bool => auth()->user()?->is_active === true && auth()->user()?->role === 'cashier'),
+                        MobileBottomNavItem::make('Pelanggan')
+                            ->icon('heroicon-o-users')
+                            ->activeIcon('heroicon-s-users')
+                            ->url(fn (): string => \\App\\Filament\\App\\Resources\\Customers\\CustomerResource::getUrl('index'))
+                            ->isActive(fn (): bool => url()->current() === url(\\App\\Filament\\App\\Resources\\Customers\\CustomerResource::getUrl('index')))
+                            ->visible(fn (): bool => auth()->user()?->is_active === true && auth()->user()?->role === 'cashier'),
+                        MobileBottomNavItem::make('Kasir')
+                            ->icon('heroicon-o-plus-circle')
+                            ->activeIcon('heroicon-s-plus-circle')
+                            ->url(fn (): string => \\App\\Filament\\App\\Pages\\PointOfSale::getUrl())
+                            ->isActive(fn (): bool => url()->current() === url(\\App\\Filament\\App\\Pages\\PointOfSale::getUrl()))
+                            ->visible(fn (): bool => auth()->user()?->is_active === true && auth()->user()?->role === 'cashier'),
+                        MobileBottomNavItem::make('Order')
+                            ->icon('heroicon-o-clipboard-document-list')
+                            ->activeIcon('heroicon-s-clipboard-document-list')
+                            ->url(fn (): string => \\App\\Filament\\App\\Resources\\Orders\\OrderResource::getUrl('index'))
+                            ->isActive(fn (): bool => url()->current() === url(\\App\\Filament\\App\\Resources\\Orders\\OrderResource::getUrl('index')))
+                            ->visible(fn (): bool => auth()->user()?->is_active === true && auth()->user()?->role === 'cashier'),
+                    ])
+                    ->moreButtonLabel('Lainnya'),
+            ])
             ->navigationGroups([
                 'Operasional',
                 'Pelanggan & CRM',

@@ -1,3 +1,4 @@
+@if (auth()->user()?->is_active && auth()->user()?->role === 'cashier')
 @php
     use function Filament\Support\generate_href_html;
     use function Filament\Support\generate_icon_html;
@@ -184,3 +185,5 @@
         </button>
     @endif
 </nav>
+
+@endif

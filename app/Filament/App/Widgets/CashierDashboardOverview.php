@@ -3,7 +3,6 @@
 namespace App\Filament\App\Widgets;
 
 use App\Enums\OrderStatus;
-use App\Filament\App\Pages\CashierDashboard;
 use App\Filament\App\Pages\PointOfSale;
 use App\Filament\App\Resources\Attendances\AttendanceResource;
 use App\Filament\App\Resources\CashDrawerRequests\CashDrawerRequestResource;
@@ -141,41 +140,6 @@ class CashierDashboardOverview extends Widget
                     ->count(),
             ],
             'shortcuts' => $shortcuts,
-            'navigation' => [
-                [
-                    'label' => 'Beranda',
-                    'url' => CashierDashboard::getUrl(),
-                    'icon' => 'heroicon-o-home',
-                    'active' => true,
-                ],
-                [
-                    'label' => 'Pelanggan',
-                    'url' => CustomerResource::getUrl('index'),
-                    'icon' => 'heroicon-o-users',
-                    'active' => false,
-                ],
-                [
-                    'label' => 'Kasir',
-                    'url' => PointOfSale::getUrl(),
-                    'icon' => 'heroicon-o-plus-circle',
-                    'active' => false,
-                    'primary' => true,
-                ],
-                [
-                    'label' => 'Order',
-                    'url' => OrderResource::getUrl('index'),
-                    'icon' => 'heroicon-o-clipboard-document-list',
-                    'active' => false,
-                ],
-                [
-                    'label' => 'Lainnya',
-                    'url' => CashDrawerRequestResource::canAccess()
-                        ? CashDrawerRequestResource::getUrl('index')
-                        : AttendanceResource::getUrl('index'),
-                    'icon' => 'heroicon-o-ellipsis-horizontal-circle',
-                    'active' => false,
-                ],
-            ],
         ];
     }
 
