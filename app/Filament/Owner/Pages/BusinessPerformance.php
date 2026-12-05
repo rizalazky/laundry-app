@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Filament\\Owner\\Pages;
+namespace App\Filament\Owner\Pages;
 
-use Illuminate\\Support\\Facades\\Auth;
+use Illuminate\Support\Facades\Auth;
 
-class BusinessPerformance extends \\App\\Filament\\App\\Pages\\BusinessPerformance
+class BusinessPerformance extends \App\Filament\App\Pages\BusinessPerformance
 {
     public static function canAccess(): bool
     {
