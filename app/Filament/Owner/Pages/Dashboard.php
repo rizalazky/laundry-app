@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Filament\\Owner\\Pages;
+namespace App\Filament\Owner\Pages;
 
-use App\\Models\\User;
-use Filament\\Pages\\Dashboard as BaseDashboard;
-use Illuminate\\Contracts\\Support\\Htmlable;
-use Illuminate\\Support\\Facades\\Auth;
+use App\Models\User;
+use Filament\Pages\Dashboard as BaseDashboard;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Facades\Auth;
 
 class Dashboard extends BaseDashboard
 {
