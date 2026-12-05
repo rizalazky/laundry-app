@@ -20,7 +20,17 @@ class TenantAccessIntegrationTest extends TestCase
         $branch = Branch::factory()->for($tenant)->create(['code' => 'GUEST']);
 
         $this->get('/app/GUEST/orders')
-            ->assertRedirect(route('filament.app.auth.login'));
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_tenant_owner_cannot_access_the_operational_panel(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $this->actingAs($owner)
+            ->get('/app')
+            ->assertForbidden();
     }
 
     public function test_staff_cannot_switch_to_an_unassigned_branch_even_within_the_same_tenant(): void
