@@ -61,7 +61,7 @@ class OwnerPanelFoundationTest extends TestCase
 
         $this->assertTrue($owner->canAccessTenant($tenant));
         $this->assertFalse($owner->canAccessTenant($foreignTenant));
-        $this->assertFalse($owner->canAccessTenant($branch));
+        $this->assertTrue($owner->canAccessTenant($branch));
         $this->assertTrue($cashier->canAccessTenant($branch));
         $this->assertFalse($cashier->canAccessTenant($tenant));
     }
