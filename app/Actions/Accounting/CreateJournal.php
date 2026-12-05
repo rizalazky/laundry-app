@@ -31,6 +31,7 @@ class CreateJournal
         'cash_settlement',
         'investor_profit_sharing',
         'bank_transfer',
+        'capital_movement',
     ];
 
     /**
