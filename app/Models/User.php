@@ -144,6 +144,10 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
             return false;
         }
 
+        if ($this->role === 'tenant_owner') {
+            return (bool) $tenant->is_active;
+        }
+
         if (! in_array($this->role, ['branch_manager', 'cashier', 'operator', 'courier'], true)) {
             return false;
         }
