@@ -540,7 +540,7 @@ class ViewOrder extends ViewRecord
                 && $record->cancellationRequests()->where('status', OrderCancellationRequest::STATUS_PENDING)->exists())
             ->requiresConfirmation()
             ->modalHeading('Setujui Pembatalan Order')
-            ->modalDescription('Order akan langsung berubah menjadi Dibatalkan. Pastikan belum ada pembayaran yang perlu direfund.')
+            ->modalDescription(fn (Order $record): string => $this->cancellationRequestDescription($record).' Order akan langsung berubah menjadi Dibatalkan.')
             ->action(function (Order $record): void {
                 $request = $record->cancellationRequests()
                     ->where('status', OrderCancellationRequest::STATUS_PENDING)
@@ -565,6 +565,7 @@ class ViewOrder extends ViewRecord
                 && Auth::user()?->hasPermissionTo('orders.cancel') === true
                 && $record->cancellationRequests()->where('status', OrderCancellationRequest::STATUS_PENDING)->exists())
             ->modalHeading('Tolak Pengajuan Pembatalan')
+            ->modalDescription(fn (Order $record): string => $this->cancellationRequestDescription($record))
             ->schema([
                 Textarea::make('reason')
                     ->label('Alasan Penolakan')
@@ -585,6 +586,22 @@ class ViewOrder extends ViewRecord
                     user: Auth::user(),
                 ), 'Pengajuan pembatalan ditolak');
             });
+    }
+
+    private function cancellationRequestDescription(Order $record): string
+    {
+        $request = $record->cancellationRequests()
+            ->with('requester')
+            ->where('status', OrderCancellationRequest::STATUS_PENDING)
+            ->latest('id')
+            ->first();
+
+        if ($request === null) {
+            return 'Tidak ada pengajuan pembatalan yang menunggu persetujuan.';
+        }
+
+        return 'Diajukan oleh '.($request->requester?->name ?? 'Pengguna tidak tersedia')
+            .'. Alasan: '.$request->reason;
     }
 
     private function cancelOrderAction(): Action
