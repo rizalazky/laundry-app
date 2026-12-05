@@ -503,19 +503,19 @@ class OrderModuleTest extends TestCase
         $this->actAsInPanel($cashier);
 
         Livewire::withQueryParams([
-            'tableFilters' => ['status' => ['values' => [OrderStatus::Ready->value]]],
+            'filters' => ['status' => ['values' => [OrderStatus::Ready->value]]],
         ])->test(ListOrders::class)
             ->assertCanSeeTableRecords([$ready])
             ->assertCanNotSeeTableRecords([$received]);
 
         Livewire::withQueryParams([
-            'tableFilters' => ['deadline' => ['value' => 'overdue']],
+            'filters' => ['deadline' => ['value' => 'overdue']],
         ])->test(ListOrders::class)
             ->assertCanSeeTableRecords([$overdue])
             ->assertCanNotSeeTableRecords([$dueToday]);
 
         Livewire::withQueryParams([
-            'tableFilters' => ['deadline' => ['value' => 'today']],
+            'filters' => ['deadline' => ['value' => 'today']],
         ])->test(ListOrders::class)
             ->assertCanSeeTableRecords([$dueToday])
             ->assertCanNotSeeTableRecords([$overdue]);
@@ -527,7 +527,7 @@ class OrderModuleTest extends TestCase
         $this->actAsInPanel($cashier);
 
         Livewire::test(CashierDashboardOverview::class)
-            ->assertSee('tableFilters')
+            ->assertSee('filters')
             ->assertSee('deadline')
             ->assertSee('overdue')
             ->assertSee('today')
