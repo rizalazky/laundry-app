@@ -142,6 +142,11 @@ class Order extends Model
         return $this->hasMany(OrderAdjustment::class);
     }
 
+    public function cancellationRequests(): HasMany
+    {
+        return $this->hasMany(OrderCancellationRequest::class);
+    }
+
     public function statusLogs(): HasMany
     {
         return $this->hasMany(OrderStatusLog::class);

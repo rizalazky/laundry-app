@@ -8,12 +8,14 @@ use App\Actions\Orders\ChangeOrderItemsStatus;
 use App\Actions\Orders\RecordPayment;
 use App\Actions\Orders\ManageOrderAdjustment;
 use App\Actions\Orders\ManageOrderPackages;
+use App\Actions\Orders\ManageOrderCancellationRequest;
 use App\Enums\CourierTaskType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
 use App\Filament\App\Resources\Orders\OrderResource;
 use App\Models\Order;
+use App\Models\OrderCancellationRequest;
 use App\Models\TenantPaymentMethod;
 use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use App\Models\OrderAdjustment;
@@ -48,6 +50,9 @@ class ViewOrder extends ViewRecord
             $this->recordPaymentAction(),
             $this->startGatewayPaymentAction(),
             $this->changeStatusAction(),
+            $this->requestCancellationAction(),
+            $this->approveCancellationAction(),
+            $this->rejectCancellationAction(),
             $this->cancelOrderAction(),
             $this->assignCourierTaskAction(),
             $this->requestAdjustmentAction(),
@@ -490,6 +495,96 @@ class ViewOrder extends ViewRecord
             ->modalContent(fn (Order $record) => view('filament.app.resources.orders.adjustment-history', [
                 'adjustments' => $record->adjustments()->with(['requester', 'approver', 'payer'])->latest('requested_at')->get(),
             ]));
+    }
+
+    private function requestCancellationAction(): Action
+    {
+        return Action::make('requestCancellation')
+            ->label('Ajukan Pembatalan')
+            ->icon('heroicon-o-document-minus')
+            ->color('warning')
+            ->authorize('view')
+            ->visible(fn (Order $record): bool => Auth::user()?->hasPermissionTo('orders.cancel.request') === true
+                && ! $record->status->isFinal()
+                && BigDecimal::of($record->paid_amount)->isZero()
+                && ! $record->cancellationRequests()->where('status', OrderCancellationRequest::STATUS_PENDING)->exists())
+            ->modalHeading('Ajukan Pembatalan Order')
+            ->modalDescription('Pengajuan akan menunggu persetujuan pemilik atau manajer cabang. Order belum dibatalkan sampai disetujui.')
+            ->schema([
+                Textarea::make('reason')
+                    ->label('Alasan Pengajuan')
+                    ->placeholder('Jelaskan alasan pembatalan pesanan')
+                    ->rows(3)
+                    ->required()
+                    ->minLength(5)
+                    ->maxLength(500),
+            ])
+            ->action(function (array $data, Order $record): void {
+                $this->runLedgerAction(fn () => app(ManageOrderCancellationRequest::class)->request(
+                    order: $record,
+                    reason: trim($data['reason']),
+                    user: Auth::user(),
+                ), 'Pengajuan pembatalan dikirim');
+            });
+    }
+
+    private function approveCancellationAction(): Action
+    {
+        return Action::make('approveCancellation')
+            ->label('Setujui Pembatalan')
+            ->icon('heroicon-o-check-circle')
+            ->color('success')
+            ->authorize('view')
+            ->visible(fn (Order $record): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager'], true)
+                && Auth::user()?->hasPermissionTo('orders.cancel') === true
+                && $record->cancellationRequests()->where('status', OrderCancellationRequest::STATUS_PENDING)->exists())
+            ->requiresConfirmation()
+            ->modalHeading('Setujui Pembatalan Order')
+            ->modalDescription('Order akan langsung berubah menjadi Dibatalkan. Pastikan belum ada pembayaran yang perlu direfund.')
+            ->action(function (Order $record): void {
+                $request = $record->cancellationRequests()
+                    ->where('status', OrderCancellationRequest::STATUS_PENDING)
+                    ->latest('id')
+                    ->firstOrFail();
+
+                $this->runLedgerAction(fn () => app(ManageOrderCancellationRequest::class)->approve(
+                    cancellationRequest: $request,
+                    user: Auth::user(),
+                ), 'Pembatalan disetujui dan order dibatalkan');
+            });
+    }
+
+    private function rejectCancellationAction(): Action
+    {
+        return Action::make('rejectCancellation')
+            ->label('Tolak Pengajuan')
+            ->icon('heroicon-o-x-circle')
+            ->color('danger')
+            ->authorize('view')
+            ->visible(fn (Order $record): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager'], true)
+                && Auth::user()?->hasPermissionTo('orders.cancel') === true
+                && $record->cancellationRequests()->where('status', OrderCancellationRequest::STATUS_PENDING)->exists())
+            ->modalHeading('Tolak Pengajuan Pembatalan')
+            ->schema([
+                Textarea::make('reason')
+                    ->label('Alasan Penolakan')
+                    ->rows(3)
+                    ->required()
+                    ->minLength(5)
+                    ->maxLength(500),
+            ])
+            ->action(function (array $data, Order $record): void {
+                $request = $record->cancellationRequests()
+                    ->where('status', OrderCancellationRequest::STATUS_PENDING)
+                    ->latest('id')
+                    ->firstOrFail();
+
+                $this->runLedgerAction(fn () => app(ManageOrderCancellationRequest::class)->reject(
+                    cancellationRequest: $request,
+                    reason: trim($data['reason']),
+                    user: Auth::user(),
+                ), 'Pengajuan pembatalan ditolak');
+            });
     }
 
     private function cancelOrderAction(): Action
