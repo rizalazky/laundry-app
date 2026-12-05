@@ -31,7 +31,9 @@ Route::middleware(['throttle:5,1'])->group(function (): void {
 
     Route::post('/login', [UnifiedTenantLoginController::class, 'store'])
         ->name('login.store');
+});
 
+Route::middleware(['guest', 'throttle:5,1'])->group(function (): void {
     Route::get('/register', [RegisterOwnerController::class, 'create'])
         ->name('register');
 
