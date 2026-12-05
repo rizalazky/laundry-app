@@ -4,8 +4,6 @@ namespace Tests\Feature;
 
 use App\Filament\Owner\Pages\BusinessPerformance;
 use App\Models\Branch;
-use App\Models\Permission;
-use App\Models\RolePermission;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -36,26 +34,15 @@ class OwnerBusinessPerformancePageTest extends TestCase
             ->assertDontSee('Outlet Tenant B');
     }
 
-    public function test_owner_business_performance_requires_active_owner_and_report_permission(): void
+    public function test_owner_retains_access_without_staff_role_permission_matrix_assignment(): void
     {
         $tenant = Tenant::factory()->create();
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 
         $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+
         $this->assertTrue(BusinessPerformance::canAccess());
-
-        $permission = Permission::query()->firstOrCreate(
-            ['slug' => 'reports.view'],
-            ['name' => 'Lihat Laporan', 'group' => 'Laporan'],
-        );
-
-        RolePermission::query()
-            ->where('tenant_id', $tenant->id)
-            ->where('role', 'tenant_owner')
-            ->where('permission_id', $permission->id)
-            ->delete();
-
-        $this->assertFalse(BusinessPerformance::canAccess());
     }
 
     public function test_non_owner_cannot_access_owner_business_performance_page(): void

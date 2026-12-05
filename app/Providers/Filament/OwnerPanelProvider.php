@@ -10,6 +10,7 @@ use App\Filament\Owner\Pages\BusinessPerformance;
 use App\Filament\Owner\Pages\Dashboard;
 use App\Filament\Owner\Pages\ManualJournal;
 use App\Filament\Owner\Pages\RolePermissions;
+use App\Filament\Owner\Widgets\OutletAccountSummary;
 use App\Http\Middleware\EnsureTenantOwnerEmailIsVerified;
 use App\Models\Tenant;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
@@ -67,6 +68,7 @@ class OwnerPanelProvider extends PanelProvider
                 CompanyFinancialSummary::class,
                 TodayAttendanceSummary::class,
                 RecentOrderActivity::class,
+                OutletAccountSummary::class,
             ])
             ->middleware([
                 EncryptCookies::class,
