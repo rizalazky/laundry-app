@@ -1,22 +1,22 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use App\Actions\Accounting\ReviewCashDrawerRequest;
-use App\Actions\Accounting\SubmitCashDrawerRequest;
-use App\Filament\Owner\Resources\CashDrawerRequests\CashDrawerRequestResource;
-use App\Models\BankAccount;
-use App\Models\Branch;
-use App\Models\CashDrawerRequest;
-use App\Models\ChartOfAccount;
-use App\Models\Journal;
-use App\Models\Permission;
-use App\Models\RolePermission;
-use App\Models\Tenant;
-use App\Models\User;
-use Filament\Facades\Filament;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
+use App\\Actions\\Accounting\\ReviewCashDrawerRequest;
+use App\\Actions\\Accounting\\SubmitCashDrawerRequest;
+use App\\Filament\\Owner\\Resources\\CashDrawerRequests\\CashDrawerRequestResource;
+use App\\Models\\BankAccount;
+use App\\Models\\Branch;
+use App\\Models\\CashDrawerRequest;
+use App\\Models\\ChartOfAccount;
+use App\\Models\\Journal;
+use App\\Models\\Permission;
+use App\\Models\\RolePermission;
+use App\\Models\\Tenant;
+use App\\Models\\User;
+use Filament\\Facades\\Filament;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Tests\\TestCase;
 
 class CashDrawerRequestWorkflowTest extends TestCase
 {
@@ -41,7 +41,7 @@ class CashDrawerRequestWorkflowTest extends TestCase
         try {
             app(SubmitCashDrawerRequest::class)->handle($tenant->id, $otherBranch->id, '100000', 'Tidak boleh lintas cabang');
             $this->fail('Cashier must not submit requests for an unassigned branch.');
-        } catch (\DomainException $exception) {
+        } catch (\\DomainException $exception) {
             $this->assertStringContainsString('bukan cabang yang ditugaskan', $exception->getMessage());
         }
 
@@ -72,7 +72,7 @@ class CashDrawerRequestWorkflowTest extends TestCase
         try {
             app(ReviewCashDrawerRequest::class)->fulfill($rejected->id, $bank->id, 'CASH-REJECT-001');
             $this->fail('Rejected request must not be fulfilled.');
-        } catch (\DomainException $exception) {
+        } catch (\\DomainException $exception) {
             $this->assertStringContainsString('telah disetujui', $exception->getMessage());
         }
 
@@ -107,13 +107,13 @@ class CashDrawerRequestWorkflowTest extends TestCase
         ]);
 
         $journal = Journal::query()->where('reference_type', 'cash_drawer_request')->where('reference_id', $request->id)->firstOrFail();
-        $this->assertSame('350000.00', $journal->entries()->sum('debit'));
-        $this->assertSame('350000.00', $journal->entries()->sum('credit'));
+        $this->assertSame('350000.00', number_format((float) $journal->entries()->sum('debit'), 2, '.', ''));
+        $this->assertSame('350000.00', number_format((float) $journal->entries()->sum('credit'), 2, '.', ''));
 
         try {
             app(ReviewCashDrawerRequest::class)->fulfill($request->id, $bank->id, 'CASH-DRAWER-001');
             $this->fail('Fulfillment must be single-use.');
-        } catch (\DomainException $exception) {
+        } catch (\\DomainException $exception) {
             $this->assertStringContainsString('telah disetujui', $exception->getMessage());
         }
 
@@ -157,7 +157,7 @@ class CashDrawerRequestWorkflowTest extends TestCase
         try {
             app(ReviewCashDrawerRequest::class)->approve($foreignRequest->id);
             $this->fail('An owner must not approve another tenant request.');
-        } catch (\DomainException $exception) {
+        } catch (\\DomainException $exception) {
             $this->assertStringContainsString('tidak ditemukan', $exception->getMessage());
         }
 
