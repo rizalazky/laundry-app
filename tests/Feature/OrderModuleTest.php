@@ -498,14 +498,16 @@ class OrderModuleTest extends TestCase
             ->assertSet('activeTab', OrderStatus::Ready->value);
     }
 
-    public function test_cashier_dashboard_ready_links_use_the_tab_query_parameter(): void
+    public function test_cashier_dashboard_order_links_use_the_correct_tab_query_parameter(): void
     {
         $cashier = $this->staff('cashier');
         $this->actAsInPanel($cashier);
 
         Livewire::test(\App\Filament\App\Widgets\CashierDashboardOverview::class)
+            ->assertSee('tab=all')
+            ->assertSee('tab=received')
             ->assertSee('tab=ready')
-            ->assertDontSee('activeTab=ready');
+            ->assertDontSee('activeTab=');
     }
 
     public function test_branch_manager_cancels_an_unpaid_order_with_a_required_reason(): void
