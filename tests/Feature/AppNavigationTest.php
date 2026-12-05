@@ -49,6 +49,7 @@ class AppNavigationTest extends TestCase
         $this->assertSame('Karyawan & SDM', EmployeeLoanResource::getNavigationGroup());
         $this->assertSame('Karyawan & SDM', ActivityLogResource::getNavigationGroup());
         $this->assertSame('Karyawan & SDM', RolePermissions::getNavigationGroup());
+        $this->assertFalse(RolePermissions::shouldRegisterNavigation());
 
         $this->assertSame('Inventori & Distribusi', SupplierResource::getNavigationGroup());
         $this->assertSame('Inventori & Distribusi', InventoryItemResource::getNavigationGroup());

@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             PermissionSeeder::class,
             SubscriptionPlanSeeder::class,
             DemoTenantSeeder::class,
+            TenantRolePermissionSeeder::class,
         ]);
 
         $email = config('app.seed_super_admin.email');
