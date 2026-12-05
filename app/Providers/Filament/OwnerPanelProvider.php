@@ -3,6 +3,9 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Owner\Pages\Dashboard;
+use App\Filament\App\Widgets\CompanyFinancialSummary;
+use App\Filament\App\Widgets\RecentOrderActivity;
+use App\Filament\App\Widgets\TodayAttendanceSummary;
 use App\Http\Middleware\EnsureTenantOwnerEmailIsVerified;
 use App\Models\Tenant;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
@@ -48,8 +51,14 @@ class OwnerPanelProvider extends PanelProvider
                 'primary' => Color::Amber,
             ])
             ->viteTheme('resources/css/filament/app/theme.css')
+            ->discoverResources(in: app_path('Filament/Owner/Resources'), for: 'App\\Filament\\Owner\\Resources')
             ->pages([
                 Dashboard::class,
+            ])
+            ->widgets([
+                CompanyFinancialSummary::class,
+                TodayAttendanceSummary::class,
+                RecentOrderActivity::class,
             ])
             ->middleware([
                 EncryptCookies::class,
