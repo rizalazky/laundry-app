@@ -491,6 +491,7 @@ class OrderModuleTest extends TestCase
 
     public function test_order_list_applies_status_overdue_and_due_today_query_filters(): void
     {
+        $manager = $this->staff('branch_manager');
         $cashier = $this->staff('cashier');
         $received = $this->makeOrder(by: $cashier);
         $ready = $this->makeOrder(by: $cashier);
@@ -500,7 +501,7 @@ class OrderModuleTest extends TestCase
         $dueToday = $this->makeOrder(by: $cashier);
         $dueToday->update(['due_at' => today()->setTime(15, 0)]);
 
-        $this->actAsInPanel($cashier);
+        $this->actAsInPanel($manager);
 
         $statusFilter = http_build_query([
             'filters' => ['status' => ['values' => [OrderStatus::Ready->value]]],
