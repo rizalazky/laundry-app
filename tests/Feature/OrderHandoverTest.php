@@ -8,7 +8,10 @@ use App\Actions\Orders\CreateOrder;
 use App\Actions\Orders\RecordPayment;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
+use App\Enums\CourierTaskStatus;
+use App\Enums\CourierTaskType;
 use App\Models\Branch;
+use App\Models\CourierTask;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderItemProgress;
@@ -139,6 +142,28 @@ class OrderHandoverTest extends TestCase
         $this->expectExceptionMessage('Order belum lunas');
 
         app(CompleteOrderHandover::class)->handle($order->fresh(), $this->cashier);
+    }
+
+    public function test_handover_is_rejected_when_delivery_task_is_not_completed(): void
+    {
+        $order = $this->prepareReadyPaidOrder();
+
+        CourierTask::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'order_id' => $order->getKey(),
+            'courier_id' => $this->cashier->getKey(),
+            'created_by' => $this->cashier->getKey(),
+            'task_type' => CourierTaskType::Delivery,
+            'address' => 'Alamat pelanggan',
+            'status' => CourierTaskStatus::Assigned,
+        ]);
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('Tugas delivery harus diselesaikan');
+
+        app(CompleteOrderHandover::class)->handle($order, $this->cashier);
+
+        $this->assertSame(OrderStatus::Ready, $order->fresh()->status);
     }
 
     public function test_handover_requires_its_dedicated_permission(): void
