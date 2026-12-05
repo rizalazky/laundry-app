@@ -90,6 +90,7 @@ class TenantOwnedChildModelIsolationTest extends TestCase
     {
         $tenant = Tenant::factory()->create();
         $foreignTenant = Tenant::factory()->create();
+        RolePermission::withoutGlobalScopes()->whereIn('tenant_id', [$tenant->id, $foreignTenant->id])->delete();
         $branch = Branch::factory()->for($tenant)->create();
         $foreignBranch = Branch::factory()->for($foreignTenant)->create();
         $service = Service::factory()->for($tenant)->create();
