@@ -7,6 +7,8 @@ use App\Enums\PaymentType;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\User;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 
 class GetDashboardFinancialSummary
 {
@@ -64,9 +66,15 @@ class GetDashboardFinancialSummary
             ->value('outstanding_total');
 
         return [
-            'monthly_turnover' => number_format((float) $monthlyTurnover, 2, '.', ''),
-            'monthly_net_payments' => number_format((float) $monthlyNetPayments, 2, '.', ''),
-            'outstanding_balance' => number_format((float) $outstandingBalance, 2, '.', ''),
+            'monthly_turnover' => $this->normalizeAmount($monthlyTurnover),
+            'monthly_net_payments' => $this->normalizeAmount($monthlyNetPayments),
+            'outstanding_balance' => $this->normalizeAmount($outstandingBalance),
         ];
+    }
+
+    private function normalizeAmount(string|int|float|null $amount): string
+    {
+        return (string) BigDecimal::of((string) ($amount ?? '0'))
+            ->toScale(2, RoundingMode::HalfUp);
     }
 }
