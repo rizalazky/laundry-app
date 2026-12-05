@@ -488,25 +488,46 @@ class OrderModuleTest extends TestCase
             ->assertActionHidden('changeStatus');
     }
 
-    public function test_order_tabs_read_the_tab_query_string_parameter(): void
+    public function test_order_list_applies_status_overdue_and_due_today_query_filters(): void
     {
-        $manager = $this->staff('branch_manager');
-        $this->actAsInPanel($manager);
+        $cashier = $this->staff('cashier');
+        $received = $this->makeOrder(by: $cashier);
+        $ready = $this->makeOrder(by: $cashier);
+        $ready->update(['status' => OrderStatus::Ready]);
+        $overdue = $this->makeOrder(by: $cashier);
+        $overdue->update(['due_at' => now()->subHour()]);
+        $dueToday = $this->makeOrder(by: $cashier);
+        $dueToday->update(['due_at' => today()->setTime(15, 0)]);
 
-        Livewire::withQueryParams(['tab' => OrderStatus::Ready->value])
+        $this->actAsInPanel($cashier);
+
+        Livewire::withQueryParams(['status' => 'ready'])
             ->test(ListOrders::class)
-            ->assertSet('activeTab', OrderStatus::Ready->value);
+            ->assertSee($ready->invoice_no)
+            ->assertDontSee($received->invoice_no);
+
+        Livewire::withQueryParams(['overdue' => '1'])
+            ->test(ListOrders::class)
+            ->assertSee($overdue->invoice_no)
+            ->assertDontSee($dueToday->invoice_no);
+
+        Livewire::withQueryParams(['due' => 'today'])
+            ->test(ListOrders::class)
+            ->assertSee($dueToday->invoice_no)
+            ->assertDontSee($overdue->invoice_no);
     }
 
-    public function test_cashier_dashboard_order_links_use_the_correct_tab_query_parameter(): void
+    public function test_cashier_dashboard_order_links_use_order_filters_instead_of_tabs(): void
     {
         $cashier = $this->staff('cashier');
         $this->actAsInPanel($cashier);
 
-        Livewire::test(\App\Filament\App\Widgets\CashierDashboardOverview::class)
-            ->assertSee('tab=all')
-            ->assertSee('tab=received')
-            ->assertSee('tab=ready')
+        Livewire::test(\\App\\Filament\\App\\Widgets\\CashierDashboardOverview::class)
+            ->assertSee('overdue=1')
+            ->assertSee('due=today')
+            ->assertSee('status=received')
+            ->assertSee('status=ready')
+            ->assertDontSee('tab=')
             ->assertDontSee('activeTab=');
     }
 
