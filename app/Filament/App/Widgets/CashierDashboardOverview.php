@@ -94,7 +94,7 @@ class CashierDashboardOverview extends Widget
             [
                 'label' => 'Siap Diambil',
                 'description' => 'Order menunggu pickup',
-                'url' => OrderResource::getUrl('index', ['tableFilters' => ['status' => ['values' => [OrderStatus::Ready->value]]]]),
+                'url' => OrderResource::getUrl('index', ['filters' => ['status' => ['values' => [OrderStatus::Ready->value]]]]),
                 'icon' => 'heroicon-o-shopping-bag',
                 'primary' => false,
             ],
