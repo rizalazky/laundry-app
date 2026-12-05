@@ -13,6 +13,7 @@ use App\Enums\ServiceUnit;
 use App\Filament\App\Resources\Orders\Pages\CreateOrder;
 use App\Filament\App\Resources\Orders\Pages\ListOrders;
 use App\Filament\App\Resources\Orders\Pages\ViewOrder;
+use App\Filament\App\Widgets\CashierDashboardOverview;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Order;
@@ -522,7 +523,7 @@ class OrderModuleTest extends TestCase
         $cashier = $this->staff('cashier');
         $this->actAsInPanel($cashier);
 
-        Livewire::test(\\App\\Filament\\App\\Widgets\\CashierDashboardOverview::class)
+        Livewire::test(CashierDashboardOverview::class)
             ->assertSee('overdue=1')
             ->assertSee('due=today')
             ->assertSee('status=received')
