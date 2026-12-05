@@ -3,6 +3,7 @@
 namespace App\Actions\Accounting;
 
 use App\Models\BankAccount;
+use App\Models\Branch;
 use App\Models\CashSettlement;
 use App\Models\ChartOfAccount;
 use App\Models\EdcMachine;
@@ -137,7 +138,20 @@ class RecordFinancialSettlement
                 $idempotencyKey,
                 $payloadHash,
             ): CashSettlement {
-                $branch = app(FinanceActionAuthorization::class)->authorizeBranch($tenantId, $branchId);
+                app(FinanceActionAuthorization::class)->authorizeBranch($tenantId, $branchId);
+
+                // Serialize cash/EDC settlement attempts per branch so two concurrent
+                // deposits cannot consume the same clearing balance.
+                $branch = Branch::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $tenantId)
+                    ->where('is_active', true)
+                    ->whereKey($branchId)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($branch === null) {
+                    throw new DomainException('Cabang tidak ditemukan, nonaktif, atau bukan milik tenant ini.');
+                }
 
                 $expectedWorkshop = $sourceType === CashSettlement::SOURCE_WORKSHOP_CASH;
 
@@ -173,6 +187,20 @@ class RecordFinancialSettlement
                     if ($machine === null) {
                         throw new DomainException('Mesin EDC harus aktif, terdaftar pada cabang ini, dan terhubung ke rekening tujuan.');
                     }
+                }
+
+                $availableBalance = app(GetFinancialClearingBalance::class)->handle(
+                    tenantId: $tenantId,
+                    branchId: $branchId,
+                    sourceType: $sourceType,
+                );
+
+                if ($gross->isGreaterThan(BigDecimal::of($availableBalance))) {
+                    $accountLabel = $sourceType === CashSettlement::SOURCE_EDC ? 'saldo EDC belum diselesaikan' : 'saldo kas laci';
+                    throw new DomainException(
+                        'Nominal settlement melebihi '.$accountLabel.' yang tercatat. Saldo tersedia: Rp '
+                        .number_format((float) $availableBalance, 2, ',', '.').'.'
+                    );
                 }
 
                 $accounts = ChartOfAccount::withoutGlobalScope('tenant')
