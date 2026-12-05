@@ -17,6 +17,7 @@ class OrderCancellationRequest extends Model
     protected $fillable = [
         'tenant_id',
         'order_id',
+        'branch_id',
         'requested_by',
         'reviewed_by',
         'status',
@@ -37,6 +38,11 @@ class OrderCancellationRequest extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function requester(): BelongsTo

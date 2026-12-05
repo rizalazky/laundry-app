@@ -60,6 +60,7 @@ class ManageOrderCancellationRequest
             $request = OrderCancellationRequest::query()->create([
                 'tenant_id' => $actor->tenant_id,
                 'order_id' => $lockedOrder->getKey(),
+                'branch_id' => $lockedOrder->branch_id,
                 'requested_by' => $actor->getKey(),
                 'status' => OrderCancellationRequest::STATUS_PENDING,
                 'reason' => $reason,
