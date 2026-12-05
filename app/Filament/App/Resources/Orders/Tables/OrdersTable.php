@@ -104,8 +104,7 @@ class OrdersTable
             ->filters([
                 SelectFilter::make('order_source')
                     ->label('Sumber Order')
-                    ->options(OrderSource::options())
-                    ->visibleFrom('md'),
+                    ->options(OrderSource::options()),
 
                 SelectFilter::make('status')
                     ->label('Status')
