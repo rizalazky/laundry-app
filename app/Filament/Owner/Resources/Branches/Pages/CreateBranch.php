@@ -1,16 +1,16 @@
 <?php
 
-namespace App\\Filament\\Owner\\Resources\\Branches\\Pages;
+namespace App\Filament\Owner\Resources\Branches\Pages;
 
-use App\\Filament\\Owner\\Resources\\Branches\\BranchResource;
-use App\\Models\\Branch;
-use App\\Models\\Tenant;
-use App\\Services\\EntitlementService;
-use Filament\\Resources\\Pages\\CreateRecord;
-use Illuminate\\Database\\Eloquent\\Model;
-use Illuminate\\Support\\Facades\\Auth;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Gate;
+use App\Filament\Owner\Resources\Branches\BranchResource;
+use App\Models\Branch;
+use App\Models\Tenant;
+use App\Services\EntitlementService;
+use Filament\Resources\Pages\CreateRecord;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 class CreateBranch extends CreateRecord
 {
