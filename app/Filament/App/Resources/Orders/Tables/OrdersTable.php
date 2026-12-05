@@ -111,6 +111,33 @@ class OrdersTable
                     ->options(OrderStatus::options())
                     ->multiple(),
 
+                SelectFilter::make('deadline')
+                    ->label('Tenggat')
+                    ->options([
+                        'overdue' => 'Terlambat',
+                        'today' => 'Harus Selesai Hari Ini',
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        $activeStatuses = array_map(
+                            fn (OrderStatus $status): string => $status->value,
+                            array_filter(
+                                OrderStatus::cases(),
+                                fn (OrderStatus $status): bool => ! $status->isFinal(),
+                            ),
+                        );
+
+                        return match ($data['value'] ?? null) {
+                            'overdue' => $query
+                                ->whereIn('status', $activeStatuses)
+                                ->whereNotNull('due_at')
+                                ->where('due_at', '<', now()),
+                            'today' => $query
+                                ->whereIn('status', $activeStatuses)
+                                ->whereBetween('due_at', [today()->startOfDay(), today()->endOfDay()]),
+                            default => $query,
+                        };
+                    }),
+
                 SelectFilter::make('payment_status')
                     ->label('Pembayaran')
                     ->options(PaymentStatus::options()),
