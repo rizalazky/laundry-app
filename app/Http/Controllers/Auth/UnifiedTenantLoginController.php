@@ -65,6 +65,10 @@ class UnifiedTenantLoginController extends Controller
 
     private function redirectFor(User $user): RedirectResponse
     {
+        if ($user->role === 'super_admin') {
+            return redirect()->to(url('/admin'));
+        }
+
         if (! $user->is_active || $user->tenant_id === null) {
             Auth::logout();
 
