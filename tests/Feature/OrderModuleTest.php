@@ -495,7 +495,7 @@ class OrderModuleTest extends TestCase
         $cashier = $this->staff('cashier');
         $received = $this->makeOrder(by: $cashier);
         $ready = $this->makeOrder(by: $cashier);
-        $ready->update(['status' => OrderStatus::Ready]);
+        $ready->forceFill(['status' => OrderStatus::Ready])->save();
         $overdue = $this->makeOrder(by: $cashier);
         $overdue->update(['due_at' => now()->subHour()]);
         $dueToday = $this->makeOrder(by: $cashier);
