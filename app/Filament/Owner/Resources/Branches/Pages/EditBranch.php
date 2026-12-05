@@ -3,7 +3,6 @@
 namespace App\Filament\Owner\Resources\Branches\Pages;
 
 use App\Filament\Owner\Resources\Branches\BranchResource;
-use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditBranch extends EditRecord
@@ -31,11 +30,4 @@ class EditBranch extends EditRecord
         }
     }
 
-    protected function getHeaderActions(): array
-    {
-        return [
-            DeleteAction::make()
-                ->visible(fn (): bool => ! $this->record->orders()->exists()),
-        ];
-    }
 }
