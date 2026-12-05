@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\SharedTenantLogin;
 use App\Filament\App\Pages\BranchManagerDashboard;
 use App\Filament\App\Pages\CashierDashboard;
 use App\Filament\App\Pages\CourierDashboard;
@@ -126,7 +127,7 @@ class AppPanelProvider extends PanelProvider
                 DisableBladeIconComponents::class,
                 DispatchServingFilamentEvent::class,
             ])
-            ->login()
+            ->login(SharedTenantLogin::class)
             ->authMiddleware([
                 Authenticate::class,
                 EnsureTenantOwnerEmailIsVerified::class,
