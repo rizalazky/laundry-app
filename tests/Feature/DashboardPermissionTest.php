@@ -7,6 +7,7 @@ use App\Filament\App\Pages\CashierDashboard;
 use App\Filament\App\Pages\CourierDashboard;
 use App\Filament\App\Pages\Dashboard;
 use App\Filament\App\Pages\ProductionDashboard;
+use App\Filament\App\Widgets\CashierDashboardOverview;
 use App\Filament\App\Widgets\CompanyFinancialSummary;
 use App\Filament\App\Widgets\RecentOrderActivity;
 use App\Filament\App\Widgets\StaffDashboardOverview;
@@ -137,4 +138,16 @@ class DashboardPermissionTest extends TestCase
     }
 
 
+    public function test_cashier_dashboard_widget_is_exclusive_to_cashier_role(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
+
+        $this->actingAs($cashier);
+        $this->assertTrue(CashierDashboardOverview::canView());
+
+        $this->actingAs($manager);
+        $this->assertFalse(CashierDashboardOverview::canView());
+    }
 }

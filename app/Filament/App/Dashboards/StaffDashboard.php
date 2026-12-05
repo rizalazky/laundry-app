@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Dashboards;
 
+use App\Filament\App\Widgets\CashierDashboardOverview;
 use App\Filament\App\Widgets\StaffDashboardOverview;
 use App\Models\User;
 use Filament\Pages\Dashboard as BaseDashboard;
@@ -36,6 +37,8 @@ abstract class StaffDashboard extends BaseDashboard
 
     public function getWidgets(): array
     {
-        return [StaffDashboardOverview::class];
+        return static::$role === 'cashier'
+            ? [CashierDashboardOverview::class]
+            : [StaffDashboardOverview::class];
     }
 }
