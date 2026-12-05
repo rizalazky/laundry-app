@@ -51,8 +51,14 @@ class OwnerPanelProvider extends PanelProvider
                 'primary' => Color::Amber,
             ])
             ->viteTheme('resources/css/filament/app/theme.css')
+            ->discoverResources(in: app_path('Filament/Owner/Resources'), for: 'App\\Filament\\Owner\\Resources')
             ->pages([
                 Dashboard::class,
+            ])
+            ->widgets([
+                CompanyFinancialSummary::class,
+                TodayAttendanceSummary::class,
+                RecentOrderActivity::class,
             ])
             ->middleware([
                 EncryptCookies::class,
