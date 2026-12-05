@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\RegisterOwnerController;
+use App\Http\Controllers\Auth\UnifiedTenantLoginController;
 use App\Http\Controllers\CustomerOrderTrackingController;
 use App\Http\Controllers\CustomerOrderTrackingQrisController;
 use App\Http\Controllers\OrderItemPhotoController;
@@ -24,7 +25,13 @@ Route::get('/', function () {
     return view('welcome');
 })->name('home');
 
-Route::middleware(['guest', 'throttle:5,1'])->group(function (): void {
+Route::middleware(['throttle:5,1'])->group(function (): void {
+    Route::get('/login', [UnifiedTenantLoginController::class, 'create'])
+        ->name('login');
+
+    Route::post('/login', [UnifiedTenantLoginController::class, 'store'])
+        ->name('login.store');
+
     Route::get('/register', [RegisterOwnerController::class, 'create'])
         ->name('register');
 
