@@ -15,7 +15,7 @@
         <x-slot name="description">Pantau order yang membutuhkan tindak lanjut hari ini.</x-slot>
 
         <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <a href="{{ \App\Filament\App\Resources\Orders\OrderResource::getUrl('index', ['tab' => 'all']) }}" class="rounded-xl border border-danger-200 bg-danger-50 p-4 transition hover:bg-danger-100 dark:border-danger-900 dark:bg-danger-950/30 dark:hover:bg-danger-950/50">
+            <a href="{{ \App\Filament\App\Resources\Orders\OrderResource::getUrl('index', ['overdue' => 1]) }}" class="rounded-xl border border-danger-200 bg-danger-50 p-4 transition hover:bg-danger-100 dark:border-danger-900 dark:bg-danger-950/30 dark:hover:bg-danger-950/50">
                 <p class="text-sm font-medium text-danger-700 dark:text-danger-300">Terlambat</p>
                 <p class="mt-2 text-3xl font-bold tabular-nums text-danger-800 dark:text-danger-200">{{ number_format($metrics['overdue']) }}</p>
                 <p class="mt-1 text-xs text-danger-700/80 dark:text-danger-300/80">Melewati estimasi selesai</p>
@@ -25,12 +25,12 @@
                 <p class="mt-2 text-3xl font-bold tabular-nums text-warning-800 dark:text-warning-200">{{ number_format($metrics['dueToday']) }}</p>
                 <p class="mt-1 text-xs text-warning-700/80 dark:text-warning-300/80">Jatuh tempo hari ini</p>
             </a>
-            <a href="{{ \App\Filament\App\Resources\Orders\OrderResource::getUrl('index', ['tab' => 'received']) }}" class="rounded-xl border border-primary-200 bg-primary-50 p-4 transition hover:bg-primary-100 dark:border-primary-900 dark:bg-primary-950/30 dark:hover:bg-primary-950/50">
+            <a href="{{ \App\Filament\App\Resources\Orders\OrderResource::getUrl('index', ['status' => 'received']) }}" class="rounded-xl border border-primary-200 bg-primary-50 p-4 transition hover:bg-primary-100 dark:border-primary-900 dark:bg-primary-950/30 dark:hover:bg-primary-950/50">
                 <p class="text-sm font-medium text-primary-700 dark:text-primary-300">Order Baru</p>
                 <p class="mt-2 text-3xl font-bold tabular-nums text-primary-800 dark:text-primary-200">{{ number_format($metrics['newToday']) }}</p>
                 <p class="mt-1 text-xs text-primary-700/80 dark:text-primary-300/80">Diterima hari ini</p>
             </a>
-            <a href="{{ \App\Filament\App\Resources\Orders\OrderResource::getUrl('index', ['tab' => 'ready']) }}" class="rounded-xl border border-success-200 bg-success-50 p-4 transition hover:bg-success-100 dark:border-success-900 dark:bg-success-950/30 dark:hover:bg-success-950/50">
+            <a href="{{ \App\Filament\App\Resources\Orders\OrderResource::getUrl('index', ['status' => 'ready']) }}" class="rounded-xl border border-success-200 bg-success-50 p-4 transition hover:bg-success-100 dark:border-success-900 dark:bg-success-950/30 dark:hover:bg-success-950/50">
                 <p class="text-sm font-medium text-success-700 dark:text-success-300">Siap Diambil</p>
                 <p class="mt-2 text-3xl font-bold tabular-nums text-success-800 dark:text-success-200">{{ number_format($metrics['ready']) }}</p>
                 <p class="mt-1 text-xs text-success-700/80 dark:text-success-300/80">Menunggu pelanggan</p>
