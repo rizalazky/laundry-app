@@ -38,6 +38,7 @@ class DefaultRolePermissionService
             'attendance.view',
             'branches.view',
             'reports.view',
+            'cash_drawer_requests.create',
         ],
         'cashier' => [
             'dashboard.view',
@@ -50,6 +51,7 @@ class DefaultRolePermissionService
             'promotions.view',
             'loyalty.view',
             'services.view',
+            'cash_drawer_requests.create',
         ],
         'operator' => [
             'dashboard.view',
