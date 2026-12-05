@@ -22,6 +22,8 @@ class RolePermissionServiceTest extends TestCase
     {
         $tenant = Tenant::factory()->create();
         $otherTenant = Tenant::factory()->create();
+        RolePermission::withoutGlobalScopes()->whereIn('tenant_id', [$tenant->id, $otherTenant->id])->delete();
+
         $viewOrders = Permission::query()->create([
             'name' => 'Lihat Pesanan',
             'slug' => 'orders.view',
@@ -74,6 +76,7 @@ class RolePermissionServiceTest extends TestCase
     public function test_unauthenticated_and_non_owner_users_cannot_change_permission_matrix(): void
     {
         $tenant = Tenant::factory()->create();
+        RolePermission::withoutGlobalScopes()->where('tenant_id', $tenant->id)->delete();
         $service = new RolePermissionService();
 
         try {
@@ -97,6 +100,7 @@ class RolePermissionServiceTest extends TestCase
     public function test_read_only_tenant_owner_cannot_change_permission_matrix(): void
     {
         $tenant = Tenant::factory()->create();
+        RolePermission::withoutGlobalScopes()->where('tenant_id', $tenant->id)->delete();
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
         $plan = Plan::query()->create([
             'code' => 'role-permissions-read-only',
