@@ -4,6 +4,8 @@
     use Filament\Support\Enums\IconSize;
 @endphp
 
+@if (auth()->user()?->is_active && auth()->user()?->role === 'cashier')
+
 @once
 {{-- Inline on purpose: registering a FilamentAsset CSS file would require every
      consumer to run `php artisan filament:assets`, breaking the zero-config install. --}}
@@ -184,3 +186,5 @@
         </button>
     @endif
 </nav>
+
+@endif
