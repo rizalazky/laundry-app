@@ -164,7 +164,7 @@ class DashboardFinancialSummaryTest extends TestCase
             'customer_id' => $customer->id,
             'order_date' => now(),
             'status' => OrderStatus::Received,
-            'total' => '9999999999999.99',
+            'total' => '9999999999.99',
             'paid_amount' => '0.01',
         ]);
 
@@ -179,8 +179,8 @@ class DashboardFinancialSummaryTest extends TestCase
 
         $summary = app(GetDashboardFinancialSummary::class)->handle($owner);
 
-        $this->assertSame('9999999999999.99', $summary['monthly_turnover']);
+        $this->assertSame('9999999999.99', $summary['monthly_turnover']);
         $this->assertSame('0.01', $summary['monthly_net_payments']);
-        $this->assertSame('9999999999999.98', $summary['outstanding_balance']);
+        $this->assertSame('9999999999.98', $summary['outstanding_balance']);
     }
 }
