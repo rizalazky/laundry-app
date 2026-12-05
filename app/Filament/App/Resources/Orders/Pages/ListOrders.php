@@ -6,7 +6,6 @@ use App\Enums\OrderStatus;
 use App\Filament\App\Resources\Orders\OrderResource;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
-use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Database\Eloquent\Builder;
 
 class ListOrders extends ListRecords
@@ -20,36 +19,32 @@ class ListOrders extends ListRecords
         ];
     }
 
-    /**
-     * @return array<string, Tab>
-     */
-    public function getTabs(): array
+    protected function getTableQuery(): Builder
     {
-        $tabs = [
-            'all' => Tab::make('Semua Order'),
-        ];
+        $query = parent::getTableQuery();
 
-        foreach ([
-            OrderStatus::Received,
-            OrderStatus::Washing,
-            OrderStatus::Drying,
-            OrderStatus::Ironing,
-            OrderStatus::Packing,
-            OrderStatus::Ready,
-            OrderStatus::Completed,
-            OrderStatus::Cancelled,
-        ] as $status) {
-            $tabs[$status->value] = Tab::make($status->label())
-                ->modifyQueryUsing(
-                    fn (Builder $query): Builder => $query->where('status', $status->value),
-                );
+        $status = request()->query('status');
+
+        if (is_string($status) && ($orderStatus = OrderStatus::tryFrom($status)) !== null) {
+            $query->where('status', $orderStatus->value);
         }
 
-        return $tabs;
-    }
+        $activeStatuses = array_map(
+            fn (OrderStatus $orderStatus): string => $orderStatus->value,
+            array_filter(OrderStatus::cases(), fn (OrderStatus $orderStatus): bool => ! $orderStatus->isFinal()),
+        );
 
-    public function getDefaultActiveTab(): string|int|null
-    {
-        return 'all';
+        if (request()->query('overdue') === '1') {
+            $query->whereIn('status', $activeStatuses)
+                ->whereNotNull('due_at')
+                ->where('due_at', '<', now());
+        }
+
+        if (request()->query('due') === 'today') {
+            $query->whereIn('status', $activeStatuses)
+                ->whereBetween('due_at', [today()->startOfDay(), today()->endOfDay()]);
+        }
+
+        return $query;
     }
 }
