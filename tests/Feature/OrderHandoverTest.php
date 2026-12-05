@@ -158,10 +158,12 @@ class OrderHandoverTest extends TestCase
             'status' => CourierTaskStatus::Assigned,
         ]);
 
-        $this->expectException(DomainException::class);
-        $this->expectExceptionMessage('Tugas delivery harus diselesaikan');
-
-        app(CompleteOrderHandover::class)->handle($order, $this->cashier);
+        try {
+            app(CompleteOrderHandover::class)->handle($order, $this->cashier);
+            $this->fail('Handover seharusnya ditolak sebelum delivery selesai.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('Tugas delivery harus diselesaikan', $exception->getMessage());
+        }
 
         $this->assertSame(OrderStatus::Ready, $order->fresh()->status);
     }
