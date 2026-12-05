@@ -52,15 +52,18 @@ class OwnerFinanceManagementTest extends TestCase
         $foreignTenant = Tenant::factory()->create();
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 
-        $account = ChartOfAccount::query()->create(['tenant_id' => $tenant->id, 'code' => '1000', 'name' => 'Kas', 'account_type' => 'asset', 'is_system' => true, 'is_active' => true]);
-        $foreignAccount = ChartOfAccount::query()->create(['tenant_id' => $foreignTenant->id, 'code' => '1000', 'name' => 'Kas Asing', 'account_type' => 'asset', 'is_system' => true, 'is_active' => true]);
+        // New tenants are provisioned with the standard chart of accounts.
+        // Use tenant-specific custom codes so this test adds records rather than
+        // colliding with the default Kas (1000) and Bank (1010) accounts.
+        $account = ChartOfAccount::query()->create(['tenant_id' => $tenant->id, 'code' => '9900', 'name' => 'Kas Pengujian', 'account_type' => 'asset', 'is_system' => false, 'is_active' => true]);
+        $foreignAccount = ChartOfAccount::query()->create(['tenant_id' => $foreignTenant->id, 'code' => '9900', 'name' => 'Kas Asing', 'account_type' => 'asset', 'is_system' => false, 'is_active' => true]);
         $bank = BankAccount::query()->create(['tenant_id' => $tenant->id, 'coa_id' => $account->id, 'bank_name' => 'Bank Lokal', 'account_number' => '123456789', 'holder_name' => 'Pemilik', 'is_active' => true]);
         $foreignBank = BankAccount::query()->create(['tenant_id' => $foreignTenant->id, 'coa_id' => $foreignAccount->id, 'bank_name' => 'Bank Asing', 'account_number' => '987654321', 'holder_name' => 'Pemilik Asing', 'is_active' => true]);
 
         Filament::setCurrentPanel('owner');
         $this->actingAs($owner);
 
-        $this->assertSame([$account->id], ChartOfAccountResource::getEloquentQuery()->pluck('id')->all());
+        $this->assertContains($account->id, ChartOfAccountResource::getEloquentQuery()->pluck('id')->all());
         $this->assertSame([$bank->id], BankAccountResource::getEloquentQuery()->pluck('id')->all());
         $this->assertNotContains($foreignAccount->id, ChartOfAccountResource::getEloquentQuery()->pluck('id')->all());
         $this->assertNotContains($foreignBank->id, BankAccountResource::getEloquentQuery()->pluck('id')->all());

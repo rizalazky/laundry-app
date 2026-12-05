@@ -2,7 +2,9 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Owner\Pages\AccountingReports;
 use App\Filament\Owner\Pages\Dashboard;
+use App\Filament\Owner\Pages\ManualJournal;
 use App\Filament\Owner\Pages\RolePermissions;
 use App\Filament\App\Widgets\CompanyFinancialSummary;
 use App\Filament\App\Widgets\RecentOrderActivity;
@@ -56,6 +58,8 @@ class OwnerPanelProvider extends PanelProvider
             ->pages([
                 Dashboard::class,
                 RolePermissions::class,
+                AccountingReports::class,
+                ManualJournal::class,
             ])
             ->widgets([
                 CompanyFinancialSummary::class,
