@@ -24,6 +24,7 @@ class DefaultRolePermissionService
             'orders.create',
             'orders.update',
             'orders.payment',
+            'orders.cancel.request',
             'customers.view',
             'customers.manage',
             'services.view',

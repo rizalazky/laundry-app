@@ -151,8 +151,14 @@ class OrderCancellationRequestTest extends TestCase
         $this->grant($manager, 'orders.cancel.request');
         $this->grant($manager, 'orders.cancel');
 
+        $managerOrder = app(CreateOrder::class)->handle(
+            branch: $this->branch,
+            user: $this->cashier,
+            customerId: $this->customer->id,
+            items: [['service_id' => $this->service->id, 'quantity' => 1]],
+        );
         $managerRequest = app(ManageOrderCancellationRequest::class)->request(
-            $order,
+            $managerOrder,
             'Pengajuan alternatif dari manajer.',
             $manager,
         );
