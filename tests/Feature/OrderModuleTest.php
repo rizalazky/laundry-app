@@ -62,7 +62,7 @@ class OrderModuleTest extends TestCase
             $permissionSlugs[] = 'orders.payment';
         }
 
-        if (in_array($role, ['branch_manager', 'cashier', 'operator'], true)) {
+        if (in_array($role, ['branch_manager', 'operator'], true)) {
             $permissionSlugs[] = 'orders.update';
         }
 
@@ -448,12 +448,12 @@ class OrderModuleTest extends TestCase
         ]);
     }
 
-    public function test_status_can_be_changed_from_the_order_page_and_unpaid_completion_is_refused(): void
+    public function test_manager_can_change_production_status_from_the_order_page_and_unpaid_completion_is_refused(): void
     {
-        $cashier = $this->staff('cashier');
+        $manager = $this->staff('branch_manager');
         $operator = $this->staff('operator');
-        $order = $this->makeOrder(by: $cashier);
-        $this->actAsInPanel($cashier);
+        $order = $this->makeOrder(by: $manager);
+        $this->actAsInPanel($manager);
 
         $page = Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()]);
 
@@ -466,7 +466,7 @@ class OrderModuleTest extends TestCase
         $this->assertSame(OrderStatus::Washing, $order->fresh()->status);
 
         $washingLog = $order->statusLogs()->where('to_status', 'washing')->sole();
-        $this->assertSame($cashier->id, $washingLog->user_id);
+        $this->assertSame($manager->id, $washingLog->user_id);
         $this->assertSame($operator->id, $washingLog->worker_id);
         $this->assertSame('WASH-02', $washingLog->machine_code);
 
@@ -476,6 +476,26 @@ class OrderModuleTest extends TestCase
         $page->callAction('changeStatus', ['status' => 'completed'])
             ->assertNotified('Gagal');
         $this->assertSame(OrderStatus::Ready, $order->fresh()->status);
+    }
+
+    public function test_cashier_cannot_change_production_status_from_the_order_page(): void
+    {
+        $cashier = $this->staff('cashier');
+        $order = $this->makeOrder(by: $cashier);
+        $this->actAsInPanel($cashier);
+
+        Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
+            ->assertActionHidden('changeStatus');
+    }
+
+    public function test_order_tabs_read_the_tab_query_string_parameter(): void
+    {
+        $manager = $this->staff('branch_manager');
+        $this->actAsInPanel($manager);
+
+        Livewire::withQueryParams(['tab' => OrderStatus::Ready->value])
+            ->test(ListOrders::class)
+            ->assertSet('activeTab', OrderStatus::Ready->value);
     }
 
     public function test_branch_manager_cancels_an_unpaid_order_with_a_required_reason(): void
@@ -549,10 +569,10 @@ class OrderModuleTest extends TestCase
     public function test_status_change_rejects_a_production_worker_assigned_to_another_branch(): void
     {
         $otherBranch = Branch::factory()->for($this->tenant)->create(['code' => 'DGO']);
-        $cashier = $this->staff('cashier');
+        $manager = $this->staff('branch_manager');
         $foreignOperator = $this->staff('operator', $otherBranch);
-        $order = $this->makeOrder(by: $cashier);
-        $this->actAsInPanel($cashier);
+        $order = $this->makeOrder(by: $manager);
+        $this->actAsInPanel($manager);
 
         Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
             ->callAction('changeStatus', [

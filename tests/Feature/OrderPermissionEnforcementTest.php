@@ -33,6 +33,12 @@ class OrderPermissionEnforcementTest extends TestCase
         $user = User::factory()->for($this->tenant)->withRole('cashier')->create();
         $user->branches()->attach($this->branch);
 
+        // Keep this helper deterministic: withRole() may seed the default matrix.
+        RolePermission::query()
+            ->where('tenant_id', $this->tenant->id)
+            ->where('role', 'cashier')
+            ->delete();
+
         foreach ($slugs as $slug) {
             $permission = Permission::query()->firstOrCreate(
                 ['slug' => $slug],
@@ -125,8 +131,13 @@ class OrderPermissionEnforcementTest extends TestCase
         $this->grantPermission($user, 'orders.update');
         $this->grantPermission($user, 'orders.payment');
 
-        $this->assertTrue($gate->allows('changeStatus', $order));
+        $this->assertFalse($gate->allows('changeStatus', $order));
         $this->assertTrue($gate->allows('recordPayment', $order));
+        $this->assertFalse($gate->allows('completeHandover', $order));
+
+        $this->grantPermission($user, 'orders.handover');
+
+        $this->assertTrue($gate->allows('completeHandover', $order));
     }
 
     public function test_refund_and_cancellation_require_manager_role_and_explicit_permissions(): void

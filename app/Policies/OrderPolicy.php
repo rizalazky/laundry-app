@@ -52,8 +52,14 @@ class OrderPolicy
 
     public function changeStatus(User $user, Order $order): bool
     {
-        return $this->canAccessOrder($user, $order, self::TENANT_ROLES)
+        return $this->canAccessOrder($user, $order, ['tenant_owner', 'branch_manager', 'operator'])
             && $user->hasPermissionTo('orders.update');
+    }
+
+    public function completeHandover(User $user, Order $order): bool
+    {
+        return $this->canAccessOrder($user, $order, self::CASHIER_ROLES)
+            && $user->hasPermissionTo('orders.handover');
     }
 
     public function recordPayment(User $user, Order $order): bool
