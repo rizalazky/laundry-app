@@ -80,7 +80,7 @@ class CashierDashboardOverview extends Widget
             [
                 'label' => 'Daftar Order',
                 'description' => 'Cari dan proses order',
-                'url' => OrderResource::getUrl('index', ['tab' => 'all']),
+                'url' => OrderResource::getUrl('index'),
                 'icon' => 'heroicon-o-clipboard-document-list',
                 'primary' => false,
             ],
@@ -94,7 +94,7 @@ class CashierDashboardOverview extends Widget
             [
                 'label' => 'Siap Diambil',
                 'description' => 'Order menunggu pickup',
-                'url' => OrderResource::getUrl('index', ['tab' => OrderStatus::Ready->value]),
+                'url' => OrderResource::getUrl('index', ['status' => OrderStatus::Ready->value]),
                 'icon' => 'heroicon-o-shopping-bag',
                 'primary' => false,
             ],
