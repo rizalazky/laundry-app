@@ -22,17 +22,17 @@ return new class extends Migration
 
         $cashierPrerequisites = DB::table('permissions')
             ->whereIn('slug', ['orders.view', 'orders.payment'])
-            ->pluck('id');
+            ->pluck('id', 'slug');
 
-        if ($cashierPrerequisites->count() === 2) {
+        if (isset($cashierPrerequisites['orders.view'], $cashierPrerequisites['orders.payment'])) {
             $tenantIds = DB::table('role_permissions as view_permission')
                 ->join('role_permissions as payment_permission', function ($join): void {
                     $join->on('payment_permission.tenant_id', '=', 'view_permission.tenant_id')
                         ->on('payment_permission.role', '=', 'view_permission.role');
                 })
                 ->where('view_permission.role', 'cashier')
-                ->where('view_permission.permission_id', $cashierPrerequisites[0])
-                ->where('payment_permission.permission_id', $cashierPrerequisites[1])
+                ->where('view_permission.permission_id', $cashierPrerequisites['orders.view'])
+                ->where('payment_permission.permission_id', $cashierPrerequisites['orders.payment'])
                 ->pluck('view_permission.tenant_id')
                 ->unique();
 
@@ -49,17 +49,17 @@ return new class extends Migration
 
         $managerPrerequisites = DB::table('permissions')
             ->whereIn('slug', ['orders.view', 'orders.update'])
-            ->pluck('id');
+            ->pluck('id', 'slug');
 
-        if ($managerPrerequisites->count() === 2) {
+        if (isset($managerPrerequisites['orders.view'], $managerPrerequisites['orders.update'])) {
             $tenantIds = DB::table('role_permissions as view_permission')
                 ->join('role_permissions as update_permission', function ($join): void {
                     $join->on('update_permission.tenant_id', '=', 'view_permission.tenant_id')
                         ->on('update_permission.role', '=', 'view_permission.role');
                 })
                 ->where('view_permission.role', 'branch_manager')
-                ->where('view_permission.permission_id', $managerPrerequisites[0])
-                ->where('update_permission.permission_id', $managerPrerequisites[1])
+                ->where('view_permission.permission_id', $managerPrerequisites['orders.view'])
+                ->where('update_permission.permission_id', $managerPrerequisites['orders.update'])
                 ->pluck('view_permission.tenant_id')
                 ->unique();
 
