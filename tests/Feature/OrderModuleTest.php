@@ -502,18 +502,18 @@ class OrderModuleTest extends TestCase
 
         $this->actAsInPanel($cashier);
 
-        Livewire::withQueryParams(['status' => 'ready'])
-            ->test(ListOrders::class)
+        $this->get('/app/PUSAT/orders?status=ready')
+            ->assertOk()
             ->assertSee($ready->invoice_no)
             ->assertDontSee($received->invoice_no);
 
-        Livewire::withQueryParams(['overdue' => '1'])
-            ->test(ListOrders::class)
+        $this->get('/app/PUSAT/orders?overdue=1')
+            ->assertOk()
             ->assertSee($overdue->invoice_no)
             ->assertDontSee($dueToday->invoice_no);
 
-        Livewire::withQueryParams(['due' => 'today'])
-            ->test(ListOrders::class)
+        $this->get('/app/PUSAT/orders?due=today')
+            ->assertOk()
             ->assertSee($dueToday->invoice_no)
             ->assertDontSee($overdue->invoice_no);
     }
