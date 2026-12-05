@@ -14,6 +14,7 @@ class PermissionSeeder extends Seeder
             ['name' => 'Lihat Pesanan', 'slug' => 'orders.view', 'group' => 'Pesanan'],
             ['name' => 'Buat Pesanan', 'slug' => 'orders.create', 'group' => 'Pesanan'],
             ['name' => 'Ubah Status Pesanan', 'slug' => 'orders.update', 'group' => 'Pesanan'],
+            ['name' => 'Serahkan Pesanan ke Pelanggan', 'slug' => 'orders.handover', 'group' => 'Pesanan'],
             ['name' => 'Catat Pembayaran Pesanan', 'slug' => 'orders.payment', 'group' => 'Pesanan'],
             ['name' => 'Refund Pesanan', 'slug' => 'orders.refund', 'group' => 'Pesanan'],
             ['name' => 'Batalkan Pesanan', 'slug' => 'orders.cancel', 'group' => 'Pesanan'],

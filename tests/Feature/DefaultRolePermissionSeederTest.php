@@ -35,6 +35,12 @@ class DefaultRolePermissionSeederTest extends TestCase
 
         $this->assertDatabaseHas('role_permissions', [
             'tenant_id' => $tenant->getKey(),
+            'role' => 'cashier',
+            'permission_id' => Permission::query()->where('slug', 'orders.handover')->value('id'),
+        ]);
+
+        $this->assertDatabaseHas('role_permissions', [
+            'tenant_id' => $tenant->getKey(),
             'role' => 'operator',
             'permission_id' => Permission::query()->where('slug', 'workshop.queue.update')->value('id'),
         ]);

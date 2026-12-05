@@ -125,8 +125,13 @@ class OrderPermissionEnforcementTest extends TestCase
         $this->grantPermission($user, 'orders.update');
         $this->grantPermission($user, 'orders.payment');
 
-        $this->assertTrue($gate->allows('changeStatus', $order));
+        $this->assertFalse($gate->allows('changeStatus', $order));
         $this->assertTrue($gate->allows('recordPayment', $order));
+        $this->assertFalse($gate->allows('completeHandover', $order));
+
+        $this->grantPermission($user, 'orders.handover');
+
+        $this->assertTrue($gate->allows('completeHandover', $order));
     }
 
     public function test_refund_and_cancellation_require_manager_role_and_explicit_permissions(): void

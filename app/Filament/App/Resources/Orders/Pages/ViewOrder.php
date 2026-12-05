@@ -5,6 +5,7 @@ namespace App\Filament\App\Resources\Orders\Pages;
 use App\Actions\CourierTasks\CreateCourierTask;
 use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\ChangeOrderItemsStatus;
+use App\Actions\Orders\CompleteOrderHandover;
 use App\Actions\Orders\RecordPayment;
 use App\Actions\Orders\ManageOrderAdjustment;
 use App\Actions\Orders\ManageOrderPackages;
@@ -49,6 +50,7 @@ class ViewOrder extends ViewRecord
             $this->revokeTrackingAction(),
             $this->recordPaymentAction(),
             $this->startGatewayPaymentAction(),
+            $this->completeHandoverAction(),
             $this->changeStatusAction(),
             $this->requestCancellationAction(),
             $this->approveCancellationAction(),
@@ -632,6 +634,38 @@ class ViewOrder extends ViewRecord
                     user: Auth::user(),
                     note: trim($data['reason']),
                 ), 'Order dibatalkan');
+            });
+    }
+
+    private function completeHandoverAction(): Action
+    {
+        return Action::make('completeHandover')
+            ->label('Serahkan Pesanan')
+            ->icon('heroicon-o-check-circle')
+            ->color('success')
+            ->authorize('completeHandover')
+            ->visible(fn (Order $record): bool => $record->status === OrderStatus::Ready)
+            ->requiresConfirmation()
+            ->modalHeading('Konfirmasi Penyerahan Pesanan')
+            ->modalDescription('Pastikan seluruh cucian sudah diserahkan kepada pelanggan. Semua item harus siap, pembayaran harus lunas, dan tugas delivery harus selesai.')
+            ->action(function (Order $record): void {
+                try {
+                    $result = app(CompleteOrderHandover::class)->handle($record, Auth::user());
+
+                    $this->record->refresh();
+
+                    Notification::make()
+                        ->success()
+                        ->title('Pesanan berhasil diserahkan')
+                        ->body($result['updated'].' item ditandai selesai.')
+                        ->send();
+                } catch (DomainException $exception) {
+                    Notification::make()
+                        ->danger()
+                        ->title('Pesanan belum dapat diserahkan')
+                        ->body($exception->getMessage())
+                        ->send();
+                }
             });
     }
 
