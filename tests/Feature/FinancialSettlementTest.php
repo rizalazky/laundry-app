@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Accounting\CreateJournal;
 use App\Actions\Accounting\RecordBankTransfer;
 use App\Actions\Accounting\RecordFinancialSettlement;
 use App\Models\BankAccount;
@@ -22,6 +23,7 @@ class FinancialSettlementTest extends TestCase
     public function test_edc_settlement_records_gross_mdr_net_and_posts_balanced_journal(): void
     {
         [$tenant, $branch, $bank, $machine] = $this->makeEdcSetup();
+        $this->postClearingBalance($tenant, $branch, '1030', '100000.00');
 
         $settlement = app(RecordFinancialSettlement::class)->handle(
             tenantId: $tenant->id,
@@ -67,6 +69,7 @@ class FinancialSettlementTest extends TestCase
         $tenant = Tenant::factory()->create();
         $branch = Branch::factory()->for($tenant)->create(['is_workshop' => false]);
         $bank = $this->makeBankAccount($tenant);
+        $this->postClearingBalance($tenant, $branch, '1000', '250000.00');
 
         $settlement = app(RecordFinancialSettlement::class)->handle(
             tenantId: $tenant->id,
@@ -240,6 +243,7 @@ class FinancialSettlementTest extends TestCase
         $tenant = Tenant::factory()->create();
         $branch = Branch::factory()->for($tenant)->create(['is_workshop' => false]);
         $bank = $this->makeBankAccount($tenant);
+        $this->postClearingBalance($tenant, $branch, '1000', '10000.00');
         $revenueAccount = ChartOfAccount::withoutGlobalScope('tenant')
             ->where('tenant_id', $tenant->id)
             ->where('code', '4000')
@@ -266,6 +270,7 @@ class FinancialSettlementTest extends TestCase
     public function test_edc_settlement_rejects_a_custom_account_using_the_clearing_code(): void
     {
         [$tenant, $branch, $bank, $machine] = $this->makeEdcSetup();
+        $this->postClearingBalance($tenant, $branch, '1030', '100000.00');
         $clearingAccount = ChartOfAccount::withoutGlobalScope('tenant')
             ->where('tenant_id', $tenant->id)
             ->where('code', '1030')
@@ -315,6 +320,7 @@ class FinancialSettlementTest extends TestCase
     public function test_identical_edc_settlement_retry_returns_existing_record_and_journal(): void
     {
         [$tenant, $branch, $bank, $machine] = $this->makeEdcSetup();
+        $this->postClearingBalance($tenant, $branch, '1030', '100000.00');
         $action = app(RecordFinancialSettlement::class);
         $settledAt = now()->startOfSecond();
 
@@ -337,12 +343,13 @@ class FinancialSettlementTest extends TestCase
 
         $this->assertSame($first->id, $retry->id);
         $this->assertDatabaseCount('cash_settlements', 1);
-        $this->assertDatabaseCount('journals', 1);
+        $this->assertDatabaseCount('journals', 4);
     }
 
     public function test_identical_bank_statement_reference_retry_returns_existing_record_and_journal(): void
     {
         [$tenant, $branch, $bank, $machine] = $this->makeEdcSetup();
+        $this->postClearingBalance($tenant, $branch, '1030', '100000.00');
         $action = app(RecordFinancialSettlement::class);
         $arguments = [
             'tenantId' => $tenant->id,
@@ -368,6 +375,7 @@ class FinancialSettlementTest extends TestCase
     public function test_settlement_rejects_same_reference_with_conflicting_payload(): void
     {
         [$tenant, $branch, $bank, $machine] = $this->makeEdcSetup();
+        $this->postClearingBalance($tenant, $branch, '1030', '100000.00');
         $action = app(RecordFinancialSettlement::class);
         $settledAt = now()->startOfSecond();
 
@@ -395,7 +403,9 @@ class FinancialSettlementTest extends TestCase
     public function test_settlement_idempotency_is_scoped_to_tenant(): void
     {
         [$tenantA, $branchA, $bankA, $machineA] = $this->makeEdcSetup();
+        $this->postClearingBalance($tenantA, $branchA, '1030', '100000.00');
         [$tenantB, $branchB, $bankB, $machineB] = $this->makeEdcSetup();
+        $this->postClearingBalance($tenantB, $branchB, '1030', '100000.00');
         $action = app(RecordFinancialSettlement::class);
         $settledAt = now()->startOfSecond();
 
@@ -508,6 +518,25 @@ class FinancialSettlementTest extends TestCase
     /**
      * @return array{Tenant, Branch, BankAccount, EdcMachine}
      */
+    private function postClearingBalance(Tenant $tenant, Branch $branch, string $accountCode, string $amount): void
+    {
+        $offsetAccountCode = $accountCode === '1030' ? '1100' : '1010';
+
+        app(CreateJournal::class)->handle(
+            tenantId: $tenant->id,
+            branchId: $branch->id,
+            journalDate: now(),
+            referenceType: 'settlement_test_opening',
+            referenceId: crc32($accountCode.'-'.$branch->id),
+            description: 'Opening clearing balance '.$accountCode,
+            entries: [
+                ['account_code' => $accountCode, 'debit' => $amount, 'credit' => '0.00'],
+                ['account_code' => $offsetAccountCode, 'debit' => '0.00', 'credit' => $amount],
+            ],
+        );
+    }
+
+
     private function makeEdcSetup(): array
     {
         $tenant = Tenant::factory()->create();

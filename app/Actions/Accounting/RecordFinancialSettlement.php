@@ -163,20 +163,6 @@ class RecordFinancialSettlement
                     throw new DomainException('Settlement EDC hanya dapat dicatat untuk cabang outlet.');
                 }
 
-                $availableBalance = app(GetFinancialClearingBalance::class)->handle(
-                    tenantId: $tenantId,
-                    branchId: $branchId,
-                    sourceType: $sourceType,
-                );
-
-                if ($gross->isGreaterThan(BigDecimal::of($availableBalance))) {
-                    $accountLabel = $sourceType === CashSettlement::SOURCE_EDC ? 'saldo EDC belum diselesaikan' : 'saldo kas laci';
-                    throw new DomainException(
-                        'Nominal settlement melebihi '.$accountLabel.' yang tercatat. Saldo tersedia: Rp '
-                        .number_format((float) $availableBalance, 2, ',', '.').'.'
-                    );
-                }
-
                 $bank = BankAccount::withoutGlobalScope('tenant')
                     ->where('tenant_id', $tenantId)
                     ->where('is_active', true)
@@ -201,6 +187,20 @@ class RecordFinancialSettlement
                     if ($machine === null) {
                         throw new DomainException('Mesin EDC harus aktif, terdaftar pada cabang ini, dan terhubung ke rekening tujuan.');
                     }
+                }
+
+                $availableBalance = app(GetFinancialClearingBalance::class)->handle(
+                    tenantId: $tenantId,
+                    branchId: $branchId,
+                    sourceType: $sourceType,
+                );
+
+                if ($gross->isGreaterThan(BigDecimal::of($availableBalance))) {
+                    $accountLabel = $sourceType === CashSettlement::SOURCE_EDC ? 'saldo EDC belum diselesaikan' : 'saldo kas laci';
+                    throw new DomainException(
+                        'Nominal settlement melebihi '.$accountLabel.' yang tercatat. Saldo tersedia: Rp '
+                        .number_format((float) $availableBalance, 2, ',', '.').'.'
+                    );
                 }
 
                 $accounts = ChartOfAccount::withoutGlobalScope('tenant')
