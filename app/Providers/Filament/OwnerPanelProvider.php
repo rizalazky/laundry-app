@@ -6,6 +6,9 @@ use App\Filament\Auth\SharedTenantLogin;
 use App\Filament\App\Widgets\CompanyFinancialSummary;
 use App\Filament\App\Widgets\RecentOrderActivity;
 use App\Filament\App\Widgets\TodayAttendanceSummary;
+use App\Filament\App\Pages\Billing;
+use App\Filament\App\Pages\GeneralSettings;
+use App\Filament\App\Pages\PaymentGatewaySettings;
 use App\Filament\Owner\Pages\AccountingReports;
 use App\Filament\Owner\Pages\BusinessPerformance;
 use App\Filament\Owner\Pages\Dashboard;
@@ -78,6 +81,9 @@ class OwnerPanelProvider extends PanelProvider
                 AccountingReports::class,
                 BusinessPerformance::class,
                 ManualJournal::class,
+                Billing::class,
+                GeneralSettings::class,
+                PaymentGatewaySettings::class,
             ])
             ->widgets([
                 CompanyFinancialSummary::class,
