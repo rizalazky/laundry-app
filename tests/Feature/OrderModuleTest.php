@@ -503,7 +503,7 @@ class OrderModuleTest extends TestCase
         $this->actAsInPanel($cashier);
 
         $statusFilter = http_build_query([
-            'filters' => ['status' => ['values' => [OrderStatus::Ready->value]]],
+            'tableFilters' => ['status' => ['values' => [OrderStatus::Ready->value]]],
         ]);
         $this->get('/app/PUSAT/orders?' . $statusFilter)
             ->assertOk()
@@ -511,7 +511,7 @@ class OrderModuleTest extends TestCase
             ->assertDontSee($received->invoice_no);
 
         $overdueFilter = http_build_query([
-            'filters' => ['deadline' => ['value' => 'overdue']],
+            'tableFilters' => ['deadline' => ['value' => 'overdue']],
         ]);
         $this->get('/app/PUSAT/orders?' . $overdueFilter)
             ->assertOk()
@@ -519,7 +519,7 @@ class OrderModuleTest extends TestCase
             ->assertDontSee($dueToday->invoice_no);
 
         $dueTodayFilter = http_build_query([
-            'filters' => ['deadline' => ['value' => 'today']],
+            'tableFilters' => ['deadline' => ['value' => 'today']],
         ]);
         $this->get('/app/PUSAT/orders?' . $dueTodayFilter)
             ->assertOk()
@@ -533,7 +533,7 @@ class OrderModuleTest extends TestCase
         $this->actAsInPanel($cashier);
 
         Livewire::test(CashierDashboardOverview::class)
-            ->assertSee('filters')
+            ->assertSee('tableFilters')
             ->assertSee('deadline')
             ->assertSee('overdue')
             ->assertSee('today')
