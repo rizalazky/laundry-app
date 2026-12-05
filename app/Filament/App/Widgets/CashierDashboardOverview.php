@@ -80,7 +80,7 @@ class CashierDashboardOverview extends Widget
             [
                 'label' => 'Daftar Order',
                 'description' => 'Cari dan proses order',
-                'url' => OrderResource::getUrl('index'),
+                'url' => OrderResource::getUrl('index', ['tab' => 'all']),
                 'icon' => 'heroicon-o-clipboard-document-list',
                 'primary' => false,
             ],
