@@ -107,14 +107,14 @@ class CashSettlementResource extends Resource
                             }
 
                             try {
-                                $balance = app(\\App\\Actions\\Accounting\\GetFinancialClearingBalance::class)->handle(
+                                $balance = app(\App\Actions\Accounting\GetFinancialClearingBalance::class)->handle(
                                     tenantId: (int) Auth::user()?->tenant_id,
                                     branchId: (int) $branchId,
                                     sourceType: (string) $sourceType,
                                 );
 
                                 return 'Rp '.number_format((float) $balance, 2, ',', '.');
-                            } catch (\\DomainException $exception) {
+                            } catch (\DomainException $exception) {
                                 return $exception->getMessage();
                             }
                         })
