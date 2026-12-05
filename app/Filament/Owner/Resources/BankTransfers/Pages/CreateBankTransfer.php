@@ -1,18 +1,18 @@
 <?php
 
-namespace App\\Filament\\Owner\\Resources\\BankTransfers\\Pages;
+namespace App\Filament\Owner\Resources\BankTransfers\Pages;
 
-use App\\Actions\\Accounting\\RecordBankTransfer;
-use App\\Filament\\Owner\\Resources\\BankTransfers\\BankTransferResource;
-use App\\Models\\BankTransfer;
-use App\\Models\\User;
-use Carbon\\Carbon;
+use App\Actions\Accounting\RecordBankTransfer;
+use App\Filament\Owner\Resources\BankTransfers\BankTransferResource;
+use App\Models\BankTransfer;
+use App\Models\User;
+use Carbon\Carbon;
 use DomainException;
-use Filament\\Notifications\\Notification;
-use Filament\\Resources\\Pages\\CreateRecord;
-use Illuminate\\Database\\Eloquent\\Model;
-use Illuminate\\Support\\Facades\\Auth;
-use Illuminate\\Validation\\ValidationException;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\CreateRecord;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class CreateBankTransfer extends CreateRecord
 {

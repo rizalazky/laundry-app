@@ -1,17 +1,17 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Filament\\Owner\\Resources\\BankTransfers\\BankTransferResource;
-use App\\Models\\BankAccount;
-use App\\Models\\BankTransfer;
-use App\\Models\\Branch;
-use App\\Models\\ChartOfAccount;
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use Filament\\Facades\\Filament;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Tests\\TestCase;
+use App\Filament\Owner\Resources\BankTransfers\BankTransferResource;
+use App\Models\BankAccount;
+use App\Models\BankTransfer;
+use App\Models\Branch;
+use App\Models\ChartOfAccount;
+use App\Models\Tenant;
+use App\Models\User;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class OwnerBankTransferManagementTest extends TestCase
 {

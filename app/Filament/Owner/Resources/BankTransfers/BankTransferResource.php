@@ -1,22 +1,22 @@
 <?php
 
-namespace App\\Filament\\Owner\\Resources\\BankTransfers;
+namespace App\Filament\Owner\Resources\BankTransfers;
 
-use App\\Models\\BankAccount;
-use App\\Models\\BankTransfer;
-use App\\Models\\Branch;
+use App\Models\BankAccount;
+use App\Models\BankTransfer;
+use App\Models\Branch;
 use BackedEnum;
-use Filament\\Forms\\Components\\DateTimePicker;
-use Filament\\Forms\\Components\\Select;
-use Filament\\Forms\\Components\\TextInput;
-use Filament\\Resources\\Resource;
-use Filament\\Schemas\\Components\\Section;
-use Filament\\Schemas\\Schema;
-use Filament\\Tables\\Columns\\TextColumn;
-use Filament\\Tables\\Filters\\SelectFilter;
-use Filament\\Tables\\Table;
-use Illuminate\\Database\\Eloquent\\Builder;
-use Illuminate\\Support\\Facades\\Auth;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 use UnitEnum;
 
 class BankTransferResource extends Resource
@@ -139,8 +139,8 @@ class BankTransferResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index' => Pages\\ListBankTransfers::route('/'),
-            'create' => Pages\\CreateBankTransfer::route('/create'),
+            'index' => Pages\ListBankTransfers::route('/'),
+            'create' => Pages\CreateBankTransfer::route('/create'),
         ];
     }
 }

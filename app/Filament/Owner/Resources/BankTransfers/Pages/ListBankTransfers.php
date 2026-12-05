@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Filament\\Owner\\Resources\\BankTransfers\\Pages;
+namespace App\Filament\Owner\Resources\BankTransfers\Pages;
 
-use App\\Filament\\Owner\\Resources\\BankTransfers\\BankTransferResource;
-use Filament\\Actions\\CreateAction;
-use Filament\\Resources\\Pages\\ListRecords;
+use App\Filament\Owner\Resources\BankTransfers\BankTransferResource;
+use Filament\Actions\CreateAction;
+use Filament\Resources\Pages\ListRecords;
 
 class ListBankTransfers extends ListRecords
 {
