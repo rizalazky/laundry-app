@@ -1,24 +1,24 @@
 <?php
 
-namespace App\Models;
+namespace App\\Models;
 
-use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
-use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
-use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
-use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthenticationRecovery;
-use Filament\Models\Contracts\FilamentUser;
-use Filament\Models\Contracts\HasDefaultTenant;
-use Filament\Models\Contracts\HasTenants;
-use Filament\Panel;
-use Illuminate\Auth\MustVerifyEmail;
-use Illuminate\Contracts\Auth\MustVerifyEmail as MustVerifyEmailContract;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Foundation\Auth\User as Authenticatable;
-use Illuminate\Notifications\Notifiable;
-use Illuminate\Support\Collection;
+use Filament\\Auth\\MultiFactor\\App\\Contracts\\HasAppAuthentication;
+use Filament\\Auth\\MultiFactor\\App\\Contracts\\HasAppAuthenticationRecovery;
+use Filament\\Auth\\MultiFactor\\App\\Concerns\\InteractsWithAppAuthentication;
+use Filament\\Auth\\MultiFactor\\App\\Concerns\\InteractsWithAppAuthenticationRecovery;
+use Filament\\Models\\Contracts\\FilamentUser;
+use Filament\\Models\\Contracts\\HasDefaultTenant;
+use Filament\\Models\\Contracts\\HasTenants;
+use Filament\\Panel;
+use Illuminate\\Auth\\MustVerifyEmail;
+use Illuminate\\Contracts\\Auth\\MustVerifyEmail as MustVerifyEmailContract;
+use Illuminate\\Database\\Eloquent\\Factories\\HasFactory;
+use Illuminate\\Database\\Eloquent\\Model;
+use Illuminate\\Database\\Eloquent\\Relations\\BelongsTo;
+use Illuminate\\Database\\Eloquent\\Relations\\BelongsToMany;
+use Illuminate\\Foundation\\Auth\\User as Authenticatable;
+use Illuminate\\Notifications\\Notifiable;
+use Illuminate\\Support\\Collection;
 
 class User extends Authenticatable implements FilamentUser, HasDefaultTenant, HasTenants, HasAppAuthentication, HasAppAuthenticationRecovery, MustVerifyEmailContract
 {
@@ -56,11 +56,9 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
 
     public function branches(): BelongsToMany
     {
-        $relation = $this->belongsToMany(Branch::class)
+        return $this->belongsToMany(Branch::class)
             ->using(BranchUser::class)
             ->withPivot('tenant_id');
-
-        return $relation;
     }
 
     public function hasPermissionTo(string $permission): bool
@@ -92,6 +90,7 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
 
         return match ($panel->getId()) {
             'admin' => $this->role === 'super_admin',
+            'owner' => $this->role === 'tenant_owner' && $this->tenant_id !== null,
             'app' => in_array($this->role, ['tenant_owner', 'branch_manager', 'cashier', 'operator', 'courier'], true)
                 && $this->tenant_id !== null,
             default => false,
@@ -100,6 +99,25 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
 
     public function getTenants(Panel $panel): array|Collection
     {
+        if (! $this->is_active || $this->tenant_id === null) {
+            return collect();
+        }
+
+        if ($panel->getId() === 'owner') {
+            if ($this->role !== 'tenant_owner') {
+                return collect();
+            }
+
+            return Tenant::query()
+                ->whereKey($this->tenant_id)
+                ->where('is_active', true)
+                ->get();
+        }
+
+        if ($panel->getId() !== 'app') {
+            return collect();
+        }
+
         if ($this->role === 'tenant_owner') {
             return Branch::query()
                 ->where('tenant_id', $this->tenant_id)
@@ -115,11 +133,17 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
 
     public function canAccessTenant(Model $tenant): bool
     {
-        if (
-            ! $this->is_active
-            || $this->tenant_id === null
-            || (int) $tenant->tenant_id !== (int) $this->tenant_id
-        ) {
+        if (! $this->is_active || $this->tenant_id === null) {
+            return false;
+        }
+
+        if ($tenant instanceof Tenant) {
+            return $this->role === 'tenant_owner'
+                && (int) $tenant->getKey() === (int) $this->tenant_id
+                && (bool) $tenant->is_active;
+        }
+
+        if (! $tenant instanceof Branch || (int) $tenant->tenant_id !== (int) $this->tenant_id) {
             return false;
         }
 
