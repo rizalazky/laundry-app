@@ -35,7 +35,7 @@ class UnifiedTenantLoginController extends Controller
             'password' => $credentials['password'],
             'is_active' => true,
         ], $request->boolean('remember'))) {
-            return back()
+            return redirect()->route('login')
                 ->withErrors(['email' => 'Email atau password tidak sesuai.'])
                 ->onlyInput('email');
         }
@@ -55,7 +55,7 @@ class UnifiedTenantLoginController extends Controller
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return back()
+            return redirect()->route('login')
                 ->withErrors(['email' => 'Akun ini tidak memiliki akses ke portal tenant.'])
                 ->onlyInput('email');
         }
