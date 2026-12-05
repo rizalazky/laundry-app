@@ -24,6 +24,42 @@ class OwnerInvestorCapitalManagementTest extends TestCase
         $foreignTenant = Tenant::factory()->create();
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
         $staff = User::factory()->for($tenant)->withRole('branch_manager')->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $foreignBranch = Branch::factory()->for($foreignTenant)->create();
+        $investor = Investor::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'name' => 'Investor Lokal',
+            'capital_amount' => '1000000.00',
+            'share_percent' => '20.00',
+            'is_active' => true,
+        ]);
+        $foreignInvestor = Investor::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $foreignTenant->id,
+            'branch_id' => $foreignBranch->id,
+            'name' => 'Investor Asing',
+            'capital_amount' => '1000000.00',
+            'share_percent' => '20.00',
+            'is_active' => true,
+        ]);
+        ProfitSharing::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $tenant->id,
+            'investor_id' => $investor->id,
+            'period_month' => '2026-10',
+            'net_profit_base' => '100000.00',
+            'share_percent_snapshot' => '20.00',
+            'payout_amount' => '20000.00',
+            'status' => 'draft',
+        ]);
+        ProfitSharing::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $foreignTenant->id,
+            'investor_id' => $foreignInvestor->id,
+            'period_month' => '2026-10',
+            'net_profit_base' => '100000.00',
+            'share_percent_snapshot' => '20.00',
+            'payout_amount' => '20000.00',
+            'status' => 'draft',
+        ]);
 
         $this->actingAs($owner);
         $this->assertTrue(InvestorResource::canAccess());
@@ -31,8 +67,8 @@ class OwnerInvestorCapitalManagementTest extends TestCase
         $this->assertTrue(CapitalMovementResource::canAccess());
 
         Filament::setCurrentPanel('owner');
-        $this->assertSame($tenant->id, (int) InvestorResource::getEloquentQuery()->value('tenant_id'));
-        $this->assertSame($tenant->id, (int) ProfitSharingResource::getEloquentQuery()->value('tenant_id'));
+        $this->assertSame([$investor->id], InvestorResource::getEloquentQuery()->pluck('id')->all());
+        $this->assertSame([$investor->id], ProfitSharingResource::getEloquentQuery()->pluck('investor_id')->all());
 
         $this->actingAs($staff);
         $this->assertFalse(InvestorResource::canAccess());
@@ -74,7 +110,7 @@ class OwnerInvestorCapitalManagementTest extends TestCase
             ->where('reference_type', 'capital_movement')->where('reference_id', $prive->id)->with('entries.account')->firstOrFail();
 
         $this->assertSame('modal_in', $capital->type);
-        $this->assertSame('5000000.00', $capitalJournal->entries->sum('debit') > 0 ? $capitalJournal->entries->firstWhere('account.code', '1000')->debit : '0.00');
+        $this->assertSame('5000000.00', $capitalJournal->entries->firstWhere('account.code', '1000')->debit);
         $this->assertSame('3000', $capitalJournal->entries->firstWhere('account.code', '3000')->account->code);
         $this->assertSame('prive_out', $prive->type);
         $this->assertSame('750000.00', $priveJournal->entries->firstWhere('account.code', '3100')->debit);
