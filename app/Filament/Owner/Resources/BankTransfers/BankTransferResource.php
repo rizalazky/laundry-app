@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Filament\Owner\Resources\BankTransfers;
+
+use App\Models\BankAccount;
+use App\Models\BankTransfer;
+use App\Models\Branch;
+use BackedEnum;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
+use UnitEnum;
+
+class BankTransferResource extends Resource
+{
+    protected static ?string $model = BankTransfer::class;
+    protected static bool $isScopedToTenant = false;
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-arrows-right-left';
+    protected static string|UnitEnum|null $navigationGroup = 'Keuangan & Laporan';
+    protected static ?int $navigationSort = 12;
+    protected static ?string $navigationLabel = 'Transfer Antar Bank';
+    protected static ?string $modelLabel = 'Transfer Bank';
+    protected static ?string $pluralModelLabel = 'Transfer Antar Bank';
+
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        return $user !== null && $user->role === 'tenant_owner' && $user->is_active
+            && $user->tenant_id !== null && $user->hasPermissionTo('finance.view');
+    }
+
+    public static function canCreate(): bool
+    {
+        return static::canAccess() && (Auth::user()?->hasPermissionTo('finance.manage') ?? false);
+    }
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->where('tenant_id', Auth::user()?->tenant_id)
+            ->with(['branch', 'sourceBank', 'destinationBank', 'creator'])
+            ->latest('transferred_at');
+    }
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema->components([
+            Section::make('Detail Transfer')
+                ->description('Pindahkan saldo antar rekening milik perusahaan. Jurnal debit-kredit akan dibuat otomatis.')
+                ->columns(2)
+                ->schema([
+                    Select::make('source_bank_id')
+                        ->label('Rekening Sumber')
+                        ->options(fn (): array => BankAccount::query()
+                            ->where('is_active', true)
+                            ->with('account')
+                            ->orderBy('bank_name')
+                            ->get()
+                            ->mapWithKeys(fn (BankAccount $bank): array => [
+                                $bank->getKey() => $bank->bank_name.' — '.$bank->account_number,
+                            ])->all())
+                        ->searchable()
+                        ->required()
+                        ->live(),
+                    Select::make('destination_bank_id')
+                        ->label('Rekening Tujuan')
+                        ->options(fn (): array => BankAccount::query()
+                            ->where('is_active', true)
+                            ->with('account')
+                            ->orderBy('bank_name')
+                            ->get()
+                            ->mapWithKeys(fn (BankAccount $bank): array => [
+                                $bank->getKey() => $bank->bank_name.' — '.$bank->account_number,
+                            ])->all())
+                        ->searchable()
+                        ->different('source_bank_id')
+                        ->required(),
+                    Select::make('branch_id')
+                        ->label('Cabang (Opsional)')
+                        ->helperText('Kosongkan jika transfer merupakan aktivitas keuangan tingkat perusahaan.')
+                        ->options(fn (): array => Branch::query()
+                            ->where('is_active', true)
+                            ->orderBy('name')
+                            ->pluck('name', 'id')
+                            ->all())
+                        ->searchable()
+                        ->nullable(),
+                    TextInput::make('amount')
+                        ->label('Nominal Transfer')
+                        ->numeric()
+                        ->minValue(0.01)
+                        ->step('0.01')
+                        ->prefix('Rp')
+                        ->required(),
+                    TextInput::make('reference_number')
+                        ->label('Nomor Referensi / Bukti Transfer')
+                        ->helperText('Wajib diisi untuk mencegah pencatatan transfer ganda.')
+                        ->maxLength(100)
+                        ->required(),
+                    DateTimePicker::make('transferred_at')
+                        ->label('Tanggal Transfer')
+                        ->default(now())
+                        ->required(),
+                ]),
+        ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                TextColumn::make('transferred_at')->label('Tanggal')->dateTime('d M Y H:i')->sortable(),
+                TextColumn::make('branch.name')->label('Cabang')->placeholder('Perusahaan')->sortable(),
+                TextColumn::make('sourceBank.bank_name')->label('Dari Bank'),
+                TextColumn::make('sourceBank.account_number')->label('Rekening Sumber'),
+                TextColumn::make('destinationBank.bank_name')->label('Ke Bank'),
+                TextColumn::make('destinationBank.account_number')->label('Rekening Tujuan'),
+                TextColumn::make('amount')->label('Nominal')->money('IDR')->sortable(),
+                TextColumn::make('reference_number')->label('Referensi')->searchable(),
+                TextColumn::make('creator.name')->label('Dicatat Oleh')->placeholder('System'),
+            ])
+            ->filters([
+                SelectFilter::make('branch_id')
+                    ->label('Cabang')
+                    ->options(fn (): array => Branch::query()->orderBy('name')->pluck('name', 'id')->all())
+                    ->placeholder('Semua cabang / perusahaan'),
+            ]);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => Pages\ListBankTransfers::route('/'),
+            'create' => Pages\CreateBankTransfer::route('/create'),
+        ];
+    }
+}
