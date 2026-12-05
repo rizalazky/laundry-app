@@ -151,4 +151,36 @@ class DashboardFinancialSummaryTest extends TestCase
         ], $summary);
     }
 
+    public function test_dashboard_summary_preserves_decimal_strings_for_large_financial_totals(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $customer = Customer::factory()->create(['tenant_id' => $tenant->id]);
+
+        $order = Order::factory()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'customer_id' => $customer->id,
+            'order_date' => now(),
+            'status' => OrderStatus::Received,
+            'total' => '9999999999999.99',
+            'paid_amount' => '0.01',
+        ]);
+
+        Payment::factory()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'order_id' => $order->id,
+            'type' => PaymentType::Payment,
+            'amount' => '0.01',
+            'paid_at' => now(),
+        ]);
+
+        $summary = app(GetDashboardFinancialSummary::class)->handle($owner);
+
+        $this->assertSame('9999999999999.99', $summary['monthly_turnover']);
+        $this->assertSame('0.01', $summary['monthly_net_payments']);
+        $this->assertSame('9999999999999.98', $summary['outstanding_balance']);
+    }
 }
