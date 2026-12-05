@@ -58,6 +58,20 @@ class OwnerPanelProvider extends PanelProvider
             ])
             ->viteTheme('resources/css/filament/app/theme.css')
             ->discoverResources(in: app_path('Filament/Owner/Resources'), for: 'App\\Filament\\Owner\\Resources')
+            ->resources([
+                \\App\\Filament\\App\\Resources\\ActivityLogs\\ActivityLogResource::class,
+                \\App\\Filament\\App\\Resources\\AffiliateReferrals\\AffiliateReferralResource::class,
+                \\App\\Filament\\App\\Resources\\CourierTasks\\CourierTaskResource::class,
+                \\App\\Filament\\App\\Resources\\MassInvoiceSchedules\\MassInvoiceScheduleResource::class,
+                \\App\\Filament\\App\\Resources\\MassInvoices\\MassInvoiceResource::class,
+                \\App\\Filament\\App\\Resources\\Orders\\OrderResource::class,
+                \\App\\Filament\\App\\Resources\\PaymentMethods\\PaymentMethodResource::class,
+                \\App\\Filament\\App\\Resources\\Promos\\PromoResource::class,
+                \\App\\Filament\\App\\Resources\\RaffleTickets\\RaffleTicketResource::class,
+                \\App\\Filament\\App\\Resources\\Raffles\\RaffleResource::class,
+                \\App\\Filament\\App\\Resources\\Services\\ServiceResource::class,
+                \\App\\Filament\\App\\Resources\\Vouchers\\VoucherResource::class,
+            ])
             ->pages([
                 Dashboard::class,
                 RolePermissions::class,
