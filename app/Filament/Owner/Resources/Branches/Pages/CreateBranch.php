@@ -1,10 +1,16 @@
 <?php
 
-namespace App\Filament\Owner\Resources\Branches\Pages;
+namespace App\\Filament\\Owner\\Resources\\Branches\\Pages;
 
-use App\Filament\Owner\Resources\Branches\BranchResource;
-use Filament\Resources\Pages\CreateRecord;
-use Illuminate\Support\Facades\Auth;
+use App\\Filament\\Owner\\Resources\\Branches\\BranchResource;
+use App\\Models\\Branch;
+use App\\Models\\Tenant;
+use App\\Services\\EntitlementService;
+use Filament\\Resources\\Pages\\CreateRecord;
+use Illuminate\\Database\\Eloquent\\Model;
+use Illuminate\\Support\\Facades\\Auth;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Facades\\Gate;
 
 class CreateBranch extends CreateRecord
 {
@@ -15,17 +21,32 @@ class CreateBranch extends CreateRecord
         $data['tenant_id'] = Auth::user()->tenant_id;
         $data['is_workshop'] = (bool) $data['is_workshop'];
 
-        unset($data['workshop_ids']);
-
         return $data;
     }
 
-    protected function afterCreate(): void
+    protected function handleRecordCreation(array $data): Model
     {
-        $workshopIds = $this->data['workshop_ids'] ?? [];
+        Gate::authorize('create', Branch::class);
 
-        if (! $this->record->is_workshop) {
-            $this->record->syncWorkshops($workshopIds);
-        }
+        $user = Auth::user();
+        $workshopIds = $data['workshop_ids'] ?? [];
+        unset($data['workshop_ids']);
+
+        return DB::transaction(function () use ($user, $data, $workshopIds): Branch {
+            $tenant = Tenant::query()
+                ->whereKey($user->tenant_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            app(EntitlementService::class)->assertCanCreateBranch($tenant);
+
+            $branch = $tenant->branches()->create($data);
+
+            if (! $branch->is_workshop) {
+                $branch->syncWorkshops($workshopIds);
+            }
+
+            return $branch;
+        });
     }
 }
