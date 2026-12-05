@@ -18,7 +18,7 @@ class ListOrders extends ListRecords
     }
 
     /**
-     * @return array<never>
+     * @return array
      */
     public function getTabs(): array
     {
