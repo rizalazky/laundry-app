@@ -11,7 +11,11 @@ class EditBranch extends EditRecord
 
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        $data['workshop_ids'] = $this->record->workshops()->pluck('branches.id')->all();
+        $data['workshop_ids'] = $this->record->workshops()
+            ->where('branches.is_active', true)
+            ->pluck('branches.id')
+            ->all();
+        $data['default_workshop_id'] = $this->record->defaultWorkshop()->value('branches.id');
 
         return $data;
     }
