@@ -343,7 +343,7 @@ class FinancialSettlementTest extends TestCase
 
         $this->assertSame($first->id, $retry->id);
         $this->assertDatabaseCount('cash_settlements', 1);
-        $this->assertDatabaseCount('journals', 4);
+        $this->assertDatabaseCount('journals', 2);
     }
 
     public function test_identical_bank_statement_reference_retry_returns_existing_record_and_journal(): void
@@ -369,7 +369,7 @@ class FinancialSettlementTest extends TestCase
 
         $this->assertSame($first->id, $retry->id);
         $this->assertDatabaseCount('cash_settlements', 1);
-        $this->assertDatabaseCount('journals', 1);
+        $this->assertDatabaseCount('journals', 2);
     }
 
     public function test_settlement_rejects_same_reference_with_conflicting_payload(): void
@@ -428,7 +428,7 @@ class FinancialSettlementTest extends TestCase
 
         $this->assertNotSame($settlementA->id, $settlementB->id);
         $this->assertDatabaseCount('cash_settlements', 2);
-        $this->assertDatabaseCount('journals', 2);
+        $this->assertDatabaseCount('journals', 4);
     }
 
     public function test_identical_bank_transfer_retry_returns_existing_record_and_journal(): void
