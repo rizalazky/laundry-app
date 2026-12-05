@@ -56,11 +56,9 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
 
     public function branches(): BelongsToMany
     {
-        $relation = $this->belongsToMany(Branch::class)
+        return $this->belongsToMany(Branch::class)
             ->using(BranchUser::class)
             ->withPivot('tenant_id');
-
-        return $relation;
     }
 
     public function hasPermissionTo(string $permission): bool
@@ -92,6 +90,7 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
 
         return match ($panel->getId()) {
             'admin' => $this->role === 'super_admin',
+            'owner' => $this->role === 'tenant_owner' && $this->tenant_id !== null,
             'app' => in_array($this->role, ['tenant_owner', 'branch_manager', 'cashier', 'operator', 'courier'], true)
                 && $this->tenant_id !== null,
             default => false,
@@ -100,6 +99,25 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
 
     public function getTenants(Panel $panel): array|Collection
     {
+        if (! $this->is_active || $this->tenant_id === null) {
+            return collect();
+        }
+
+        if ($panel->getId() === 'owner') {
+            if ($this->role !== 'tenant_owner') {
+                return collect();
+            }
+
+            return Tenant::query()
+                ->whereKey($this->tenant_id)
+                ->where('is_active', true)
+                ->get();
+        }
+
+        if ($panel->getId() !== 'app') {
+            return collect();
+        }
+
         if ($this->role === 'tenant_owner') {
             return Branch::query()
                 ->where('tenant_id', $this->tenant_id)
@@ -115,11 +133,17 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
 
     public function canAccessTenant(Model $tenant): bool
     {
-        if (
-            ! $this->is_active
-            || $this->tenant_id === null
-            || (int) $tenant->tenant_id !== (int) $this->tenant_id
-        ) {
+        if (! $this->is_active || $this->tenant_id === null) {
+            return false;
+        }
+
+        if ($tenant instanceof Tenant) {
+            return $this->role === 'tenant_owner'
+                && (int) $tenant->getKey() === (int) $this->tenant_id
+                && (bool) $tenant->is_active;
+        }
+
+        if (! $tenant instanceof Branch || (int) $tenant->tenant_id !== (int) $this->tenant_id) {
             return false;
         }
 

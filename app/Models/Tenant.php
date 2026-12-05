@@ -2,13 +2,15 @@
 
 namespace App\Models;
 
+use Filament\Models\Contracts\HasCurrentTenantLabel;
+use Filament\Models\Contracts\HasName;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
-class Tenant extends Model
+class Tenant extends Model implements HasName, HasCurrentTenantLabel
 {
     use HasFactory, SoftDeletes;
 
@@ -44,6 +46,16 @@ class Tenant extends Model
             'is_active' => 'boolean',
             'general_settings' => 'array',
         ];
+    }
+
+    public function getFilamentName(): string
+    {
+        return $this->name;
+    }
+
+    public function getCurrentTenantLabel(): string
+    {
+        return 'Perusahaan Aktif';
     }
 
     /**
