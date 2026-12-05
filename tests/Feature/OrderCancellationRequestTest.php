@@ -109,7 +109,7 @@ class OrderCancellationRequestTest extends TestCase
         $this->assertSame(OrderCancellationRequest::STATUS_APPROVED, $approved->status);
         $this->assertSame($manager->id, $approved->reviewed_by);
         $this->assertSame(OrderStatus::Cancelled, $order->fresh()->status);
-        $this->assertSame('Disetujui: Pelanggan berubah pikiran.', $order->fresh()->cancel_reason);
+        $this->assertSame('Pelanggan berubah pikiran.', $order->fresh()->cancel_reason);
     }
 
     public function test_manager_can_reject_request_without_changing_order_status(): void

@@ -92,7 +92,7 @@ class ManageOrderCancellationRequest
                 order: $order,
                 to: OrderStatus::Cancelled,
                 user: $actor,
-                note: 'Disetujui: '.$request->reason,
+                note: $request->reason,
             );
 
             $request->forceFill([
