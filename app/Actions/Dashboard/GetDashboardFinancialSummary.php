@@ -75,6 +75,6 @@ class GetDashboardFinancialSummary
     private function normalizeAmount(string|int|float|null $amount): string
     {
         return (string) BigDecimal::of((string) ($amount ?? '0'))
-            ->toScale(2, RoundingMode::HALF_UP);
+            ->toScale(2, RoundingMode::HalfUp);
     }
 }
