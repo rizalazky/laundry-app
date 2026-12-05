@@ -115,6 +115,7 @@ class OrdersTable
                     ->icon('heroicon-o-printer')
                     ->url(fn (Order $record): string => route('orders.receipt', $record))
                     ->openUrlInNewTab(),
-            ]);
+            ])
+            ->stackedOnMobile();
     }
 }
