@@ -20,7 +20,7 @@
                 <p class="mt-2 text-3xl font-bold tabular-nums text-danger-800 dark:text-danger-200">{{ number_format($metrics['overdue']) }}</p>
                 <p class="mt-1 text-xs text-danger-700/80 dark:text-danger-300/80">Melewati estimasi selesai</p>
             </a>
-            <a href="{{ \App\Filament\App\Resources\Orders\OrderResource::getUrl('index', ['tab' => 'all']) }}" class="rounded-xl border border-warning-200 bg-warning-50 p-4 transition hover:bg-warning-100 dark:border-warning-900 dark:bg-warning-950/30 dark:hover:bg-warning-950/50">
+            <a href="{{ \App\Filament\App\Resources\Orders\OrderResource::getUrl('index', ['due' => 'today']) }}" class="rounded-xl border border-warning-200 bg-warning-50 p-4 transition hover:bg-warning-100 dark:border-warning-900 dark:bg-warning-950/30 dark:hover:bg-warning-950/50">
                 <p class="text-sm font-medium text-warning-700 dark:text-warning-300">Harus Selesai Hari Ini</p>
                 <p class="mt-2 text-3xl font-bold tabular-nums text-warning-800 dark:text-warning-200">{{ number_format($metrics['dueToday']) }}</p>
                 <p class="mt-1 text-xs text-warning-700/80 dark:text-warning-300/80">Jatuh tempo hari ini</p>
