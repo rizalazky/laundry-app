@@ -58,7 +58,7 @@ class OwnerPanelProvider extends PanelProvider
             ->pages([
                 Dashboard::class,
                 RolePermissions::class,
-                AccountingReports::class,
+                AccountingReports::class,\n                BusinessPerformance::class,
                 ManualJournal::class,
             ])
             ->widgets([
