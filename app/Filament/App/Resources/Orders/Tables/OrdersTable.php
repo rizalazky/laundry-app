@@ -134,7 +134,7 @@ class OrdersTable
                                 ->where('due_at', '<', now()),
                             'today' => $query
                                 ->whereIn('status', $activeStatuses)
-                                ->whereBetween('due_at', [today()->startOfDay(), today()->endOfDay()]),
+                                ->whereBetween('due_at', [now(), today()->endOfDay()]),
                             default => $query,
                         };
                     }),
