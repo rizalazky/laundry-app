@@ -30,7 +30,7 @@
                 <p class="mt-2 text-3xl font-bold tabular-nums text-primary-800 dark:text-primary-200">{{ number_format($metrics['newToday']) }}</p>
                 <p class="mt-1 text-xs text-primary-700/80 dark:text-primary-300/80">Diterima hari ini</p>
             </a>
-            <a href="{{ \App\Filament\App\Resources\Orders\OrderResource::getUrl('index', ['activeTab' => 'ready']) }}" class="rounded-xl border border-success-200 bg-success-50 p-4 transition hover:bg-success-100 dark:border-success-900 dark:bg-success-950/30 dark:hover:bg-success-950/50">
+            <a href="{{ \App\Filament\App\Resources\Orders\OrderResource::getUrl('index', ['tab' => 'ready']) }}" class="rounded-xl border border-success-200 bg-success-50 p-4 transition hover:bg-success-100 dark:border-success-900 dark:bg-success-950/30 dark:hover:bg-success-950/50">
                 <p class="text-sm font-medium text-success-700 dark:text-success-300">Siap Diambil</p>
                 <p class="mt-2 text-3xl font-bold tabular-nums text-success-800 dark:text-success-200">{{ number_format($metrics['ready']) }}</p>
                 <p class="mt-1 text-xs text-success-700/80 dark:text-success-300/80">Menunggu pelanggan</p>
