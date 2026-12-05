@@ -44,6 +44,7 @@ class DefaultRolePermissionService
             'orders.view',
             'orders.create',
             'orders.payment',
+            'orders.cancel.request',
             'customers.view',
             'customers.manage',
             'memberships.view',
