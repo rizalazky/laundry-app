@@ -91,25 +91,4 @@
         </div>
     </x-filament::section>
 
-    <nav aria-label="Navigasi kasir" class="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 px-2 pt-2 pb-[env(safe-area-inset-bottom)] shadow-lg backdrop-blur dark:border-gray-800 dark:bg-gray-950/95 md:hidden">
-        <div class="mx-auto grid max-w-lg grid-cols-5 items-end gap-1">
-            @foreach ($navigation as $item)
-                <a href="{{ $item['url'] }}" @class([
-                    'flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-medium transition',
-                    'text-primary-600 dark:text-primary-400' => $item['active'] && empty($item['primary']),
-                    'text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-900' => ! $item['active'] && empty($item['primary']),
-                    'text-white' => ! empty($item['primary']),
-                ])>
-                    @if (! empty($item['primary']))
-                        <span class="-mt-6 flex size-12 items-center justify-center rounded-full bg-primary-600 shadow-lg ring-4 ring-white dark:ring-gray-950">
-                            <x-filament::icon :icon="$item['icon']" class="size-6" />
-                        </span>
-                    @else
-                        <x-filament::icon :icon="$item['icon']" class="size-5" />
-                    @endif
-                    <span>{{ $item['label'] }}</span>
-                </a>
-            @endforeach
-        </div>
-    </nav>
 </div>
