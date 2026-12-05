@@ -8,6 +8,9 @@ use App\Filament\App\Pages\CourierDashboard;
 use App\Filament\App\Pages\Dashboard;
 use App\Filament\App\Pages\GeneralSettings;
 use App\Filament\App\Pages\ProductionDashboard;
+use App\Filament\App\Pages\PointOfSale;
+use App\Filament\App\Resources\Customers\CustomerResource;
+use App\Filament\App\Resources\Orders\OrderResource;
 use App\Filament\App\Pages\Tenancy\EditBranchProfile;
 use App\Filament\App\Pages\Tenancy\RegisterBranch;
 use App\Filament\Auth\EditUserProfile;
@@ -71,20 +74,20 @@ class AppPanelProvider extends PanelProvider
                         MobileBottomNavItem::make('Pelanggan')
                             ->icon('heroicon-o-users')
                             ->activeIcon('heroicon-s-users')
-                            ->url(fn (): string => \\App\\Filament\\App\\Resources\\Customers\\CustomerResource::getUrl('index'))
-                            ->isActive(fn (): bool => url()->current() === url(\\App\\Filament\\App\\Resources\\Customers\\CustomerResource::getUrl('index')))
+                            ->url(fn (): string => CustomerResource::getUrl('index'))
+                            ->isActive(fn (): bool => url()->current() === url(CustomerResource::getUrl('index')))
                             ->visible(fn (): bool => auth()->user()?->is_active === true && auth()->user()?->role === 'cashier'),
                         MobileBottomNavItem::make('Kasir')
                             ->icon('heroicon-o-plus-circle')
                             ->activeIcon('heroicon-s-plus-circle')
-                            ->url(fn (): string => \\App\\Filament\\App\\Pages\\PointOfSale::getUrl())
-                            ->isActive(fn (): bool => url()->current() === url(\\App\\Filament\\App\\Pages\\PointOfSale::getUrl()))
+                            ->url(fn (): string => PointOfSale::getUrl())
+                            ->isActive(fn (): bool => url()->current() === url(PointOfSale::getUrl()))
                             ->visible(fn (): bool => auth()->user()?->is_active === true && auth()->user()?->role === 'cashier'),
                         MobileBottomNavItem::make('Order')
                             ->icon('heroicon-o-clipboard-document-list')
                             ->activeIcon('heroicon-s-clipboard-document-list')
-                            ->url(fn (): string => \\App\\Filament\\App\\Resources\\Orders\\OrderResource::getUrl('index'))
-                            ->isActive(fn (): bool => url()->current() === url(\\App\\Filament\\App\\Resources\\Orders\\OrderResource::getUrl('index')))
+                            ->url(fn (): string => OrderResource::getUrl('index'))
+                            ->isActive(fn (): bool => url()->current() === url(OrderResource::getUrl('index')))
                             ->visible(fn (): bool => auth()->user()?->is_active === true && auth()->user()?->role === 'cashier'),
                     ])
                     ->moreButtonLabel('Lainnya'),
