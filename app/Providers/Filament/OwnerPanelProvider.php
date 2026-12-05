@@ -2,13 +2,15 @@
 
 namespace App\Providers\Filament;
 
-use App\Filament\Owner\Pages\AccountingReports;
-use App\Filament\Owner\Pages\Dashboard;
-use App\Filament\Owner\Pages\ManualJournal;
-use App\Filament\Owner\Pages\RolePermissions;
 use App\Filament\App\Widgets\CompanyFinancialSummary;
 use App\Filament\App\Widgets\RecentOrderActivity;
 use App\Filament\App\Widgets\TodayAttendanceSummary;
+use App\Filament\Owner\Pages\AccountingReports;
+use App\Filament\Owner\Pages\BusinessPerformance;
+use App\Filament\Owner\Pages\Dashboard;
+use App\Filament\Owner\Pages\ManualJournal;
+use App\Filament\Owner\Pages\RolePermissions;
+use App\Filament\Owner\Widgets\OutletAccountSummary;
 use App\Http\Middleware\EnsureTenantOwnerEmailIsVerified;
 use App\Models\Tenant;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
@@ -59,12 +61,14 @@ class OwnerPanelProvider extends PanelProvider
                 Dashboard::class,
                 RolePermissions::class,
                 AccountingReports::class,
+                BusinessPerformance::class,
                 ManualJournal::class,
             ])
             ->widgets([
                 CompanyFinancialSummary::class,
                 TodayAttendanceSummary::class,
                 RecentOrderActivity::class,
+                OutletAccountSummary::class,
             ])
             ->middleware([
                 EncryptCookies::class,
