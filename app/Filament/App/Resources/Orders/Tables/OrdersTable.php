@@ -33,13 +33,15 @@ class OrdersTable
                     ->label('No. HP')
                     ->searchable()
                     ->copyable()
-                    ->placeholder('—'),
+                    ->placeholder('—')
+                    ->visibleFrom('md'),
 
                 TextColumn::make('order_source')
                     ->label('Sumber Order')
                     ->badge()
                     ->formatStateUsing(fn (OrderSource $state): string => $state->label())
-                    ->color('gray'),
+                    ->color('gray')
+                    ->visibleFrom('md'),
 
                 TextColumn::make('status')
                     ->label('Status')
@@ -61,13 +63,15 @@ class OrdersTable
                         'Sesuai Jadwal' => 'success',
                         'Tanpa Tenggat' => 'gray',
                         default => 'gray',
-                    }),
+                    })
+                    ->visibleFrom('md'),
 
                 TextColumn::make('payment_status')
                     ->label('Pembayaran')
                     ->badge()
                     ->formatStateUsing(fn (PaymentStatus $state): string => $state->label())
-                    ->color(fn (PaymentStatus $state): string => $state->color()),
+                    ->color(fn (PaymentStatus $state): string => $state->color())
+                    ->visibleFrom('md'),
 
                 TextColumn::make('total')
                     ->label('Total')
@@ -76,17 +80,20 @@ class OrdersTable
 
                 TextColumn::make('paid_amount')
                     ->label('Dibayar')
-                    ->money('IDR', locale: 'id'),
+                    ->money('IDR', locale: 'id')
+                    ->visibleFrom('md'),
 
                 TextColumn::make('balance_due')
                     ->label('Sisa')
                     ->state(fn (Order $record): string => $record->balanceDue())
-                    ->money('IDR', locale: 'id'),
+                    ->money('IDR', locale: 'id')
+                    ->visibleFrom('md'),
 
                 TextColumn::make('order_date')
                     ->label('Tanggal')
                     ->dateTime('d M Y H:i')
-                    ->sortable(),
+                    ->sortable()
+                    ->visibleFrom('md'),
 
                 TextColumn::make('due_at')
                     ->label('Estimasi Selesai')
