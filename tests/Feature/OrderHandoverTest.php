@@ -55,7 +55,7 @@ class OrderHandoverTest extends TestCase
             ['name' => 'Serahkan Pesanan ke Pelanggan', 'group' => 'Pesanan'],
         );
 
-        RolePermission::query()->create([
+        RolePermission::query()->firstOrCreate([
             'tenant_id' => $this->tenant->getKey(),
             'role' => 'cashier',
             'permission_id' => $permission->getKey(),

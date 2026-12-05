@@ -33,6 +33,12 @@ class OrderPermissionEnforcementTest extends TestCase
         $user = User::factory()->for($this->tenant)->withRole('cashier')->create();
         $user->branches()->attach($this->branch);
 
+        // Keep this helper deterministic: withRole() may seed the default matrix.
+        RolePermission::query()
+            ->where('tenant_id', $this->tenant->id)
+            ->where('role', 'cashier')
+            ->delete();
+
         foreach ($slugs as $slug) {
             $permission = Permission::query()->firstOrCreate(
                 ['slug' => $slug],
