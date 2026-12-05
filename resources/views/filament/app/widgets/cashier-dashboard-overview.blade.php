@@ -1,4 +1,4 @@
-<div class="space-y-5">
+<div class="space-y-5 pb-24 md:pb-0">
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
             <p class="text-sm text-gray-500 dark:text-gray-400">Selamat datang kembali,</p>
@@ -30,7 +30,7 @@
                 <p class="mt-2 text-3xl font-bold tabular-nums text-primary-800 dark:text-primary-200">{{ number_format($metrics['newToday']) }}</p>
                 <p class="mt-1 text-xs text-primary-700/80 dark:text-primary-300/80">Diterima hari ini</p>
             </a>
-            <a href="{{ \App\Filament\App\Resources\Orders\OrderResource::getUrl('index') }}" class="rounded-xl border border-success-200 bg-success-50 p-4 transition hover:bg-success-100 dark:border-success-900 dark:bg-success-950/30 dark:hover:bg-success-950/50">
+            <a href="{{ \App\Filament\App\Resources\Orders\OrderResource::getUrl('index', ['activeTab' => 'ready']) }}" class="rounded-xl border border-success-200 bg-success-50 p-4 transition hover:bg-success-100 dark:border-success-900 dark:bg-success-950/30 dark:hover:bg-success-950/50">
                 <p class="text-sm font-medium text-success-700 dark:text-success-300">Siap Diambil</p>
                 <p class="mt-2 text-3xl font-bold tabular-nums text-success-800 dark:text-success-200">{{ number_format($metrics['ready']) }}</p>
                 <p class="mt-1 text-xs text-success-700/80 dark:text-success-300/80">Menunggu pelanggan</p>
@@ -40,7 +40,7 @@
 
     <x-filament::section>
         <x-slot name="heading">Menu Pintasan</x-slot>
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
             @foreach ($shortcuts as $shortcut)
                 <a href="{{ $shortcut['url'] }}" @class([
                     'group flex min-h-28 flex-col justify-between rounded-xl border p-4 transition',
@@ -52,11 +52,7 @@
                         'bg-primary-600 text-white' => $shortcut['primary'],
                         'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-200' => ! $shortcut['primary'],
                     ])>
-                        @if ($shortcut['primary'])
-                            <x-filament::icon icon="heroicon-o-plus-circle" class="size-6" />
-                        @else
-                            <x-filament::icon icon="heroicon-o-arrow-up-right" class="size-6" />
-                        @endif
+                        <x-filament::icon :icon="$shortcut['icon']" class="size-6" />
                     </span>
                     <span class="mt-3 block">
                         <span class="block text-sm font-semibold text-gray-950 dark:text-white">{{ $shortcut['label'] }}</span>
@@ -88,5 +84,32 @@
                 <x-filament::badge color="warning">Belum absen</x-filament::badge>
             </div>
         @endif
+        <div class="mt-4">
+            <x-filament::button tag="a" color="gray" outlined :href="\App\Filament\App\Resources\Attendances\AttendanceResource::getUrl('index')" icon="heroicon-m-clock">
+                Buka Presensi
+            </x-filament::button>
+        </div>
     </x-filament::section>
+
+    <nav aria-label="Navigasi kasir" class="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 px-2 pt-2 pb-[env(safe-area-inset-bottom)] shadow-lg backdrop-blur dark:border-gray-800 dark:bg-gray-950/95 md:hidden">
+        <div class="mx-auto grid max-w-lg grid-cols-5 items-end gap-1">
+            @foreach ($navigation as $item)
+                <a href="{{ $item['url'] }}" @class([
+                    'flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[11px] font-medium transition',
+                    'text-primary-600 dark:text-primary-400' => $item['active'] && empty($item['primary']),
+                    'text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-900' => ! $item['active'] && empty($item['primary']),
+                    'text-white' => ! empty($item['primary']),
+                ])>
+                    @if (! empty($item['primary']))
+                        <span class="-mt-6 flex size-12 items-center justify-center rounded-full bg-primary-600 shadow-lg ring-4 ring-white dark:ring-gray-950">
+                            <x-filament::icon :icon="$item['icon']" class="size-6" />
+                        </span>
+                    @else
+                        <x-filament::icon :icon="$item['icon']" class="size-5" />
+                    @endif
+                    <span>{{ $item['label'] }}</span>
+                </a>
+            @endforeach
+        </div>
+    </nav>
 </div>
