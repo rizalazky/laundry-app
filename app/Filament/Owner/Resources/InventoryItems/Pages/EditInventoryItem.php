@@ -1,0 +1,8 @@
+<?php
+
+namespace App\Filament\Owner\Resources\InventoryItems\Pages;
+
+class EditInventoryItem extends \App\Filament\App\Resources\InventoryItems\Pages\EditInventoryItem
+{
+    protected static string $resource = \App\Filament\Owner\Resources\InventoryItems\InventoryItemResource::class;
+}
