@@ -569,10 +569,10 @@ class OrderModuleTest extends TestCase
     public function test_status_change_rejects_a_production_worker_assigned_to_another_branch(): void
     {
         $otherBranch = Branch::factory()->for($this->tenant)->create(['code' => 'DGO']);
-        $cashier = $this->staff('cashier');
+        $manager = $this->staff('branch_manager');
         $foreignOperator = $this->staff('operator', $otherBranch);
-        $order = $this->makeOrder(by: $cashier);
-        $this->actAsInPanel($cashier);
+        $order = $this->makeOrder(by: $manager);
+        $this->actAsInPanel($manager);
 
         Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
             ->callAction('changeStatus', [
