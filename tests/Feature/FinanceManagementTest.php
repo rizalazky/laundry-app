@@ -261,6 +261,20 @@ class FinanceManagementTest extends TestCase
             'is_active' => true,
         ]);
 
+        // Seed the branch cash book balance that the reconciliation guard now requires.
+        app(CreateJournal::class)->handle(
+            tenantId: $tenant->id,
+            branchId: $branch->id,
+            journalDate: CarbonImmutable::parse('2026-11-22 08:00:00'),
+            referenceType: 'reconciliation_test',
+            referenceId: 1,
+            description: 'Saldo kas awal outlet untuk test settlement',
+            entries: [
+                ['account_code' => '1000', 'debit' => '250000.00', 'credit' => '0.00'],
+                ['account_code' => '3000', 'debit' => '0.00', 'credit' => '250000.00'],
+            ],
+        );
+
         $this->actingAs($owner);
         Filament::setCurrentPanel('app');
         Filament::setTenant($branch);
