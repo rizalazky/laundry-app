@@ -10,6 +10,7 @@ use App\Models\CashSettlement;
 use App\Models\EdcMachine;
 use BackedEnum;
 use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Utilities\Get;
@@ -95,6 +96,29 @@ class CashSettlementResource extends Resource
                             ->all())
                         ->searchable()
                         ->required(),
+                    Placeholder::make('available_clearing_balance')
+                        ->label('Saldo tersedia menurut pembukuan')
+                        ->content(function (Get $get): string {
+                            $branchId = $get('branch_id');
+                            $sourceType = $get('source_type');
+
+                            if (blank($branchId) || blank($sourceType)) {
+                                return 'Pilih jenis setoran dan lokasi untuk melihat saldo.';
+                            }
+
+                            try {
+                                $balance = app(\\App\\Actions\\Accounting\\GetFinancialClearingBalance::class)->handle(
+                                    tenantId: (int) Auth::user()?->tenant_id,
+                                    branchId: (int) $branchId,
+                                    sourceType: (string) $sourceType,
+                                );
+
+                                return 'Rp '.number_format((float) $balance, 2, ',', '.');
+                            } catch (\\DomainException $exception) {
+                                return $exception->getMessage();
+                            }
+                        })
+                        ->columnSpanFull(),
                     Select::make('target_bank_id')
                         ->label('Rekening Bank Tujuan')
                         ->options(fn (): array => BankAccount::query()
