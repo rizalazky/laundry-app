@@ -48,11 +48,16 @@ class DefaultRolePermissionSeederTest extends TestCase
 
     public function test_seeder_backfills_existing_tenants_without_overwriting_customized_role_permissions(): void
     {
-        $tenant = Tenant::factory()->create();
-
         $this->seed(PermissionSeeder::class);
 
-        $cashierPermission = Permission::query()->where('slug', 'orders.create')->firstOrFail();
+        $tenant = Tenant::factory()->create();
+        $cashierPermission = Permission::query()->where('slug', 'orders.view')->firstOrFail();
+
+        RolePermission::withoutGlobalScopes()
+            ->where('tenant_id', $tenant->getKey())
+            ->where('role', 'cashier')
+            ->delete();
+
         RolePermission::query()->create([
             'tenant_id' => $tenant->getKey(),
             'role' => 'cashier',
@@ -62,11 +67,13 @@ class DefaultRolePermissionSeederTest extends TestCase
         $this->seed(TenantRolePermissionSeeder::class);
 
         $this->assertSame(
-            1,
+            [$cashierPermission->getKey()],
             RolePermission::query()
                 ->where('tenant_id', $tenant->getKey())
                 ->where('role', 'cashier')
-                ->count(),
+                ->orderBy('permission_id')
+                ->pluck('permission_id')
+                ->all(),
         );
 
         $operatorPermission = Permission::query()->where('slug', 'workshop.queue.update')->firstOrFail();
@@ -80,11 +87,13 @@ class DefaultRolePermissionSeederTest extends TestCase
         app(DefaultRolePermissionService::class)->provision($tenant->fresh());
 
         $this->assertSame(
-            1,
+            [$cashierPermission->getKey()],
             RolePermission::query()
                 ->where('tenant_id', $tenant->getKey())
                 ->where('role', 'cashier')
-                ->count(),
+                ->orderBy('permission_id')
+                ->pluck('permission_id')
+                ->all(),
         );
     }
 }
