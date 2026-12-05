@@ -3,11 +3,14 @@
 namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
-use App\Filament\App\Resources\Orders\Pages\ListOrders;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\Permission;
+use App\Models\RolePermission;
 use App\Models\Tenant;
+use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -15,66 +18,56 @@ class WorkshopQueueTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_order_list_exposes_a_queue_tab_for_each_active_workshop_stage(): void
-    {
-        $tabs = (new ListOrders())->getTabs();
-
-        $this->assertSame([
-            'all',
-            OrderStatus::Received->value,
-            OrderStatus::Washing->value,
-            OrderStatus::Drying->value,
-            OrderStatus::Ironing->value,
-            OrderStatus::Packing->value,
-            OrderStatus::Ready->value,
-            OrderStatus::Completed->value,
-            OrderStatus::Cancelled->value,
-        ], array_keys($tabs));
-
-        $this->assertSame('all', (new ListOrders())->getDefaultActiveTab());
-    }
-
-    public function test_each_workshop_stage_tab_only_returns_orders_in_its_stage(): void
+    public function test_each_workshop_stage_can_be_filtered_from_the_order_table(): void
     {
         $tenant = Tenant::factory()->create();
-        $branch = Branch::factory()->for($tenant)->create();
+        $branch = Branch::factory()->for($tenant)->create(['code' => 'PUSAT']);
         $customer = Customer::factory()->for($tenant)->create();
 
-        $activeStages = [
-            OrderStatus::Received,
-            OrderStatus::Washing,
-            OrderStatus::Drying,
-            OrderStatus::Ironing,
-            OrderStatus::Packing,
-            OrderStatus::Ready,
-        ];
+        $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($branch);
+
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'orders.view'],
+            ['name' => 'Lihat Order', 'group' => 'Pesanan'],
+        );
+
+        RolePermission::query()->firstOrCreate([
+            'tenant_id' => $tenant->id,
+            'role' => 'branch_manager',
+            'permission_id' => $permission->id,
+        ]);
 
         $ordersByStatus = [];
 
-        foreach ([...$activeStages, OrderStatus::Completed, OrderStatus::Cancelled] as $status) {
+        foreach (OrderStatus::cases() as $status) {
             $order = Order::factory()
                 ->for($branch)
                 ->for($customer)
                 ->create();
 
             $order->forceFill(['status' => $status])->save();
-
-            $ordersByStatus[$status->value] = $order->getKey();
+            $ordersByStatus[$status->value] = $order->invoice_no;
         }
 
-        $tabs = (new ListOrders())->getTabs();
+        $this->actingAs($manager);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($branch);
 
-        foreach ($activeStages as $status) {
-            $matchingOrderIds = $tabs[$status->value]
-                ->modifyQuery(Order::query())
-                ->pluck('id')
-                ->all();
+        foreach (OrderStatus::cases() as $status) {
+            $filter = http_build_query([
+                'filters' => ['status' => ['values' => [$status->value]]],
+            ]);
 
-            $this->assertSame(
-                [$ordersByStatus[$status->value]],
-                $matchingOrderIds,
-                "The [{$status->value}] tab should only include orders in that stage.",
-            );
+            $response = $this->get('/app/PUSAT/orders?' . $filter)
+                ->assertOk()
+                ->assertSee($ordersByStatus[$status->value]);
+
+            foreach ($ordersByStatus as $otherStatus => $invoiceNo) {
+                if ($otherStatus !== $status->value) {
+                    $response->assertDontSee($invoiceNo);
+                }
+            }
         }
     }
 }

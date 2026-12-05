@@ -11,6 +11,7 @@ use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class OrdersTable
 {
@@ -110,6 +111,33 @@ class OrdersTable
                     ->label('Status')
                     ->options(OrderStatus::options())
                     ->multiple(),
+
+                SelectFilter::make('deadline')
+                    ->label('Tenggat')
+                    ->options([
+                        'overdue' => 'Terlambat',
+                        'today' => 'Harus Selesai Hari Ini',
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        $activeStatuses = array_map(
+                            fn (OrderStatus $status): string => $status->value,
+                            array_filter(
+                                OrderStatus::cases(),
+                                fn (OrderStatus $status): bool => ! $status->isFinal(),
+                            ),
+                        );
+
+                        return match ($data['value'] ?? null) {
+                            'overdue' => $query
+                                ->whereIn('status', $activeStatuses)
+                                ->whereNotNull('due_at')
+                                ->where('due_at', '<', now()),
+                            'today' => $query
+                                ->whereIn('status', $activeStatuses)
+                                ->whereBetween('due_at', [now(), today()->endOfDay()]),
+                            default => $query,
+                        };
+                    }),
 
                 SelectFilter::make('payment_status')
                     ->label('Pembayaran')
