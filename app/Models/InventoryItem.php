@@ -14,15 +14,8 @@ class InventoryItem extends Model
     use BelongsToTenant, HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'tenant_id',
-        'sku',
-        'name',
-        'unit',
-        'base_unit_id',
-        'purchase_unit_id',
-        'purchase_unit_conversion_factor',
-        'item_category',
-        'min_stock',
+        'tenant_id', 'sku', 'name', 'unit', 'base_unit_id', 'purchase_unit_id',
+        'purchase_unit_conversion_factor', 'item_category', 'min_stock',
     ];
 
     protected function casts(): array
@@ -46,6 +39,21 @@ class InventoryItem extends Model
     public function locationStocks(): HasMany
     {
         return $this->hasMany(LocationStock::class);
+    }
+
+    public function stockMovements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class);
+    }
+
+    public function stockTransferItems(): HasMany
+    {
+        return $this->hasMany(StockTransferItem::class);
+    }
+
+    public function stockOpnameItems(): HasMany
+    {
+        return $this->hasMany(StockOpnameItem::class);
     }
 
     public function categoryLabel(): string
