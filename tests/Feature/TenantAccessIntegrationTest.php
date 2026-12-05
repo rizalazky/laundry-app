@@ -19,17 +19,20 @@ class TenantAccessIntegrationTest extends TestCase
         $tenant = Tenant::factory()->create();
         $branch = Branch::factory()->for($tenant)->create(['code' => 'GUEST']);
 
-        $this->get('/app/GUEST/orders')
-            ->assertRedirect(route('login'));
+        $this->followingRedirects()
+            ->get('/app/GUEST/orders')
+            ->assertOk()
+            ->assertSee('Masuk ke portal perusahaan dan operasional');
     }
 
     public function test_tenant_owner_cannot_access_the_operational_panel(): void
     {
         $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create(['code' => 'OWNERTEST']);
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 
         $this->actingAs($owner)
-            ->get('/app')
+            ->get('/app/OWNERTEST')
             ->assertForbidden();
     }
 
