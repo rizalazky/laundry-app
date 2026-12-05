@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\SharedTenantLogin;
 use App\Filament\App\Widgets\CompanyFinancialSummary;
 use App\Filament\App\Widgets\RecentOrderActivity;
 use App\Filament\App\Widgets\TodayAttendanceSummary;
@@ -37,7 +38,7 @@ class OwnerPanelProvider extends PanelProvider
             ->path('owner')
             ->brandName('Laundry App · Owner')
             ->tenant(Tenant::class, slugAttribute: 'slug')
-            ->login()
+            ->login(SharedTenantLogin::class)
             ->profile()
             ->multiFactorAuthentication([
                 AppAuthentication::make()->recoverable(),
