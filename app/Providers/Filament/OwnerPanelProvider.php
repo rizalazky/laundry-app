@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\Owner\Pages\Dashboard;
+use App\Filament\Owner\Pages\RolePermissions;
 use App\Filament\App\Widgets\CompanyFinancialSummary;
 use App\Filament\App\Widgets\RecentOrderActivity;
 use App\Filament\App\Widgets\TodayAttendanceSummary;
@@ -54,6 +55,7 @@ class OwnerPanelProvider extends PanelProvider
             ->discoverResources(in: app_path('Filament/Owner/Resources'), for: 'App\\Filament\\Owner\\Resources')
             ->pages([
                 Dashboard::class,
+                RolePermissions::class,
             ])
             ->widgets([
                 CompanyFinancialSummary::class,
