@@ -23,6 +23,7 @@ use App\Models\Service;
 use App\Models\TenantPaymentMethod;
 use App\Models\Tenant;
 use App\Models\User;
+use Carbon\Carbon;
 use DomainException;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -49,6 +50,13 @@ class OrderModuleTest extends TestCase
         $this->branch = Branch::factory()->for($this->tenant)->create(['code' => 'PUSAT']);
         $this->customer = Customer::factory()->for($this->tenant)->create(['name' => 'Budi Santoso']);
         $this->service = Service::factory()->for($this->tenant)->create(['name' => 'Cuci Kiloan', 'price' => 7000]);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
     }
 
     private function staff(string $role, ?Branch $branch = null): User
@@ -493,6 +501,8 @@ class OrderModuleTest extends TestCase
 
     public function test_order_list_applies_status_overdue_and_due_today_query_filters(): void
     {
+        Carbon::setTestNow(today()->setTime(10, 0));
+
         $manager = $this->staff('branch_manager');
         $cashier = $this->staff('cashier');
         $received = $this->makeOrder(by: $cashier);
