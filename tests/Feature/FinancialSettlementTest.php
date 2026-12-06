@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\Accounting\CreateJournal;
+use App\Actions\Accounting\GetFinancialClearingBalance;
 use App\Actions\Accounting\RecordBankTransfer;
 use App\Actions\Accounting\RecordFinancialSettlement;
 use App\Models\BankAccount;
@@ -139,7 +140,7 @@ class FinancialSettlementTest extends TestCase
         $this->assertSame('40000.00', $first->gross_amount);
         $this->assertSame(
             '60000.00',
-            app(\\App\\Actions\\Accounting\\GetFinancialClearingBalance::class)->handle(
+            app(GetFinancialClearingBalance::class)->handle(
                 tenantId: $tenant->id,
                 branchId: $branch->id,
                 sourceType: CashSettlement::SOURCE_PAYMENT_GATEWAY,
@@ -161,7 +162,7 @@ class FinancialSettlementTest extends TestCase
         $this->assertSame('60000.00', $second->gross_amount);
         $this->assertSame(
             '0.00',
-            app(\\App\\Actions\\Accounting\\GetFinancialClearingBalance::class)->handle(
+            app(GetFinancialClearingBalance::class)->handle(
                 tenantId: $tenant->id,
                 branchId: $branch->id,
                 sourceType: CashSettlement::SOURCE_PAYMENT_GATEWAY,
