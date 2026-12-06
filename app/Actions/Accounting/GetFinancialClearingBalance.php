@@ -21,6 +21,7 @@ class GetFinancialClearingBalance
             CashSettlement::SOURCE_OUTLET_CASH,
             CashSettlement::SOURCE_WORKSHOP_CASH => '1000',
             CashSettlement::SOURCE_EDC => '1030',
+            CashSettlement::SOURCE_PAYMENT_GATEWAY => '1020',
             default => throw new DomainException('Jenis sumber settlement tidak valid.'),
         };
 
@@ -43,9 +44,11 @@ class GetFinancialClearingBalance
 
         if ($account === null) {
             throw new DomainException(
-                $accountCode === '1030'
-                    ? 'Akun EDC Clearing (1030) tidak tersedia atau tidak aktif.'
-                    : 'Akun Kas (1000) tidak tersedia atau tidak aktif.'
+                match ($accountCode) {
+                    '1030' => 'Akun EDC Clearing (1030) tidak tersedia atau tidak aktif.',
+                    '1020' => 'Akun QRIS / Payment Gateway (1020) tidak tersedia atau tidak aktif.',
+                    default => 'Akun Kas (1000) tidak tersedia atau tidak aktif.',
+                }
             );
         }
 
