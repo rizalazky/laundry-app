@@ -41,6 +41,7 @@ class CreateCashSettlement extends CreateRecord
         $sourceType = (string) $data['source_type'];
         $grossAmount = (string) $data['gross_amount'];
         $isEdc = $sourceType === CashSettlement::SOURCE_EDC;
+        $isMdrSettlement = in_array($sourceType, [CashSettlement::SOURCE_EDC, CashSettlement::SOURCE_PAYMENT_GATEWAY], true);
 
         try {
             $settlement = app(RecordFinancialSettlement::class)->handle(
@@ -49,8 +50,8 @@ class CreateCashSettlement extends CreateRecord
                 sourceType: $sourceType,
                 targetBankId: (int) $data['target_bank_id'],
                 grossAmount: $grossAmount,
-                mdrAmount: $isEdc ? (string) $data['mdr_amount'] : '0.00',
-                netAmount: $isEdc ? (string) $data['net_amount'] : $grossAmount,
+                mdrAmount: $isMdrSettlement ? (string) $data['mdr_amount'] : '0.00',
+                netAmount: $isMdrSettlement ? (string) $data['net_amount'] : $grossAmount,
                 settledAt: \Illuminate\Support\Carbon::parse($data['settled_at']),
                 edcMachineId: $isEdc ? (int) $data['edc_machine_id'] : null,
                 referenceNumber: (string) $data['reference_number'],
