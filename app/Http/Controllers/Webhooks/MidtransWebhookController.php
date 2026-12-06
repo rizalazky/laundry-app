@@ -39,6 +39,13 @@ class MidtransWebhookController extends Controller
             try {
                 $result = $tenantOrderPayments->handleWebhook($payload);
 
+                if ($result === 'already_processing') {
+                    return response()->json([
+                        'received' => false,
+                        'result' => $result,
+                    ], 503);
+                }
+
                 return response()->json([
                     'received' => true,
                     'result' => $result,
