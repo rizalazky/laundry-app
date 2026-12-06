@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Actions\\PaymentGateways;
+namespace App\Actions\PaymentGateways;
 
-use App\\Models\\OrderGatewayWebhookEvent;
-use Illuminate\\Support\\Facades\\DB;
+use App\Models\OrderGatewayWebhookEvent;
+use Illuminate\Support\Facades\DB;
 
 class ClaimOrderGatewayWebhookEvent
 {
