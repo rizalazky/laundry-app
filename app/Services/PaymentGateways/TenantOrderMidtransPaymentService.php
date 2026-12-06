@@ -370,14 +370,15 @@ class TenantOrderMidtransPaymentService
             ],
         );
 
-        if ($event->status === 'processed') {
+        $claim = app(ClaimOrderGatewayWebhookEvent::class)->handle($event);
+
+        if ($claim === 'already_processed') {
             return 'already_processed';
         }
 
-        $event->forceFill([
-            'status' => 'processing',
-            'processing_attempts' => $event->processing_attempts + 1,
-        ])->save();
+        if ($claim === 'already_processing') {
+            return 'already_processing';
+        }
 
         try {
             $providerStatus = $this->gateway->getTransactionStatus($configuration, $providerReference);
@@ -387,6 +388,7 @@ class TenantOrderMidtransPaymentService
 
                 $event->forceFill([
                     'status' => 'processed',
+                    'processing_started_at' => null,
                     'processed_at' => now(),
                     'last_error' => null,
                 ])->save();
@@ -419,7 +421,7 @@ class TenantOrderMidtransPaymentService
                     }
                 });
 
-                $event->forceFill(['status' => 'ignored', 'processed_at' => now(), 'last_error' => 'amount_mismatch'])->save();
+                $event->forceFill(['status' => 'ignored', 'processing_started_at' => null, 'processed_at' => now(), 'last_error' => 'amount_mismatch'])->save();
 
                 return 'amount_mismatch';
             }
@@ -430,6 +432,7 @@ class TenantOrderMidtransPaymentService
 
             $event->forceFill([
                 'status' => 'processed',
+                'processing_started_at' => null,
                 'processed_at' => now(),
                 'last_error' => null,
             ])->save();
@@ -438,6 +441,7 @@ class TenantOrderMidtransPaymentService
         } catch (\Throwable $exception) {
             $event->forceFill([
                 'status' => 'failed',
+                'processing_started_at' => null,
                 'last_error' => class_basename($exception),
             ])->save();
 
