@@ -74,6 +74,7 @@ class CashSettlementResource extends Resource
                             CashSettlement::SOURCE_OUTLET_CASH => 'Setoran Kas Outlet',
                             CashSettlement::SOURCE_WORKSHOP_CASH => 'Setoran Kas Workshop',
                             CashSettlement::SOURCE_EDC => 'Settlement EDC',
+                            CashSettlement::SOURCE_PAYMENT_GATEWAY => 'Settlement QRIS / Payment Gateway',
                         ])
                         ->native(false)
                         ->live()
@@ -156,17 +157,17 @@ class CashSettlementResource extends Resource
                         ->minValue(0)
                         ->step('0.01')
                         ->default('0.00')
-                        ->visible(fn (Get $get): bool => $get('source_type') === CashSettlement::SOURCE_EDC)
-                        ->required(fn (Get $get): bool => $get('source_type') === CashSettlement::SOURCE_EDC)
-                        ->dehydrated(fn (Get $get): bool => $get('source_type') === CashSettlement::SOURCE_EDC),
+                        ->visible(fn (Get $get): bool => in_array($get('source_type'), [CashSettlement::SOURCE_EDC, CashSettlement::SOURCE_PAYMENT_GATEWAY], true))
+                        ->required(fn (Get $get): bool => in_array($get('source_type'), [CashSettlement::SOURCE_EDC, CashSettlement::SOURCE_PAYMENT_GATEWAY], true))
+                        ->dehydrated(fn (Get $get): bool => in_array($get('source_type'), [CashSettlement::SOURCE_EDC, CashSettlement::SOURCE_PAYMENT_GATEWAY], true)),
                     TextInput::make('net_amount')
                         ->label('Nominal Net Diterima')
                         ->numeric()
                         ->minValue(0.01)
                         ->step('0.01')
-                        ->visible(fn (Get $get): bool => $get('source_type') === CashSettlement::SOURCE_EDC)
-                        ->required(fn (Get $get): bool => $get('source_type') === CashSettlement::SOURCE_EDC)
-                        ->dehydrated(fn (Get $get): bool => $get('source_type') === CashSettlement::SOURCE_EDC),
+                        ->visible(fn (Get $get): bool => in_array($get('source_type'), [CashSettlement::SOURCE_EDC, CashSettlement::SOURCE_PAYMENT_GATEWAY], true))
+                        ->required(fn (Get $get): bool => in_array($get('source_type'), [CashSettlement::SOURCE_EDC, CashSettlement::SOURCE_PAYMENT_GATEWAY], true))
+                        ->dehydrated(fn (Get $get): bool => in_array($get('source_type'), [CashSettlement::SOURCE_EDC, CashSettlement::SOURCE_PAYMENT_GATEWAY], true)),
                     TextInput::make('reference_number')
                         ->label('Nomor Referensi / Bukti Setoran')
                         ->required()
@@ -190,6 +191,7 @@ class CashSettlementResource extends Resource
                         CashSettlement::SOURCE_OUTLET_CASH => 'Kas Outlet',
                         CashSettlement::SOURCE_WORKSHOP_CASH => 'Kas Workshop',
                         CashSettlement::SOURCE_EDC => 'EDC',
+                        CashSettlement::SOURCE_PAYMENT_GATEWAY => 'QRIS / Gateway',
                         default => $state,
                     }),
                 TextColumn::make('gross_amount')->label('Gross')->money('IDR'),
@@ -205,6 +207,7 @@ class CashSettlementResource extends Resource
                     CashSettlement::SOURCE_OUTLET_CASH => 'Kas Outlet',
                     CashSettlement::SOURCE_WORKSHOP_CASH => 'Kas Workshop',
                     CashSettlement::SOURCE_EDC => 'EDC',
+                    CashSettlement::SOURCE_PAYMENT_GATEWAY => 'QRIS / Gateway',
                 ]),
             ]);
     }
