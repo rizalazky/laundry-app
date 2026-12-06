@@ -31,13 +31,13 @@ class InvestorResourceForeignIdTest extends TestCase
         $this->grantPermission($tenant, 'investors.manage');
 
         $this->actingAs($owner)
-            ->get('/app/'.$branch->code.'/investors')
+            ->get('/owner/'.$tenant->slug.'/investors')
             ->assertOk()
             ->assertSee($localInvestor->name)
             ->assertDontSee($foreignInvestor->name);
 
         $this->actingAs($owner)
-            ->get('/app/'.$branch->code.'/investors/'.$foreignInvestor->getKey().'/edit')
+            ->get('/owner/'.$tenant->slug.'/investors/'.$foreignInvestor->getKey().'/edit')
             ->assertNotFound();
     }
 

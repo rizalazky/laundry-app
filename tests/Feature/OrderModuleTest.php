@@ -265,13 +265,14 @@ class OrderModuleTest extends TestCase
     public function test_order_list_only_shows_orders_of_the_current_branch_and_tenant(): void
     {
         $otherBranch = Branch::factory()->for($this->tenant)->create(['code' => 'DGO']);
-        $owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
+        $cashier = $this->staff('cashier');
+        $otherCashier = $this->staff('cashier', $otherBranch);
 
-        $mine = $this->makeOrder();
-        $elsewhere = $this->makeOrder($otherBranch, $owner);
+        $mine = $this->makeOrder(by: $cashier);
+        $elsewhere = $this->makeOrder($otherBranch, $otherCashier);
         $foreign = Order::factory()->create();
 
-        $this->actingAs($owner)
+        $this->actingAs($cashier)
             ->get('/app/PUSAT/orders')
             ->assertOk()
             ->assertSee($mine->invoice_no)
@@ -282,18 +283,19 @@ class OrderModuleTest extends TestCase
     public function test_order_of_another_branch_or_tenant_cannot_be_opened_through_this_branch(): void
     {
         $otherBranch = Branch::factory()->for($this->tenant)->create(['code' => 'DGO']);
-        $owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
-        $elsewhere = $this->makeOrder($otherBranch, $owner);
+        $cashier = $this->staff('cashier');
+        $otherCashier = $this->staff('cashier', $otherBranch);
+        $elsewhere = $this->makeOrder($otherBranch, $otherCashier);
         $foreign = Order::factory()->create();
 
-        $this->actingAs($owner)->get('/app/PUSAT/orders/'.$elsewhere->id)->assertNotFound();
-        $this->actingAs($owner)->get('/app/PUSAT/orders/'.$foreign->id)->assertNotFound();
-        $this->actingAs($owner)->get('/app/DGO/orders/'.$elsewhere->id)->assertOk();
+        $this->actingAs($cashier)->get('/app/PUSAT/orders/'.$elsewhere->id)->assertNotFound();
+        $this->actingAs($cashier)->get('/app/PUSAT/orders/'.$foreign->id)->assertNotFound();
+        $this->actingAs($otherCashier)->get('/app/DGO/orders/'.$elsewhere->id)->assertOk();
     }
 
     public function test_only_cashier_level_roles_can_open_the_create_page_but_everyone_can_view_the_list(): void
     {
-        foreach (['tenant_owner', 'branch_manager', 'cashier'] as $role) {
+        foreach (['branch_manager', 'cashier'] as $role) {
             $this->actingAs($this->staff($role))->get('/app/PUSAT/orders/create')->assertOk();
         }
 

@@ -37,7 +37,7 @@ class ServiceModuleTest extends TestCase
         $this->actingAs($owner);
 
         foreach ([$central, $branch] as $activeBranch) {
-            $this->get('/app/'.$activeBranch->code.'/services')
+            $this->get('/owner/'.$tenant->slug.'/services')
                 ->assertOk()
                 ->assertSee('Cuci Kiloan Reguler')
                 ->assertDontSee('Layanan Rahasia');
@@ -52,7 +52,7 @@ class ServiceModuleTest extends TestCase
         $foreignService = Service::factory()->create();
 
         $this->actingAs($owner)
-            ->get('/app/'.$branch->code.'/services/'.$foreignService->id.'/edit')
+            ->get('/owner/'.$tenant->slug.'/services/'.$foreignService->id.'/edit')
             ->assertNotFound();
     }
 
@@ -78,16 +78,16 @@ class ServiceModuleTest extends TestCase
             ]);
 
             $this->actingAs($user)
-                ->get('/app/'.$branch->code.'/services')
+                ->get('/owner/'.$tenant->slug.'/services')
                 ->assertOk()
                 ->assertSee('Cuci Setrika');
 
             $this->actingAs($user)
-                ->get('/app/'.$branch->code.'/services/create')
+                ->get('/owner/'.$tenant->slug.'/services/create')
                 ->assertForbidden();
 
             $this->actingAs($user)
-                ->get('/app/'.$branch->code.'/services/'.$service->id.'/edit')
+                ->get('/owner/'.$tenant->slug.'/services/'.$service->id.'/edit')
                 ->assertForbidden();
         }
     }
@@ -101,7 +101,7 @@ class ServiceModuleTest extends TestCase
         $cashier->branches()->attach($branch);
 
         $this->actingAs($cashier)
-            ->get('/app/'.$branch->code.'/services')
+            ->get('/owner/'.$tenant->slug.'/services')
             ->assertForbidden();
 
         $permission = Permission::query()->create([
@@ -117,7 +117,7 @@ class ServiceModuleTest extends TestCase
         ]);
 
         $this->actingAs($cashier)
-            ->get('/app/'.$branch->code.'/services')
+            ->get('/owner/'.$tenant->slug.'/services')
             ->assertOk()
             ->assertSee('Cuci Reguler');
     }
@@ -148,8 +148,8 @@ class ServiceModuleTest extends TestCase
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 
         $this->actingAs($owner);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($branch);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
 
         Livewire::test(CreateService::class)
             ->fillForm([

@@ -46,7 +46,7 @@ class OwnerRegistrationTest extends TestCase
         $this->assertSame(0, Subscription::query()->count());
         Notification::assertSentTo($owner, VerifyEmail::class);
 
-        $this->get('/app/MAIN')->assertRedirect(route('verification.notice'));
+        $this->get('/owner/'.$tenant->slug)->assertRedirect(route('verification.notice'));
         $this->get(route('verification.notice'))->assertOk()->assertSee('Verifikasi alamat email Anda');
 
         $this->assertSame($tenant->getKey(), $owner->tenant_id);
@@ -90,7 +90,7 @@ class OwnerRegistrationTest extends TestCase
             ],
         );
 
-        $this->get($verificationUrl)->assertRedirect('/app');
+        $this->get($verificationUrl)->assertRedirect('/owner/'.$tenant->slug);
 
         $owner->refresh();
         $subscription = Subscription::withoutGlobalScopes()->where('tenant_id', $tenant->id)->firstOrFail();

@@ -41,7 +41,7 @@ class InventoryUnitManagementTest extends TestCase
         ]);
 
         $this->actingAs($owner)
-            ->get('/app/'.$branch->code.'/inventory-units')
+            ->get('/owner/'.$tenant->slug.'/inventory-units')
             ->assertOk()
             ->assertSee('Liter')
             ->assertDontSee('Liter Tenant Lain');
@@ -54,8 +54,8 @@ class InventoryUnitManagementTest extends TestCase
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 
         $this->actingAs($owner);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($branch);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
 
         Livewire::test(CreateInventoryUnit::class)
             ->fillForm([
@@ -134,8 +134,8 @@ class InventoryUnitManagementTest extends TestCase
         ]);
 
         $this->actingAs($owner);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($branch);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
 
         Livewire::test(EditInventoryUnit::class, ['record' => $baseUnit->getRouteKey()])
             ->fillForm([

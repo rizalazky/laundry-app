@@ -344,10 +344,10 @@ class StockMovementTest extends TestCase
         $service->handle($otherBranch, $owner, $item->id, StockMovementType::In, '3');
 
         $this->actingAs($owner);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($branch);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
 
-        $this->get('/app/'.$branch->code.'/stock-movements')
+        $this->get('/owner/'.$tenant->slug.'/stock-movements')
             ->assertOk()
             ->assertSee('5.0000')
             ->assertSee('3.0000');

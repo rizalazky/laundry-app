@@ -91,17 +91,28 @@ class OrderPermissionEnforcementTest extends TestCase
             ->assertOk();
     }
 
-    public function test_tenant_owner_retains_full_order_access_without_matrix_assignments(): void
+    public function test_tenant_owner_can_view_all_tenant_orders_but_cannot_use_app_or_create_orders(): void
     {
         $owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
+        $order = Order::factory()->for($this->branch)->create();
+
+        $this->actingAs($owner)
+            ->get('/owner/'.$this->tenant->slug.'/orders')
+            ->assertOk()
+            ->assertSee($order->invoice_no);
+
+        $this->actingAs($owner)
+            ->get('/owner/'.$this->tenant->slug.'/orders/create')
+            ->assertNotFound();
 
         $this->actingAs($owner)
             ->get('/app/PUSAT/orders')
-            ->assertOk();
+            ->assertForbidden();
 
-        $this->actingAs($owner)
-            ->get('/app/PUSAT/orders/create')
-            ->assertOk();
+        $gate = Gate::forUser($owner);
+        $this->assertTrue($gate->allows('view', $order));
+        $this->assertFalse($gate->allows('create', Order::class));
+        $this->assertFalse($gate->allows('recordPayment', $order));
     }
 
     private function grantPermission(User $user, string $slug): void

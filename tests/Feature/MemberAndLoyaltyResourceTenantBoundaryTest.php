@@ -64,15 +64,15 @@ class MemberAndLoyaltyResourceTenantBoundaryTest extends TestCase
         $this->assertFalse(LoyaltyPointRuleResource::canEdit($foreignRule));
         $this->assertFalse(LoyaltyPointRuleResource::canDelete($foreignRule));
 
-        $this->get('/app/'.$branch->code.'/member-tiers/'.$foreignTier->id.'/edit')
+        $this->get('/owner/'.$tenant->slug.'/member-tiers/'.$foreignTier->id.'/edit')
             ->assertNotFound();
 
         $this->actingAs($owner)
-            ->get('/app/'.$branch->code.'/point-rewards/'.$foreignReward->id.'/edit')
+            ->get('/owner/'.$tenant->slug.'/point-rewards/'.$foreignReward->id.'/edit')
             ->assertNotFound();
 
         $this->actingAs($owner)
-            ->get('/app/'.$branch->code.'/loyalty-point-rules/'.$foreignRule->id.'/edit')
+            ->get('/owner/'.$tenant->slug.'/loyalty-point-rules/'.$foreignRule->id.'/edit')
             ->assertNotFound();
     }
 }

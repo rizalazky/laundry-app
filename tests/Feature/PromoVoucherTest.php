@@ -26,8 +26,8 @@ class PromoVoucherTest extends TestCase
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 
         $this->actingAs($owner);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($branch);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
 
         Livewire::test(CreatePromo::class)
             ->fillForm([
@@ -101,13 +101,13 @@ class PromoVoucherTest extends TestCase
         ]);
 
         $this->actingAs($owner)
-            ->get('/app/'.$branch->code.'/promos')
+            ->get('/owner/'.$tenant->slug.'/promos')
             ->assertOk()
             ->assertSee('Promo Lokal')
             ->assertDontSee('Promo Tenant Lain');
 
         $this->actingAs($owner)
-            ->get('/app/'.$branch->code.'/vouchers')
+            ->get('/owner/'.$tenant->slug.'/vouchers')
             ->assertOk()
             ->assertSee('LOKAL10')
             ->assertDontSee('RAHASIA10');
@@ -121,7 +121,7 @@ class PromoVoucherTest extends TestCase
         $manager->branches()->attach($branch);
 
         $this->actingAs($manager)
-            ->get('/app/'.$branch->code.'/promos')
+            ->get('/owner/'.$tenant->slug.'/promos')
             ->assertForbidden();
 
         $permission = Permission::query()->firstOrCreate(
@@ -135,7 +135,7 @@ class PromoVoucherTest extends TestCase
         ]);
 
         $this->actingAs($manager)
-            ->get('/app/'.$branch->code.'/promos')
+            ->get('/owner/'.$tenant->slug.'/promos')
             ->assertOk();
     }
 
@@ -175,8 +175,8 @@ class PromoVoucherTest extends TestCase
         ]);
 
         $this->actingAs($owner);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($branch);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
 
         Livewire::test(CreateVoucher::class)
             ->fillForm([

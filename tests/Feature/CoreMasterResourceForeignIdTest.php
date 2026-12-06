@@ -59,39 +59,39 @@ class CoreMasterResourceForeignIdTest extends TestCase
 
         $this->actingAs($owner);
 
-        $this->get('/app/'.$branch->code.'/inventory-items')
+        $this->get('/owner/'.$tenant->slug.'/inventory-items')
             ->assertOk()
             ->assertDontSee('Foreign Inventory Item');
 
-        $this->get('/app/'.$branch->code.'/inventory-units')
+        $this->get('/owner/'.$tenant->slug.'/inventory-units')
             ->assertOk()
             ->assertDontSee('Foreign Kilogram');
 
-        $this->get('/app/'.$branch->code.'/services')
+        $this->get('/owner/'.$tenant->slug.'/services')
             ->assertOk()
             ->assertDontSee('Foreign Laundry Service');
 
-        $this->get('/app/'.$branch->code.'/suppliers')
+        $this->get('/owner/'.$tenant->slug.'/suppliers')
             ->assertOk()
             ->assertDontSee('Foreign Supplier');
 
-        $this->get('/app/'.$branch->code.'/customers')
+        $this->get('/owner/'.$tenant->slug.'/customers')
             ->assertOk()
             ->assertDontSee('Foreign Customer');
 
-        $this->get('/app/'.$branch->code.'/inventory-items/'.$foreignItem->getKey().'/edit')
+        $this->get('/owner/'.$tenant->slug.'/inventory-items/'.$foreignItem->getKey().'/edit')
             ->assertNotFound();
 
-        $this->get('/app/'.$branch->code.'/inventory-units/'.$foreignUnit->getKey().'/edit')
+        $this->get('/owner/'.$tenant->slug.'/inventory-units/'.$foreignUnit->getKey().'/edit')
             ->assertNotFound();
 
-        $this->get('/app/'.$branch->code.'/services/'.$foreignService->getKey().'/edit')
+        $this->get('/owner/'.$tenant->slug.'/services/'.$foreignService->getKey().'/edit')
             ->assertNotFound();
 
-        $this->get('/app/'.$branch->code.'/suppliers/'.$foreignSupplier->getKey().'/edit')
+        $this->get('/owner/'.$tenant->slug.'/suppliers/'.$foreignSupplier->getKey().'/edit')
             ->assertNotFound();
 
-        $this->get('/app/'.$branch->code.'/customers/'.$foreignCustomer->getKey().'/edit')
+        $this->get('/owner/'.$tenant->slug.'/customers/'.$foreignCustomer->getKey().'/edit')
             ->assertNotFound();
     }
 }
