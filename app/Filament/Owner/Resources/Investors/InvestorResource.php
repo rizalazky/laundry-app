@@ -22,7 +22,10 @@ class InvestorResource extends \App\Filament\App\Resources\Investors\InvestorRes
 
     public static function canEdit($record): bool
     {
-        return static::canCreate() && (int) $record->tenant_id === (int) Auth::user()?->tenant_id;
+        return static::canCreate()
+            && (int) $record->tenant_id === (int) Auth::user()?->tenant_id
+            && $record->branch !== null
+            && (int) $record->branch->tenant_id === (int) Auth::user()?->tenant_id;
     }
 
     public static function getEloquentQuery(): Builder
