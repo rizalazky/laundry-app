@@ -15,6 +15,7 @@ class OrderGatewayWebhookEvent extends Model
         'payload',
         'status',
         'processing_attempts',
+        'processing_started_at',
         'processed_at',
         'last_error',
     ];
@@ -24,6 +25,7 @@ class OrderGatewayWebhookEvent extends Model
         return [
             'payload' => 'array',
             'processed_at' => 'datetime',
+            'processing_started_at' => 'datetime',
         ];
     }
 }
