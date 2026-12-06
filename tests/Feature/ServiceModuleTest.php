@@ -78,16 +78,16 @@ class ServiceModuleTest extends TestCase
             ]);
 
             $this->actingAs($user)
-                ->get('/owner/'.$tenant->slug.'/services')
+                ->get('/app/'.$branch->code.'/services')
                 ->assertOk()
                 ->assertSee('Cuci Setrika');
 
             $this->actingAs($user)
-                ->get('/owner/'.$tenant->slug.'/services/create')
+                ->get('/app/'.$branch->code.'/services/create')
                 ->assertForbidden();
 
             $this->actingAs($user)
-                ->get('/owner/'.$tenant->slug.'/services/'.$service->id.'/edit')
+                ->get('/app/'.$branch->code.'/services/'.$service->id.'/edit')
                 ->assertForbidden();
         }
     }
@@ -101,7 +101,7 @@ class ServiceModuleTest extends TestCase
         $cashier->branches()->attach($branch);
 
         $this->actingAs($cashier)
-            ->get('/owner/'.$tenant->slug.'/services')
+            ->get('/app/'.$branch->code.'/services')
             ->assertForbidden();
 
         $permission = Permission::query()->create([
@@ -117,7 +117,7 @@ class ServiceModuleTest extends TestCase
         ]);
 
         $this->actingAs($cashier)
-            ->get('/owner/'.$tenant->slug.'/services')
+            ->get('/app/'.$branch->code.'/services')
             ->assertOk()
             ->assertSee('Cuci Reguler');
     }
@@ -296,8 +296,8 @@ class ServiceModuleTest extends TestCase
         $service = Service::factory()->for($tenant)->create(['price' => 6000]);
 
         $this->actingAs($owner);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($branch);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
 
         Livewire::test(EditService::class, ['record' => $service->getRouteKey()])
             ->fillForm(['price' => 7500])

@@ -66,7 +66,7 @@ class EmailVerificationFlowTest extends TestCase
 
         $response = $this->actingAs($owner)->get($this->verificationUrl($owner));
 
-        $response->assertRedirect('/app');
+        $response->assertRedirect('/owner/'.$owner->tenant->slug);
         $this->assertNotNull($owner->fresh()->email_verified_at);
         $this->assertFalse($owner->fresh()->email_verification_required);
 
