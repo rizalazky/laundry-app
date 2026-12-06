@@ -150,8 +150,8 @@ class RecordFinancialSettlement
             ): CashSettlement {
                 app(FinanceActionAuthorization::class)->authorizeBranch($tenantId, $branchId);
 
-                // Serialize cash/EDC settlement attempts per branch so two concurrent
-                // deposits cannot consume the same clearing balance.
+                // Serialize settlement attempts per branch so concurrent deposits cannot
+                // consume the same clearing balance.
                 $branch = Branch::withoutGlobalScope('tenant')
                     ->where('tenant_id', $tenantId)
                     ->where('is_active', true)
@@ -164,6 +164,7 @@ class RecordFinancialSettlement
                 }
 
                 $expectedWorkshop = $sourceType === CashSettlement::SOURCE_WORKSHOP_CASH;
+                $isMdrSettlement = in_array($sourceType, [CashSettlement::SOURCE_EDC, CashSettlement::SOURCE_PAYMENT_GATEWAY], true);
 
                 if (! in_array($sourceType, [CashSettlement::SOURCE_EDC, CashSettlement::SOURCE_PAYMENT_GATEWAY], true)
                     && (bool) $branch->is_workshop !== $expectedWorkshop) {
