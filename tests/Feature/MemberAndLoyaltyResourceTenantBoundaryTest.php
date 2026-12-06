@@ -2,9 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Filament\App\Resources\LoyaltyPointRules\LoyaltyPointRuleResource;
-use App\Filament\App\Resources\MemberTiers\MemberTierResource;
-use App\Filament\App\Resources\PointRewards\PointRewardResource;
+use App\Filament\Owner\Resources\LoyaltyPointRules\LoyaltyPointRuleResource;
+use App\Filament\Owner\Resources\MemberTiers\MemberTierResource;
+use App\Filament\Owner\Resources\PointRewards\PointRewardResource;
 use App\Models\Branch;
 use App\Models\LoyaltyPointRule;
 use App\Models\MemberTier;

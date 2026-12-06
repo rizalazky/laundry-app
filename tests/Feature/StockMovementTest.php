@@ -486,10 +486,10 @@ class StockMovementTest extends TestCase
         ]);
 
         $this->actingAs($owner);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($branch);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
 
-        $this->get('/app/'.$branch->code.'/stock-movements')
+        $this->get('/owner/'.$tenant->slug.'/stock-movements')
             ->assertOk()
             ->assertSee('Detergen')
             ->assertDontSee('Barang Rahasia Tenant Lain')

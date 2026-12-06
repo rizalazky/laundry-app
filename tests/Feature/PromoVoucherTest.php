@@ -121,7 +121,7 @@ class PromoVoucherTest extends TestCase
         $manager->branches()->attach($branch);
 
         $this->actingAs($manager)
-            ->get('/owner/'.$tenant->slug.'/promos')
+            ->get('/app/'.$branch->code.'/promos')
             ->assertForbidden();
 
         $permission = Permission::query()->firstOrCreate(
@@ -135,7 +135,7 @@ class PromoVoucherTest extends TestCase
         ]);
 
         $this->actingAs($manager)
-            ->get('/owner/'.$tenant->slug.'/promos')
+            ->get('/app/'.$branch->code.'/promos')
             ->assertOk();
     }
 

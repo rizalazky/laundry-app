@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use App\Filament\App\Resources\InventoryItems\Schemas\InventoryItemForm;
-use App\Filament\App\Resources\InventoryUnits\Pages\CreateInventoryUnit;
-use App\Filament\App\Resources\InventoryUnits\Pages\EditInventoryUnit;
+use App\Filament\Owner\Resources\InventoryUnits\Pages\CreateInventoryUnit;
+use App\Filament\Owner\Resources\InventoryUnits\Pages\EditInventoryUnit;
 use App\Models\InventoryItem;
 use App\Models\InventoryUnit;
 use App\Models\Tenant;
