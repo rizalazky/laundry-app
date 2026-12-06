@@ -18,12 +18,12 @@ use Illuminate\Support\Facades\Auth;
 class RecordFinancialSettlement
 {
     /**
-     * Record a cash deposit or EDC settlement and its balanced journal.
+     * Record a cash deposit, EDC settlement, or payment gateway settlement and its balanced journal.
      *
-     * For EDC, gross is the cardholder amount, MDR is the fee actually withheld,
-     * and net is the amount actually credited by the bank. The configured MDR
-     * percentage is informational and is not used to overwrite bank-statement
-     * values.
+     * For EDC and payment gateways, gross is the customer payment amount, MDR is
+     * the fee actually withheld, and net is the amount credited by the bank.
+     * The configured MDR percentage is informational and never overwrites
+     * actual bank-statement values.
      *
      * @throws DomainException
      */
@@ -59,6 +59,7 @@ class RecordFinancialSettlement
             CashSettlement::SOURCE_OUTLET_CASH,
             CashSettlement::SOURCE_WORKSHOP_CASH,
             CashSettlement::SOURCE_EDC,
+            CashSettlement::SOURCE_PAYMENT_GATEWAY,
         ], true)) {
             throw new DomainException('Jenis sumber settlement tidak valid.');
         }
@@ -83,8 +84,17 @@ class RecordFinancialSettlement
             throw new DomainException('Mesin EDC wajib dipilih untuk settlement EDC.');
         }
 
-        if ($sourceType !== CashSettlement::SOURCE_EDC && ($edcMachineId !== null || ! $mdr->isZero())) {
+        $isMdrSettlement = in_array($sourceType, [
+            CashSettlement::SOURCE_EDC,
+            CashSettlement::SOURCE_PAYMENT_GATEWAY,
+        ], true);
+
+        if (! $isMdrSettlement && ($edcMachineId !== null || ! $mdr->isZero())) {
             throw new DomainException('Setoran kas tidak boleh menggunakan mesin EDC atau biaya MDR.');
+        }
+
+        if ($sourceType === CashSettlement::SOURCE_PAYMENT_GATEWAY && $edcMachineId !== null) {
+            throw new DomainException('Settlement payment gateway tidak menggunakan mesin EDC.');
         }
 
         $referenceNumber = $referenceNumber !== null ? trim($referenceNumber) : null;
@@ -140,8 +150,8 @@ class RecordFinancialSettlement
             ): CashSettlement {
                 app(FinanceActionAuthorization::class)->authorizeBranch($tenantId, $branchId);
 
-                // Serialize cash/EDC settlement attempts per branch so two concurrent
-                // deposits cannot consume the same clearing balance.
+                // Serialize settlement attempts per branch so concurrent deposits cannot
+                // consume the same clearing balance.
                 $branch = Branch::withoutGlobalScope('tenant')
                     ->where('tenant_id', $tenantId)
                     ->where('is_active', true)
@@ -154,13 +164,19 @@ class RecordFinancialSettlement
                 }
 
                 $expectedWorkshop = $sourceType === CashSettlement::SOURCE_WORKSHOP_CASH;
+                $isMdrSettlement = in_array($sourceType, [CashSettlement::SOURCE_EDC, CashSettlement::SOURCE_PAYMENT_GATEWAY], true);
 
-                if ($sourceType !== CashSettlement::SOURCE_EDC && (bool) $branch->is_workshop !== $expectedWorkshop) {
+                if (! in_array($sourceType, [CashSettlement::SOURCE_EDC, CashSettlement::SOURCE_PAYMENT_GATEWAY], true)
+                    && (bool) $branch->is_workshop !== $expectedWorkshop) {
                     throw new DomainException('Jenis setoran kas tidak sesuai dengan tipe cabang.');
                 }
 
                 if ($sourceType === CashSettlement::SOURCE_EDC && $branch->is_workshop) {
                     throw new DomainException('Settlement EDC hanya dapat dicatat untuk cabang outlet.');
+                }
+
+                if ($sourceType === CashSettlement::SOURCE_PAYMENT_GATEWAY && $branch->is_workshop) {
+                    throw new DomainException('Settlement payment gateway hanya dapat dicatat untuk cabang outlet.');
                 }
 
                 $bank = BankAccount::withoutGlobalScope('tenant')
@@ -196,7 +212,11 @@ class RecordFinancialSettlement
                 );
 
                 if ($gross->isGreaterThan(BigDecimal::of($availableBalance))) {
-                    $accountLabel = $sourceType === CashSettlement::SOURCE_EDC ? 'saldo EDC belum diselesaikan' : 'saldo kas laci';
+                    $accountLabel = match ($sourceType) {
+                        CashSettlement::SOURCE_EDC => 'saldo EDC belum diselesaikan',
+                        CashSettlement::SOURCE_PAYMENT_GATEWAY => 'saldo QRIS / payment gateway belum diselesaikan',
+                        default => 'saldo kas laci',
+                    };
                     throw new DomainException(
                         'Nominal settlement melebihi '.$accountLabel.' yang tercatat. Saldo tersedia: Rp '
                         .number_format((float) $availableBalance, 2, ',', '.').'.'
@@ -207,7 +227,11 @@ class RecordFinancialSettlement
                     ->where('tenant_id', $tenantId)
                     ->where('is_active', true)
                     ->whereIn('code', [
-                        $sourceType === CashSettlement::SOURCE_EDC ? '1030' : '1000',
+                        match ($sourceType) {
+                            CashSettlement::SOURCE_EDC => '1030',
+                            CashSettlement::SOURCE_PAYMENT_GATEWAY => '1020',
+                            default => '1000',
+                        },
                         '5500',
                     ])
                     ->get()
@@ -219,7 +243,11 @@ class RecordFinancialSettlement
                     ->whereKey($bank->coa_id)
                     ->first();
 
-                $clearingCode = $sourceType === CashSettlement::SOURCE_EDC ? '1030' : '1000';
+                $clearingCode = match ($sourceType) {
+                    CashSettlement::SOURCE_EDC => '1030',
+                    CashSettlement::SOURCE_PAYMENT_GATEWAY => '1020',
+                    default => '1000',
+                };
 
                 $clearingAccount = $accounts->get($clearingCode);
                 $mdrAccount = $accounts->get('5500');
@@ -234,6 +262,11 @@ class RecordFinancialSettlement
                 if ($sourceType === CashSettlement::SOURCE_EDC
                     && (! $clearingAccount->is_system || $clearingAccount->name !== 'Piutang Settlement EDC')) {
                     throw new DomainException('Kode akun 1030 sudah digunakan oleh akun lain. Perbaiki konflik kode akun EDC Clearing sebelum mencatat settlement.');
+                }
+
+                if ($sourceType === CashSettlement::SOURCE_PAYMENT_GATEWAY
+                    && (! $clearingAccount->is_system || $clearingAccount->name !== 'Saldo QRIS / E-Wallet')) {
+                    throw new DomainException('Kode akun 1020 sudah digunakan oleh akun lain. Perbaiki konflik kode akun QRIS / Payment Gateway sebelum mencatat settlement.');
                 }
 
                 if (! $mdr->isZero() && ($mdrAccount === null || $mdrAccount->account_type !== 'expense')) {
@@ -265,7 +298,7 @@ class RecordFinancialSettlement
                     ],
                 ];
 
-                if ($sourceType === CashSettlement::SOURCE_EDC && ! $mdr->isZero()) {
+                if ($isMdrSettlement && ! $mdr->isZero()) {
                     $entries[] = [
                         'account_code' => '5500',
                         'debit' => (string) $mdr,
@@ -285,9 +318,11 @@ class RecordFinancialSettlement
                     journalDate: $settledAt,
                     referenceType: 'cash_settlement',
                     referenceId: $settlement->getKey(),
-                    description: $sourceType === CashSettlement::SOURCE_EDC
-                        ? 'Settlement EDC '.($machine?->terminal_name ?? '')
-                        : 'Setoran kas '.($expectedWorkshop ? 'workshop' : 'outlet'),
+                    description: match ($sourceType) {
+                        CashSettlement::SOURCE_EDC => 'Settlement EDC '.($machine?->terminal_name ?? ''),
+                        CashSettlement::SOURCE_PAYMENT_GATEWAY => 'Settlement payment gateway / QRIS',
+                        default => 'Setoran kas '.($expectedWorkshop ? 'workshop' : 'outlet'),
+                    },
                     entries: $entries,
                     createdBy: $createdBy ?? Auth::id(),
                 );
