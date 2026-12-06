@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Policies\ServicePolicy;
 use Filament\Facades\Filament;
 use Illuminate\Database\QueryException;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -237,6 +238,32 @@ class ServiceModuleTest extends TestCase
 
         $this->assertSame('9500.00', $service->priceForBranch($withOverride));
         $this->assertSame('8000.00', $service->fresh()->priceForBranch($withoutOverride));
+    }
+
+    public function test_branch_price_assignments_reject_inactive_and_foreign_branches(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $foreignTenant = Tenant::factory()->create();
+        $activeBranch = Branch::factory()->for($tenant)->create(['is_active' => true]);
+        $inactiveBranch = Branch::factory()->for($tenant)->create(['is_active' => false]);
+        $foreignBranch = Branch::factory()->for($foreignTenant)->create(['is_active' => true]);
+        $service = Service::factory()->for($tenant)->create();
+
+        $override = $service->branchPrices()->create([
+            'branch_id' => $activeBranch->id,
+            'price' => 12000,
+        ]);
+
+        foreach ([$inactiveBranch, $foreignBranch] as $invalidBranch) {
+            try {
+                $override->update(['branch_id' => $invalidBranch->id]);
+                $this->fail('An inactive or foreign branch must not be assigned to a service price.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('branch_id', $exception->errors());
+            }
+        }
+
+        $this->assertSame($activeBranch->id, $override->fresh()->branch_id);
     }
 
     public function test_database_rejects_a_branch_price_for_a_branch_in_another_tenant(): void
