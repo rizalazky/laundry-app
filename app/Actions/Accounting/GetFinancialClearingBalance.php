@@ -15,7 +15,7 @@ class GetFinancialClearingBalance
      * Return the current branch-level book balance available for cash deposit,
      * EDC settlement, or payment gateway settlement. Asset balances are debit minus credit.
      */
-    public function handle(int $tenantId, int $branchId, string $sourceType): string
+    public function handle(int $tenantId, int $branchId, string $sourceType, bool $forUpdate = false): string
     {
         $accountCode = match ($sourceType) {
             CashSettlement::SOURCE_OUTLET_CASH,
@@ -52,14 +52,33 @@ class GetFinancialClearingBalance
             );
         }
 
-        $balance = DB::table('journal_entries as entries')
+        $balanceQuery = DB::table('journal_entries as entries')
             ->join('journals', 'journals.id', '=', 'entries.journal_id')
             ->where('entries.tenant_id', $tenantId)
             ->where('journals.tenant_id', $tenantId)
             ->where('journals.branch_id', $branchId)
-            ->where('entries.coa_id', $account->getKey())
-            ->selectRaw('COALESCE(SUM(entries.debit - entries.credit), 0) as balance')
-            ->value('balance');
+            ->where('entries.coa_id', $account->getKey());
+
+        if ($forUpdate) {
+            // Settlement runs after locking the branch row. Read and lock the
+            // matching ledger rows individually so MySQL performs a current read
+            // instead of reusing an earlier REPEATABLE READ aggregate snapshot.
+            $entries = $balanceQuery
+                ->select(['entries.debit', 'entries.credit'])
+                ->lockForUpdate()
+                ->get();
+
+            $balance = $entries->reduce(
+                fn (BigDecimal $total, object $entry): BigDecimal => $total
+                    ->plus((string) $entry->debit)
+                    ->minus((string) $entry->credit),
+                BigDecimal::zero(),
+            );
+        } else {
+            $balance = $balanceQuery
+                ->selectRaw('COALESCE(SUM(entries.debit - entries.credit), 0) as balance')
+                ->value('balance');
+        }
 
         return BigDecimal::of((string) ($balance ?? '0'))
             ->toScale(2)

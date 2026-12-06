@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\Accounting\CreateJournal;
+use App\Actions\Accounting\GetFinancialClearingBalance;
 use App\Actions\Accounting\RecordBankTransfer;
 use App\Actions\Accounting\RecordFinancialSettlement;
 use App\Models\BankAccount;
@@ -114,6 +115,61 @@ class FinancialSettlementTest extends TestCase
                 $entry->account->code => ['debit' => $entry->debit, 'credit' => $entry->credit],
             ])->sortKeys()->all(),
         );
+    }
+
+    public function test_payment_gateway_can_be_settled_in_multiple_partial_batches(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create(['is_workshop' => false]);
+        $bank = $this->makeBankAccount($tenant);
+        $this->postClearingBalance($tenant, $branch, '1020', '100000.00');
+        $action = app(RecordFinancialSettlement::class);
+
+        $first = $action->handle(
+            tenantId: $tenant->id,
+            branchId: $branch->id,
+            sourceType: CashSettlement::SOURCE_PAYMENT_GATEWAY,
+            targetBankId: $bank->id,
+            grossAmount: '40000.00',
+            mdrAmount: '800.00',
+            netAmount: '39200.00',
+            settledAt: now(),
+            referenceNumber: 'MIDTRANS-PARTIAL-001',
+        );
+
+        $this->assertSame('40000.00', $first->gross_amount);
+        $this->assertSame(
+            '60000.00',
+            app(GetFinancialClearingBalance::class)->handle(
+                tenantId: $tenant->id,
+                branchId: $branch->id,
+                sourceType: CashSettlement::SOURCE_PAYMENT_GATEWAY,
+            ),
+        );
+
+        $second = $action->handle(
+            tenantId: $tenant->id,
+            branchId: $branch->id,
+            sourceType: CashSettlement::SOURCE_PAYMENT_GATEWAY,
+            targetBankId: $bank->id,
+            grossAmount: '60000.00',
+            mdrAmount: '1200.00',
+            netAmount: '58800.00',
+            settledAt: now(),
+            referenceNumber: 'MIDTRANS-PARTIAL-002',
+        );
+
+        $this->assertSame('60000.00', $second->gross_amount);
+        $this->assertSame(
+            '0.00',
+            app(GetFinancialClearingBalance::class)->handle(
+                tenantId: $tenant->id,
+                branchId: $branch->id,
+                sourceType: CashSettlement::SOURCE_PAYMENT_GATEWAY,
+            ),
+        );
+        $this->assertDatabaseCount('cash_settlements', 2);
+        $this->assertDatabaseCount('journals', 3);
     }
 
     public function test_cash_deposit_moves_cash_to_bank_without_mdr(): void
