@@ -64,6 +64,58 @@ class FinancialSettlementTest extends TestCase
         );
     }
 
+    public function test_payment_gateway_settlement_records_actual_mdr_and_posts_to_qris_clearing(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create(['is_workshop' => false]);
+        $bank = $this->makeBankAccount($tenant);
+        $this->postClearingBalance($tenant, $branch, '1020', '100000.00');
+
+        $this->assertSame(
+            '100000.00',
+            app(\App\Actions\Accounting\GetFinancialClearingBalance::class)->handle(
+                tenantId: $tenant->id,
+                branchId: $branch->id,
+                sourceType: CashSettlement::SOURCE_PAYMENT_GATEWAY,
+            ),
+        );
+
+        $settlement = app(RecordFinancialSettlement::class)->handle(
+            tenantId: $tenant->id,
+            branchId: $branch->id,
+            sourceType: CashSettlement::SOURCE_PAYMENT_GATEWAY,
+            targetBankId: $bank->id,
+            grossAmount: '100000.00',
+            mdrAmount: '2000.00',
+            netAmount: '98000.00',
+            settledAt: now(),
+            referenceNumber: 'MIDTRANS-SETTLE-001',
+        );
+
+        $this->assertSame('100000.00', $settlement->gross_amount);
+        $this->assertSame('2000.00', $settlement->mdr_amount);
+        $this->assertSame('98000.00', $settlement->net_amount);
+        $this->assertNull($settlement->edc_machine_id);
+
+        $journal = Journal::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('reference_type', 'cash_settlement')
+            ->where('reference_id', $settlement->id)
+            ->with('entries.account')
+            ->sole();
+
+        $this->assertSame(
+            [
+                '1010' => ['debit' => '98000.00', 'credit' => '0.00'],
+                '1020' => ['debit' => '0.00', 'credit' => '100000.00'],
+                '5500' => ['debit' => '2000.00', 'credit' => '0.00'],
+            ],
+            $journal->entries->mapWithKeys(fn ($entry) => [
+                $entry->account->code => ['debit' => $entry->debit, 'credit' => $entry->credit],
+            ])->sortKeys()->all(),
+        );
+    }
+
     public function test_cash_deposit_moves_cash_to_bank_without_mdr(): void
     {
         $tenant = Tenant::factory()->create();

@@ -14,6 +14,7 @@ class CashSettlement extends Model
     public const SOURCE_OUTLET_CASH = 'outlet_cash';
     public const SOURCE_WORKSHOP_CASH = 'workshop_cash';
     public const SOURCE_EDC = 'edc';
+    public const SOURCE_PAYMENT_GATEWAY = 'payment_gateway';
 
     protected $fillable = [
         'tenant_id', 'branch_id', 'source_type', 'amount', 'gross_amount', 'mdr_amount',

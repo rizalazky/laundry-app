@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\Journal;
 use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
@@ -373,13 +374,34 @@ class TenantPaymentMethodCatalogTest extends TestCase
 
         $this->assertSame('settled', $attempt->fresh()->status);
         $this->assertSame('10000.00', $order->fresh()->paid_amount);
-        $this->assertDatabaseHas('payments', [
-            'order_id' => $order->getKey(),
-            'method' => PaymentMethod::Gateway->value,
-            'method_name_snapshot' => 'QRIS (Midtrans)',
-            'amount' => '10000.00',
-            'idempotency_key' => 'midtrans:'.$attempt->getKey(),
-        ]);
+        $payment = Payment::query()
+            ->where('order_id', $order->getKey())
+            ->sole();
+
+        $this->assertSame(PaymentMethod::Gateway, $payment->method);
+        $this->assertSame('QRIS (Midtrans)', $payment->method_name_snapshot);
+        $this->assertSame('10000.00', $payment->amount);
+        $this->assertSame('midtrans:'.$attempt->getKey(), $payment->idempotency_key);
+
+        $journal = Journal::query()
+            ->where('tenant_id', $this->tenant->getKey())
+            ->where('reference_type', 'payment')
+            ->where('reference_id', $payment->getKey())
+            ->with('entries.account')
+            ->sole();
+
+        $this->assertSame(
+            [
+                '1020' => ['debit' => '10000.00', 'credit' => '0.00'],
+                '1100' => ['debit' => '0.00', 'credit' => '10000.00'],
+            ],
+            $journal->entries->mapWithKeys(fn ($entry): array => [
+                $entry->account->code => [
+                    'debit' => $entry->debit,
+                    'credit' => $entry->credit,
+                ],
+            ])->sortKeys()->all(),
+        );
 
         $this->postJson(route('webhooks.midtrans'), $payload)
             ->assertOk()
