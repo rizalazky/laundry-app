@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Policies\ServicePolicy;
 use Filament\Facades\Filament;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -274,10 +275,13 @@ class ServiceModuleTest extends TestCase
         $service = Service::factory()->for($tenant)->create();
 
         try {
-            BranchServicePrice::factory()->create([
+            DB::table('branch_service_prices')->insert([
+                'tenant_id' => $tenant->id,
                 'branch_id' => $branch->id,
                 'service_id' => $service->id,
                 'price' => 12000,
+                'created_at' => now(),
+                'updated_at' => now(),
             ]);
 
             $this->fail('A branch price must not connect records from different tenants.');

@@ -38,6 +38,7 @@ class OwnerBranchSelectorTenantBoundaryTest extends TestCase
 
         $routes = [
             'investors',
+            'edc-machines',
             'expenses',
             'cash-settlements',
             'stock-opnames',
