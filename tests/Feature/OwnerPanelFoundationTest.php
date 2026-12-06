@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Owner\Pages\Dashboard;
+use App\Filament\App\Pages\PointOfSale;
 use App\Models\Branch;
 use App\Models\Tenant;
 use App\Models\User;
@@ -34,7 +35,7 @@ class OwnerPanelFoundationTest extends TestCase
         $this->assertFalse($owner->fresh()->canAccessPanel(Filament::getPanel('owner')));
     }
 
-    public function test_owner_panel_lists_company_tenant_and_app_panel_lists_branches(): void
+    public function test_owner_panel_lists_company_tenant_while_owner_has_no_app_panel_tenant(): void
     {
         $tenant = Tenant::factory()->create();
         $branch = Branch::factory()->for($tenant)->create();
@@ -45,9 +46,17 @@ class OwnerPanelFoundationTest extends TestCase
 
         $this->assertCount(1, $ownerTenants);
         $this->assertInstanceOf(Tenant::class, $ownerTenants->first());
-        $this->assertCount(1, $appTenants);
-        $this->assertInstanceOf(Branch::class, $appTenants->first());
-        $this->assertSame($branch->getKey(), $appTenants->first()->getKey());
+        $this->assertCount(0, $appTenants);
+        $this->assertFalse($owner->canAccessPanel(Filament::getPanel('app')));
+        $this->actingAs($owner);
+        $this->assertFalse(PointOfSale::canAccess());
+
+        $staff = User::factory()->for($tenant)->withRole('cashier')->create();
+        $staff->branches()->attach($branch);
+        $staffBranches = $staff->getTenants(Filament::getPanel('app'));
+        $this->assertCount(1, $staffBranches);
+        $this->assertInstanceOf(Branch::class, $staffBranches->first());
+        $this->assertSame($branch->getKey(), $staffBranches->first()->getKey());
     }
 
     public function test_tenant_and_branch_access_are_validated_for_their_respective_panels(): void

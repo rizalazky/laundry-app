@@ -119,7 +119,7 @@ class PointOfSale extends Page implements HasForms
         return $user instanceof User
             && $user->is_active
             && $user->tenant_id !== null
-            && in_array($user->role, ['tenant_owner', 'branch_manager', 'cashier'], true)
+            && in_array($user->role, ['branch_manager', 'cashier'], true)
             && $user->hasPermissionTo('orders.create');
     }
 

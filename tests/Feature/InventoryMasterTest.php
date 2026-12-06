@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
-use App\Filament\App\Resources\InventoryItems\Pages\CreateInventoryItem;
-use App\Filament\App\Resources\Suppliers\Pages\CreateSupplier;
+use App\Filament\Owner\Resources\InventoryItems\Pages\CreateInventoryItem;
+use App\Filament\Owner\Resources\Suppliers\Pages\CreateSupplier;
 use App\Models\InventoryItem;
 use App\Models\InventoryUnit;
 use App\Models\LocationStock;
+use App\Models\Permission;
+use App\Models\RolePermission;
 use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\User;
@@ -36,7 +38,7 @@ class InventoryMasterTest extends TestCase
         $this->actingAs($owner);
 
         foreach ([$branch, $secondBranch] as $activeBranch) {
-            $this->get('/app/'.$activeBranch->code.'/suppliers')
+            $this->get('/owner/'.$tenant->slug.'/suppliers')
                 ->assertOk()
                 ->assertSee('Supplier Lokal')
                 ->assertDontSee('Supplier Rahasia');
@@ -67,7 +69,7 @@ class InventoryMasterTest extends TestCase
         ]);
 
         $this->actingAs($owner)
-            ->get('/app/'.$branch->code.'/inventory-items')
+            ->get('/owner/'.$tenant->slug.'/inventory-items')
             ->assertOk()
             ->assertSee('Detergen')
             ->assertDontSee('Detergen Tenant Lain');
@@ -78,7 +80,17 @@ class InventoryMasterTest extends TestCase
         $tenant = Tenant::factory()->create();
         $branch = $tenant->branches()->create(['code' => 'PUSAT', 'name' => 'Pusat', 'is_active' => true]);
         $otherBranch = $tenant->branches()->create(['code' => 'DAGO', 'name' => 'Dago', 'is_active' => true]);
-        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $owner = User::factory()->for($tenant)->withRole('branch_manager')->create();
+        $owner->branches()->attach($branch);
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'inventory.view'],
+            ['name' => 'Lihat Inventori', 'group' => 'Inventori'],
+        );
+        RolePermission::query()->firstOrCreate([
+            'tenant_id' => $tenant->id,
+            'role' => 'branch_manager',
+            'permission_id' => $permission->id,
+        ]);
         $unit = InventoryUnit::query()->create([
             'tenant_id' => $tenant->id,
             'code' => 'liter',
@@ -124,8 +136,8 @@ class InventoryMasterTest extends TestCase
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 
         $this->actingAs($owner);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($branch);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
 
         Livewire::test(CreateSupplier::class)
             ->fillForm([

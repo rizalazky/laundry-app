@@ -30,13 +30,10 @@ class CustomerModuleTest extends TestCase
 
         $this->actingAs($owner);
 
-        foreach ([$central, $branch] as $activeBranch) {
-            $response = $this->get('/app/' . $activeBranch->code . '/customers');
-
-            $response->assertOk()
-                ->assertSee('Pelanggan Satu')
-                ->assertDontSee('Pelanggan Rahasia');
-        }
+        $this->get('/owner/'.$tenant->slug.'/customers')
+            ->assertOk()
+            ->assertSee('Pelanggan Satu')
+            ->assertDontSee('Pelanggan Rahasia');
 
         $this->assertSame((string) $tenantCustomer->id, (string) Customer::query()->where('name', 'Pelanggan Satu')->value('id'));
         $this->assertDatabaseHas('customers', ['id' => $otherCustomer->id, 'tenant_id' => $otherTenant->id]);
@@ -51,7 +48,7 @@ class CustomerModuleTest extends TestCase
         $foreignCustomer = $this->createCustomer($otherTenant, 'Customer Tenant B');
 
         $this->actingAs($owner)
-            ->get('/app/' . $branch->code . '/customers/' . $foreignCustomer->id . '/edit')
+            ->get('/owner/' . $tenant->slug . '/customers/' . $foreignCustomer->id . '/edit')
             ->assertNotFound();
     }
 
@@ -222,7 +219,7 @@ class CustomerModuleTest extends TestCase
         ]);
 
         $this->actingAs($owner)
-            ->get('/app/' . $central->code . '/customers/' . $customer->id . '/edit')
+            ->get('/owner/' . $tenant->slug . '/customers/' . $customer->id . '/edit')
             ->assertOk()
             ->assertSee('INV-CENTRAL-001')
             ->assertSee('INV-BRANCH-001');

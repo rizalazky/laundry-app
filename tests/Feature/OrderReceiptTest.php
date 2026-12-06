@@ -93,7 +93,7 @@ class OrderReceiptTest extends TestCase
         $order = $this->makeOrder();
 
         $this->get(route('orders.receipt', $order))
-            ->assertRedirect(route('filament.app.auth.login'));
+            ->assertRedirect(route('login'));
     }
 
     public function test_receipt_shows_business_customer_items_totals_and_the_remaining_balance_for_a_down_payment(): void

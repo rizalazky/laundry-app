@@ -81,6 +81,7 @@ class CashSettlementResource extends Resource
                     Select::make('branch_id')
                         ->label('Lokasi')
                         ->options(fn (Get $get): array => Branch::query()
+                            ->where('tenant_id', Auth::user()?->tenant_id)
                             ->where('is_active', true)
                             ->when(
                                 $get('source_type') === CashSettlement::SOURCE_WORKSHOP_CASH,

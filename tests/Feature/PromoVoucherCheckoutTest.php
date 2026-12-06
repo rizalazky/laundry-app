@@ -9,6 +9,8 @@ use App\Models\Customer;
 use App\Models\CustomerMembership;
 use App\Models\MemberTier;
 use App\Models\Order;
+use App\Models\Permission;
+use App\Models\RolePermission;
 use App\Models\Promo;
 use App\Models\Service;
 use App\Models\Tenant;
@@ -181,7 +183,23 @@ class PromoVoucherCheckoutTest extends TestCase
     {
         $promo = $this->makePromo(['rules' => []]);
         $voucher = $this->makeVoucher($promo);
-        $this->actingAs($this->owner);
+        $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($this->branch);
+
+        foreach (['orders.view', 'orders.create'] as $slug) {
+            $permission = Permission::query()->firstOrCreate(
+                ['slug' => $slug],
+                ['name' => $slug, 'group' => 'Pesanan'],
+            );
+
+            RolePermission::query()->firstOrCreate([
+                'tenant_id' => $this->tenant->id,
+                'role' => 'cashier',
+                'permission_id' => $permission->id,
+            ]);
+        }
+
+        $this->actingAs($cashier);
         Filament::setCurrentPanel('app');
         Filament::setTenant($this->branch);
 

@@ -64,15 +64,15 @@ class PromotionResourceTenantBoundaryTest extends TestCase
         $this->assertFalse(RaffleResource::canEdit($foreignRaffle));
         $this->assertFalse(RaffleResource::canDelete($foreignRaffle));
 
-        $this->get('/app/'.$branch->code.'/promos/'.$foreignPromo->id.'/edit')
+        $this->get('/owner/'.$tenant->slug.'/promos/'.$foreignPromo->id.'/edit')
             ->assertNotFound();
 
         $this->actingAs($owner)
-            ->get('/app/'.$branch->code.'/vouchers/'.$foreignVoucher->id.'/edit')
+            ->get('/owner/'.$tenant->slug.'/vouchers/'.$foreignVoucher->id.'/edit')
             ->assertNotFound();
 
         $this->actingAs($owner)
-            ->get('/app/'.$branch->code.'/raffles/'.$foreignRaffle->id.'/edit')
+            ->get('/owner/'.$tenant->slug.'/raffles/'.$foreignRaffle->id.'/edit')
             ->assertNotFound();
     }
 }

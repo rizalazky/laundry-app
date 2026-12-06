@@ -16,6 +16,8 @@ use App\Models\User;
 use App\Policies\ServicePolicy;
 use Filament\Facades\Filament;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -37,7 +39,7 @@ class ServiceModuleTest extends TestCase
         $this->actingAs($owner);
 
         foreach ([$central, $branch] as $activeBranch) {
-            $this->get('/app/'.$activeBranch->code.'/services')
+            $this->get('/owner/'.$tenant->slug.'/services')
                 ->assertOk()
                 ->assertSee('Cuci Kiloan Reguler')
                 ->assertDontSee('Layanan Rahasia');
@@ -52,7 +54,7 @@ class ServiceModuleTest extends TestCase
         $foreignService = Service::factory()->create();
 
         $this->actingAs($owner)
-            ->get('/app/'.$branch->code.'/services/'.$foreignService->id.'/edit')
+            ->get('/owner/'.$tenant->slug.'/services/'.$foreignService->id.'/edit')
             ->assertNotFound();
     }
 
@@ -148,8 +150,8 @@ class ServiceModuleTest extends TestCase
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 
         $this->actingAs($owner);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($branch);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
 
         Livewire::test(CreateService::class)
             ->fillForm([
@@ -239,6 +241,32 @@ class ServiceModuleTest extends TestCase
         $this->assertSame('8000.00', $service->fresh()->priceForBranch($withoutOverride));
     }
 
+    public function test_branch_price_assignments_reject_inactive_and_foreign_branches(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $foreignTenant = Tenant::factory()->create();
+        $activeBranch = Branch::factory()->for($tenant)->create(['is_active' => true]);
+        $inactiveBranch = Branch::factory()->for($tenant)->create(['is_active' => false]);
+        $foreignBranch = Branch::factory()->for($foreignTenant)->create(['is_active' => true]);
+        $service = Service::factory()->for($tenant)->create();
+
+        $override = $service->branchPrices()->create([
+            'branch_id' => $activeBranch->id,
+            'price' => 12000,
+        ]);
+
+        foreach ([$inactiveBranch, $foreignBranch] as $invalidBranch) {
+            try {
+                $override->update(['branch_id' => $invalidBranch->id]);
+                $this->fail('An inactive or foreign branch must not be assigned to a service price.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('branch_id', $exception->errors());
+            }
+        }
+
+        $this->assertSame($activeBranch->id, $override->fresh()->branch_id);
+    }
+
     public function test_database_rejects_a_branch_price_for_a_branch_in_another_tenant(): void
     {
         $tenant = Tenant::factory()->create();
@@ -247,10 +275,13 @@ class ServiceModuleTest extends TestCase
         $service = Service::factory()->for($tenant)->create();
 
         try {
-            BranchServicePrice::factory()->create([
+            DB::table('branch_service_prices')->insert([
+                'tenant_id' => $tenant->id,
                 'branch_id' => $branch->id,
                 'service_id' => $service->id,
                 'price' => 12000,
+                'created_at' => now(),
+                'updated_at' => now(),
             ]);
 
             $this->fail('A branch price must not connect records from different tenants.');
@@ -279,7 +310,7 @@ class ServiceModuleTest extends TestCase
             $branchPrice->update(['branch_id' => $foreignBranch->id]);
 
             $this->fail('A branch price must remain within its service tenant.');
-        } catch (QueryException) {
+        } catch (ValidationException) {
             $this->assertDatabaseHas('branch_service_prices', [
                 'id' => $branchPrice->id,
                 'branch_id' => $branch->id,
@@ -296,8 +327,8 @@ class ServiceModuleTest extends TestCase
         $service = Service::factory()->for($tenant)->create(['price' => 6000]);
 
         $this->actingAs($owner);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($branch);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
 
         Livewire::test(EditService::class, ['record' => $service->getRouteKey()])
             ->fillForm(['price' => 7500])

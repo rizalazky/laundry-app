@@ -27,13 +27,13 @@ class UserResourceForeignIdTest extends TestCase
         ]);
 
         $this->actingAs($owner)
-            ->get('/app/'.$branch->code.'/users')
+            ->get('/owner/'.$tenant->slug.'/users')
             ->assertOk()
             ->assertSee($localStaff->name)
             ->assertDontSee($foreignStaff->name);
 
         $this->actingAs($owner)
-            ->get('/app/'.$branch->code.'/users/'.$foreignStaff->getKey().'/edit')
+            ->get('/owner/'.$tenant->slug.'/users/'.$foreignStaff->getKey().'/edit')
             ->assertNotFound();
     }
 }

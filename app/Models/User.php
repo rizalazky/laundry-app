@@ -91,7 +91,7 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
         return match ($panel->getId()) {
             'admin' => $this->role === 'super_admin',
             'owner' => $this->role === 'tenant_owner' && $this->tenant_id !== null,
-            'app' => in_array($this->role, ['tenant_owner', 'branch_manager', 'cashier', 'operator', 'courier'], true)
+            'app' => in_array($this->role, ['branch_manager', 'cashier', 'operator', 'courier'], true)
                 && $this->tenant_id !== null,
             default => false,
         };
@@ -118,11 +118,8 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
             return collect();
         }
 
-        if ($this->role === 'tenant_owner') {
-            return Branch::query()
-                ->where('tenant_id', $this->tenant_id)
-                ->where('is_active', true)
-                ->get();
+        if (! in_array($this->role, ['branch_manager', 'cashier', 'operator', 'courier'], true)) {
+            return collect();
         }
 
         return $this->branches()
@@ -149,6 +146,10 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
 
         if ($this->role === 'tenant_owner') {
             return (bool) $tenant->is_active;
+        }
+
+        if (! in_array($this->role, ['branch_manager', 'cashier', 'operator', 'courier'], true)) {
+            return false;
         }
 
         return $this->branches()

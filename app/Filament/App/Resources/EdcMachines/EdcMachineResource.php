@@ -71,6 +71,7 @@ class EdcMachineResource extends Resource
                     Select::make('branch_id')
                         ->label('Outlet')
                         ->options(fn (): array => Branch::query()
+                            ->where('tenant_id', Auth::user()?->tenant_id)
                             ->where('is_active', true)
                             ->where('is_workshop', false)
                             ->when(
