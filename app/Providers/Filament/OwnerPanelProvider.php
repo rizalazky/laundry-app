@@ -6,14 +6,12 @@ use App\Filament\Auth\SharedTenantLogin;
 use App\Filament\App\Widgets\CompanyFinancialSummary;
 use App\Filament\App\Widgets\RecentOrderActivity;
 use App\Filament\App\Widgets\TodayAttendanceSummary;
-use App\Filament\App\Pages\Billing;
-use App\Filament\App\Pages\GeneralSettings;
-use App\Filament\App\Pages\PaymentGatewaySettings;
 use App\Filament\Owner\Pages\AccountingReports;
 use App\Filament\Owner\Pages\BusinessPerformance;
 use App\Filament\Owner\Pages\Dashboard;
 use App\Filament\Owner\Pages\ManualJournal;
 use App\Filament\Owner\Pages\RolePermissions;
+use App\Filament\Owner\Resources\Orders\OrderResource as OwnerOrderResource;
 use App\Filament\Owner\Widgets\OutletAccountSummary;
 use App\Http\Middleware\EnsureTenantOwnerEmailIsVerified;
 use App\Models\Tenant;
@@ -67,7 +65,7 @@ class OwnerPanelProvider extends PanelProvider
                 \App\Filament\App\Resources\CourierTasks\CourierTaskResource::class,
                 \App\Filament\App\Resources\MassInvoiceSchedules\MassInvoiceScheduleResource::class,
                 \App\Filament\App\Resources\MassInvoices\MassInvoiceResource::class,
-                \App\Filament\App\Resources\Orders\OrderResource::class,
+                OwnerOrderResource::class,
                 \App\Filament\App\Resources\PaymentMethods\PaymentMethodResource::class,
                 \App\Filament\App\Resources\Promos\PromoResource::class,
                 \App\Filament\App\Resources\RaffleTickets\RaffleTicketResource::class,
@@ -81,9 +79,6 @@ class OwnerPanelProvider extends PanelProvider
                 AccountingReports::class,
                 BusinessPerformance::class,
                 ManualJournal::class,
-                Billing::class,
-                GeneralSettings::class,
-                PaymentGatewaySettings::class,
             ])
             ->widgets([
                 CompanyFinancialSummary::class,
