@@ -209,6 +209,7 @@ class RecordFinancialSettlement
                     tenantId: $tenantId,
                     branchId: $branchId,
                     sourceType: $sourceType,
+                    forUpdate: true,
                 );
 
                 if ($gross->isGreaterThan(BigDecimal::of($availableBalance))) {
