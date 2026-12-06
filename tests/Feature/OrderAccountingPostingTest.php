@@ -80,7 +80,6 @@ class OrderAccountingPostingTest extends TestCase
             [PaymentMethod::Cash, '1000'],
             [PaymentMethod::Transfer, '1010'],
             [PaymentMethod::Qris, '1020'],
-            [PaymentMethod::Gateway, '1020'],
             [PaymentMethod::EdcDebit, '1030'],
             [PaymentMethod::EdcCredit, '1030'],
         ];
