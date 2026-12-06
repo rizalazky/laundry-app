@@ -306,7 +306,7 @@ class ServiceModuleTest extends TestCase
             $branchPrice->update(['branch_id' => $foreignBranch->id]);
 
             $this->fail('A branch price must remain within its service tenant.');
-        } catch (QueryException) {
+        } catch (ValidationException) {
             $this->assertDatabaseHas('branch_service_prices', [
                 'id' => $branchPrice->id,
                 'branch_id' => $branch->id,
