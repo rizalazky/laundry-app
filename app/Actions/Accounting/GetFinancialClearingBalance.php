@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\DB;
 class GetFinancialClearingBalance
 {
     /**
-     * Return the current branch-level book balance available for cash deposit
-     * or EDC settlement. Asset balances are debit minus credit.
+     * Return the current branch-level book balance available for cash deposit,
+     * EDC settlement, or payment gateway settlement. Asset balances are debit minus credit.
      */
     public function handle(int $tenantId, int $branchId, string $sourceType): string
     {
