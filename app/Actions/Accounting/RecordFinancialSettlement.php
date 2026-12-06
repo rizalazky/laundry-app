@@ -18,12 +18,12 @@ use Illuminate\Support\Facades\Auth;
 class RecordFinancialSettlement
 {
     /**
-     * Record a cash deposit or EDC settlement and its balanced journal.
+     * Record a cash deposit, EDC settlement, or payment gateway settlement and its balanced journal.
      *
-     * For EDC, gross is the cardholder amount, MDR is the fee actually withheld,
-     * and net is the amount actually credited by the bank. The configured MDR
-     * percentage is informational and is not used to overwrite bank-statement
-     * values.
+     * For EDC and payment gateways, gross is the customer payment amount, MDR is
+     * the fee actually withheld, and net is the amount credited by the bank.
+     * The configured MDR percentage is informational and never overwrites
+     * actual bank-statement values.
      *
      * @throws DomainException
      */
