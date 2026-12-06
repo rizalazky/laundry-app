@@ -15,7 +15,7 @@ class GetFinancialClearingBalance
      * Return the current branch-level book balance available for cash deposit,
      * EDC settlement, or payment gateway settlement. Asset balances are debit minus credit.
      */
-    public function handle(int $tenantId, int $branchId, string $sourceType): string
+    public function handle(int $tenantId, int $branchId, string $sourceType, bool $forUpdate = false): string
     {
         $accountCode = match ($sourceType) {
             CashSettlement::SOURCE_OUTLET_CASH,
@@ -52,14 +52,23 @@ class GetFinancialClearingBalance
             );
         }
 
-        $balance = DB::table('journal_entries as entries')
+        $balanceQuery = DB::table('journal_entries as entries')
             ->join('journals', 'journals.id', '=', 'entries.journal_id')
             ->where('entries.tenant_id', $tenantId)
             ->where('journals.tenant_id', $tenantId)
             ->where('journals.branch_id', $branchId)
             ->where('entries.coa_id', $account->getKey())
-            ->selectRaw('COALESCE(SUM(entries.debit - entries.credit), 0) as balance')
-            ->value('balance');
+            ->selectRaw('COALESCE(SUM(entries.debit - entries.credit), 0) as balance');
+
+        // Settlement runs after locking the branch row. Use a locking/current read
+        // here as well: a normal aggregate SELECT would keep the transaction's
+        // earlier REPEATABLE READ snapshot and could miss a settlement committed
+        // while this request was waiting for the branch lock.
+        if ($forUpdate) {
+            $balanceQuery->lockForUpdate();
+        }
+
+        $balance = $balanceQuery->value('balance');
 
         return BigDecimal::of((string) ($balance ?? '0'))
             ->toScale(2)
