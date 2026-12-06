@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\Owner\Pages\Dashboard;
+use App\Filament\App\Pages\PointOfSale;
 use App\Models\Branch;
 use App\Models\Tenant;
 use App\Models\User;
@@ -47,6 +48,8 @@ class OwnerPanelFoundationTest extends TestCase
         $this->assertInstanceOf(Tenant::class, $ownerTenants->first());
         $this->assertCount(0, $appTenants);
         $this->assertFalse($owner->canAccessPanel(Filament::getPanel('app')));
+        $this->actingAs($owner);
+        $this->assertFalse(PointOfSale::canAccess());
 
         $staff = User::factory()->for($tenant)->withRole('cashier')->create();
         $staff->branches()->attach($branch);
