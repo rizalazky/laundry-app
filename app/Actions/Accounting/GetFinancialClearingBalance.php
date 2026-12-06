@@ -57,18 +57,28 @@ class GetFinancialClearingBalance
             ->where('entries.tenant_id', $tenantId)
             ->where('journals.tenant_id', $tenantId)
             ->where('journals.branch_id', $branchId)
-            ->where('entries.coa_id', $account->getKey())
-            ->selectRaw('COALESCE(SUM(entries.debit - entries.credit), 0) as balance');
+            ->where('entries.coa_id', $account->getKey());
 
-        // Settlement runs after locking the branch row. Use a locking/current read
-        // here as well: a normal aggregate SELECT would keep the transaction's
-        // earlier REPEATABLE READ snapshot and could miss a settlement committed
-        // while this request was waiting for the branch lock.
         if ($forUpdate) {
-            $balanceQuery->lockForUpdate();
-        }
+            // Settlement runs after locking the branch row. Read and lock the
+            // matching ledger rows individually so MySQL performs a current read
+            // instead of reusing an earlier REPEATABLE READ aggregate snapshot.
+            $entries = $balanceQuery
+                ->select(['entries.debit', 'entries.credit'])
+                ->lockForUpdate()
+                ->get();
 
-        $balance = $balanceQuery->value('balance');
+            $balance = $entries->reduce(
+                fn (BigDecimal $total, object $entry): BigDecimal => $total
+                    ->plus((string) $entry->debit)
+                    ->minus((string) $entry->credit),
+                BigDecimal::zero(),
+            );
+        } else {
+            $balance = $balanceQuery
+                ->selectRaw('COALESCE(SUM(entries.debit - entries.credit), 0) as balance')
+                ->value('balance');
+        }
 
         return BigDecimal::of((string) ($balance ?? '0'))
             ->toScale(2)
