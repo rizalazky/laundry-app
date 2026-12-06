@@ -88,6 +88,7 @@ class BankTransferResource extends Resource
                         ->label('Cabang (Opsional)')
                         ->helperText('Kosongkan jika transfer merupakan aktivitas keuangan tingkat perusahaan.')
                         ->options(fn (): array => Branch::query()
+                            ->where('tenant_id', Auth::user()?->tenant_id)
                             ->where('is_active', true)
                             ->orderBy('name')
                             ->pluck('name', 'id')
@@ -131,7 +132,11 @@ class BankTransferResource extends Resource
             ->filters([
                 SelectFilter::make('branch_id')
                     ->label('Cabang')
-                    ->options(fn (): array => Branch::query()->orderBy('name')->pluck('name', 'id')->all())
+                    ->options(fn (): array => Branch::query()
+                        ->where('tenant_id', Auth::user()?->tenant_id)
+                        ->orderBy('name')
+                        ->pluck('name', 'id')
+                        ->all())
                     ->placeholder('Semua cabang / perusahaan'),
             ]);
     }
