@@ -1,30 +1,30 @@
 <?php
 
-namespace App\\Filament\\App\\Pages;
+namespace App\Filament\App\Pages;
 
-use App\\Actions\\Accounting\\CreateJournal;
-use App\\Models\\Branch;
-use App\\Models\\ChartOfAccount;
-use App\\Models\\User;
-use Brick\\Math\\BigDecimal;
-use Carbon\\CarbonImmutable;
+use App\Actions\Accounting\CreateJournal;
+use App\Models\Branch;
+use App\Models\ChartOfAccount;
+use App\Models\User;
+use Brick\Math\BigDecimal;
+use Carbon\CarbonImmutable;
 use DomainException;
-use Filament\\Facades\\Filament;
-use Filament\\Forms\\Components\\DateTimePicker;
-use Filament\\Forms\\Components\\Placeholder;
-use Filament\\Forms\\Components\\Repeater;
-use Filament\\Forms\\Components\\Select;
-use Filament\\Forms\\Components\\TextInput;
-use Filament\\Notifications\\Notification;
-use Filament\\Pages\\Page;
-use Filament\\Schemas\\Components\\Grid;
-use Filament\\Schemas\\Components\\Section;
-use Filament\\Schemas\\Components\\Utilities\\Get;
-use Filament\\Schemas\\Concerns\\InteractsWithSchemas;
-use Filament\\Schemas\\Contracts\\HasSchemas;
-use Filament\\Schemas\\Schema;
-use Illuminate\\Support\\Facades\\Auth;
-use Illuminate\\Validation\\ValidationException;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Concerns\InteractsWithSchemas;
+use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use UnitEnum;
 use BackedEnum;
 
@@ -129,7 +129,7 @@ class ManualJournal extends Page implements HasSchemas
                                     ->placeholder('Contoh: opening_balance')
                                     ->maxLength(100)
                                     ->rules([
-                                        function (string $attribute, mixed $value, \\Closure $fail): void {
+                                        function (string $attribute, mixed $value, \Closure $fail): void {
                                             if (in_array(strtolower(trim((string) $value)), CreateJournal::SYSTEM_REFERENCE_TYPES, true)) {
                                                 $fail('Tipe referensi ini dikhususkan untuk jurnal otomatis.');
                                             }
@@ -176,6 +176,7 @@ class ManualJournal extends Page implements HasSchemas
                                     ->numeric()
                                     ->minValue(0)
                                     ->step('0.01')
+                                    ->rules(['decimal:0,2'])
                                     ->default('0.00')
                                     ->required()
                                     ->live(onBlur: true)
@@ -199,7 +200,7 @@ class ManualJournal extends Page implements HasSchemas
                                 Placeholder::make('totalCredit')
                                     ->label('Total Kredit')
                                     ->content(fn (Get $get): string => self::formatMoney(
-                                        self::sumEntries($get('../../entries') ?? [], 'credit'),
+                                        self::sumEntries($get('entries') ?? [], 'credit'),
                                     )),
                             ]),
                     ]),
