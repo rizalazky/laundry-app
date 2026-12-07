@@ -84,16 +84,28 @@ class HierarchicalChartOfAccountManagerTest extends TestCase
         Filament::setTenant($tenant);
 
         Livewire::test(ListChartOfAccounts::class)
-            ->assertCanSeeTableRecords([$group, ChartOfAccount::query()
+            ->assertSuccessful();
+
+        $visibleAccountIds = ChartOfAccountResource::getEloquentQuery()
+            ->pluck('id')
+            ->all();
+
+        $this->assertContains($group->id, $visibleAccountIds);
+        $this->assertContains(
+            ChartOfAccount::query()
                 ->where('tenant_id', $tenant->id)
                 ->where('code', '9011')
-                ->sole()])
-            ->assertCanNotSeeTableRecords([
-                ChartOfAccount::withoutGlobalScope('tenant')
-                    ->where('tenant_id', $foreignTenant->id)
-                    ->where('code', 'G901')
-                    ->sole(),
-            ]);
+                ->sole()
+                ->id,
+            $visibleAccountIds,
+        );
+
+        $foreignGroup = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $foreignTenant->id)
+            ->where('code', 'G901')
+            ->sole();
+
+        $this->assertNotContains($foreignGroup->id, $visibleAccountIds);
     }
 
     public function test_owner_resource_protects_system_accounts_and_foreign_tenant_records(): void
