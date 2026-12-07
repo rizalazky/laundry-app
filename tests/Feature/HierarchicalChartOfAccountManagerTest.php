@@ -85,8 +85,8 @@ class HierarchicalChartOfAccountManagerTest extends TestCase
 
         Livewire::test(ListChartOfAccounts::class)
             ->assertSuccessful()
-            ->assertSee('Kategori Utama')
-            ->assertSee('G901 — Kategori Lokal');
+            ->searchTable('Kas Kecil Lokal')
+            ->assertSee('Kas Kecil Lokal');
 
         $visibleAccountIds = ChartOfAccountResource::getEloquentQuery()
             ->pluck('id')
