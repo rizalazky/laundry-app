@@ -46,7 +46,7 @@ class ExpenseEntryTest extends TestCase
         $this->assertSame('125000.00', $expense->amount);
         $this->assertCount(2, $journal->entries);
         $this->assertSame('5400', $journal->entries->firstWhere('debit', '125000.00')->account->code);
-        $this->assertSame('1000', $journal->entries->firstWhere('credit', '125000.00')->account->code);
+        $this->assertSame($branch->cashAccount()->firstOrFail()->code, $journal->entries->firstWhere('credit', '125000.00')->account->code);
     }
 
     public function test_bank_expense_credits_the_selected_tenant_bank_account(): void
