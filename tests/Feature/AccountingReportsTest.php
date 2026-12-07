@@ -436,7 +436,7 @@ class AccountingReportsTest extends TestCase
 
         $this->assertArrayNotHasKey($group->id, app(AccountingReports::class)->getAccountOptions());
 
-        $this->expectException(\\DomainException::class);
+        $this->expectException(\DomainException::class);
         app(GenerateFinancialReports::class)->generalLedger(
             $tenant->id,
             $group->id,
