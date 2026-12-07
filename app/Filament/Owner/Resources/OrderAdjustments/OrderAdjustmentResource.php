@@ -8,12 +8,12 @@ use App\Filament\Owner\Resources\OrderAdjustments\Pages\ListOrderAdjustments;
 use App\Models\BankAccount;
 use App\Models\ChartOfAccount;
 use App\Models\OrderAdjustment;
-use Brick\Math\BigDecimal;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Get;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -205,7 +205,8 @@ class OrderAdjustmentResource extends Resource
                                     $bank->id => $bank->bank_name.' — '.$bank->account_number,
                                 ])->all())
                             ->searchable()->native(false)
-                            ->visible(fn (Get $get): bool => $get('payment_source_type') === 'bank')\n                            ->required(fn (Get $get): bool => $get('payment_source_type') === 'bank'),
+                            ->visible(fn (Get $get): bool => $get('payment_source_type') === 'bank')
+                            ->required(fn (Get $get): bool => $get('payment_source_type') === 'bank'),
                     ])
                     ->requiresConfirmation()
                     ->action(function (OrderAdjustment $record, array $data): void {
