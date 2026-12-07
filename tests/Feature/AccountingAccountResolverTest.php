@@ -1,14 +1,14 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Actions\\Accounting\\AccountingAccountResolver;
-use App\\Models\\Branch;
-use App\\Models\\ChartOfAccount;
-use App\\Models\\Tenant;
+use App\Actions\Accounting\AccountingAccountResolver;
+use App\Models\Branch;
+use App\Models\ChartOfAccount;
+use App\Models\Tenant;
 use DomainException;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Tests\\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class AccountingAccountResolverTest extends TestCase
 {
