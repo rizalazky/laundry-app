@@ -116,6 +116,14 @@ class OrderAdjustmentResource extends Resource
                 ]),
             ])
             ->recordActions([
+                Action::make('viewOrder')
+                    ->label('Lihat Detail Order')
+                    ->icon('heroicon-o-eye')
+                    ->color('gray')
+                    ->url(fn (OrderAdjustment $record): string => \\App\\Filament\\Owner\\Resources\\Orders\\OrderResource::getUrl('view', [
+                        'record' => $record->order_id,
+                    ]))
+                    ->openUrlInNewTab(),
                 Action::make('approve')
                     ->label('Setujui')
                     ->icon('heroicon-o-check-circle')
