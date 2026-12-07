@@ -165,6 +165,7 @@ class ManualJournal extends Page implements HasSchemas
                                     ->numeric()
                                     ->minValue(0)
                                     ->step('0.01')
+                                    ->rules(['decimal:0,2'])
                                     ->default('0.00')
                                     ->required()
                                     ->live(onBlur: true)
@@ -192,7 +193,7 @@ class ManualJournal extends Page implements HasSchemas
                                 Placeholder::make('totalDebit')
                                     ->label('Total Debit')
                                     ->content(fn (Get $get): string => self::formatMoney(
-                                        self::sumEntries($get('../../entries') ?? [], 'debit'),
+                                        self::sumEntries($get('entries') ?? [], 'debit'),
                                     )),
 
                                 Placeholder::make('totalCredit')
