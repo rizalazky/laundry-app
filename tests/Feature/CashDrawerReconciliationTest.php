@@ -165,7 +165,7 @@ class CashDrawerReconciliationTest extends TestCase
             referenceId: crc32($description),
             description: $description,
             entries: [
-                ['account_code' => '1000', 'debit' => $amount, 'credit' => '0.00'],
+                ['account_code' => $branch->cashAccount()->firstOrFail()->code, 'debit' => $amount, 'credit' => '0.00'],
                 ['account_code' => '3000', 'debit' => '0.00', 'credit' => $amount],
             ],
         );
