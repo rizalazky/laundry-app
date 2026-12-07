@@ -129,7 +129,7 @@ class ManualJournal extends Page implements HasSchemas
                                     ->placeholder('Contoh: opening_balance')
                                     ->maxLength(100)
                                     ->rules([
-                                        function (string $attribute, mixed $value, \Closure $fail): void {
+                                        fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
                                             if (in_array(strtolower(trim((string) $value)), CreateJournal::SYSTEM_REFERENCE_TYPES, true)) {
                                                 $fail('Tipe referensi ini dikhususkan untuk jurnal otomatis.');
                                             }
