@@ -24,6 +24,7 @@ class HierarchicalChartOfAccountManagerTest extends TestCase
 
         $this->actingAs($owner);
         Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
 
         Livewire::test(CreateChartOfAccount::class)
             ->fillForm([
