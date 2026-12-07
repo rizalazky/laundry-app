@@ -122,13 +122,13 @@ class OrderAdjustmentResource extends Resource
                     ->color('success')
                     ->visible(fn (OrderAdjustment $record): bool => $record->status === OrderAdjustment::STATUS_PENDING
                         && Auth::user()?->hasPermissionTo('finance.manage') === true)
-                    ->schema([
+                    ->schema(fn (OrderAdjustment $record): array => [
                         TextInput::make('approved_amount')
                             ->label('Nominal Disetujui')
                             ->numeric()
                             ->minValue(0.01)
                             ->prefix('Rp')
-                            ->default(fn (OrderAdjustment $record): string => (string) $record->requested_amount)
+                            ->default((string) $record->requested_amount)
                             ->required(),
                     ])
                     ->action(function (OrderAdjustment $record, array $data): void {
