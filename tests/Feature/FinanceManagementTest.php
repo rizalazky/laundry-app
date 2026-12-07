@@ -178,7 +178,7 @@ class FinanceManagementTest extends TestCase
                 ['account_code' => '3000', 'debit' => '0.00', 'credit' => '400000.00'],
             ])
             ->call('createJournal')
-            ->assertHasErrors('entries');
+            ->assertHasErrors('data.entries');
 
         $this->assertSame(0, Journal::query()->where('tenant_id', $tenant->id)->count());
     }
