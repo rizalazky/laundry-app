@@ -144,6 +144,13 @@ class CreateJournal
                     throw new DomainException('Akun kategori/group tidak dapat digunakan untuk mencatat jurnal. Pilih akun detail.');
                 }
 
+                if ($accounts->contains(
+                    fn (ChartOfAccount $account): bool => $account->branch_id !== null
+                        && (int) $account->branch_id !== (int) $branchId,
+                )) {
+                    throw new DomainException('Akun kas cabang hanya dapat digunakan pada jurnal cabang yang sama.');
+                }
+
                 $expectedEntries = [];
 
                 foreach ($normalizedEntries as $code => $amounts) {

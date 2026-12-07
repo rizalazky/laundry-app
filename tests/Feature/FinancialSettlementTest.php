@@ -199,7 +199,7 @@ class FinancialSettlementTest extends TestCase
 
         $this->assertCount(2, $journal->entries);
         $this->assertSame(
-            ['1000' => ['debit' => '0.00', 'credit' => '250000.00'], '1010' => ['debit' => '250000.00', 'credit' => '0.00']],
+            ['1010' => ['debit' => '250000.00', 'credit' => '0.00'], $branch->cashAccount()->firstOrFail()->code => ['debit' => '0.00', 'credit' => '250000.00']],
             $journal->entries->mapWithKeys(fn ($entry) => [
                 $entry->account->code => ['debit' => $entry->debit, 'credit' => $entry->credit],
             ])->sortKeys()->all(),
@@ -638,7 +638,7 @@ class FinancialSettlementTest extends TestCase
             referenceId: crc32($accountCode.'-'.$branch->id),
             description: 'Opening clearing balance '.$accountCode,
             entries: [
-                ['account_code' => $accountCode, 'debit' => $amount, 'credit' => '0.00'],
+                ['account_code' => $accountCode === '1000' ? $branch->cashAccount()->firstOrFail()->code : $accountCode, 'debit' => $amount, 'credit' => '0.00'],
                 ['account_code' => $offsetAccountCode, 'debit' => '0.00', 'credit' => $amount],
             ],
         );

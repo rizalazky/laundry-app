@@ -270,7 +270,7 @@ class FinanceManagementTest extends TestCase
             referenceId: 1,
             description: 'Saldo kas awal outlet untuk test settlement',
             entries: [
-                ['account_code' => '1000', 'debit' => '250000.00', 'credit' => '0.00'],
+                ['account_code' => $branch->cashAccount()->firstOrFail()->code, 'debit' => '250000.00', 'credit' => '0.00'],
                 ['account_code' => '3000', 'debit' => '0.00', 'credit' => '250000.00'],
             ],
         );

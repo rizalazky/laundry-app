@@ -224,54 +224,32 @@ class RecordFinancialSettlement
                     );
                 }
 
-                $accounts = ChartOfAccount::withoutGlobalScope('tenant')
-                    ->where('tenant_id', $tenantId)
-                    ->where('is_active', true)
-                    ->whereIn('code', [
-                        match ($sourceType) {
-                            CashSettlement::SOURCE_EDC => '1030',
-                            CashSettlement::SOURCE_PAYMENT_GATEWAY => '1020',
-                            default => '1000',
-                        },
-                        '5500',
-                    ])
-                    ->get()
-                    ->keyBy('code');
+                $resolver = app(AccountingAccountResolver::class);
+                $clearingAccount = match ($sourceType) {
+                    CashSettlement::SOURCE_EDC => $resolver->system($tenantId, 'edc_clearing'),
+                    CashSettlement::SOURCE_PAYMENT_GATEWAY => $resolver->system($tenantId, 'qris_clearing'),
+                    default => $resolver->cash($tenantId, $branchId),
+                };
 
                 $bankAccount = ChartOfAccount::withoutGlobalScope('tenant')
                     ->where('tenant_id', $tenantId)
                     ->where('is_active', true)
+                    ->where('is_group', false)
+                    ->whereNull('branch_id')
                     ->whereKey($bank->coa_id)
                     ->first();
 
-                $clearingCode = match ($sourceType) {
-                    CashSettlement::SOURCE_EDC => '1030',
-                    CashSettlement::SOURCE_PAYMENT_GATEWAY => '1020',
-                    default => '1000',
-                };
+                $mdrAccount = $mdr->isZero()
+                    ? null
+                    : $resolver->system($tenantId, 'payment_mdr_expense');
 
-                $clearingAccount = $accounts->get($clearingCode);
-                $mdrAccount = $accounts->get('5500');
+                $clearingCode = $clearingAccount->code;
 
-                if ($clearingAccount === null || $bankAccount === null
-                    || $bankAccount->code === $clearingCode || $bankAccount->code === '5500'
-                    || $clearingAccount->account_type !== 'asset'
-                    || $bankAccount->account_type !== 'asset') {
+                if ($bankAccount === null
+                    || $bankAccount->account_type !== 'asset'
+                    || $bankAccount->getKey() === $clearingAccount->getKey()
+                    || ($mdrAccount !== null && $bankAccount->getKey() === $mdrAccount->getKey())) {
                     throw new DomainException('Akun Kas/EDC Clearing dan rekening bank harus tersedia, aktif, serta bertipe aset.');
-                }
-
-                if ($sourceType === CashSettlement::SOURCE_EDC
-                    && (! $clearingAccount->is_system || $clearingAccount->name !== 'Piutang Settlement EDC')) {
-                    throw new DomainException('Kode akun 1030 sudah digunakan oleh akun lain. Perbaiki konflik kode akun EDC Clearing sebelum mencatat settlement.');
-                }
-
-                if ($sourceType === CashSettlement::SOURCE_PAYMENT_GATEWAY
-                    && (! $clearingAccount->is_system || $clearingAccount->name !== 'Saldo QRIS / E-Wallet')) {
-                    throw new DomainException('Kode akun 1020 sudah digunakan oleh akun lain. Perbaiki konflik kode akun QRIS / Payment Gateway sebelum mencatat settlement.');
-                }
-
-                if (! $mdr->isZero() && ($mdrAccount === null || $mdrAccount->account_type !== 'expense')) {
-                    throw new DomainException('Akun Beban MDR (5500) harus tersedia, aktif, dan bertipe beban.');
                 }
 
                 $settlement = CashSettlement::query()->create([
@@ -301,7 +279,7 @@ class RecordFinancialSettlement
 
                 if ($isMdrSettlement && ! $mdr->isZero()) {
                     $entries[] = [
-                        'account_code' => '5500',
+                        'account_code' => $mdrAccount->code,
                         'debit' => (string) $mdr,
                         'credit' => '0.00',
                     ];

@@ -102,12 +102,18 @@ class OrderAccountingPostingTest extends TestCase
             );
 
             $journal = $this->journalFor($tenant->id, 'payment', $payment->id);
+            $expectedAssetCode = $method === PaymentMethod::Cash
+                ? $branch->cashAccount()->firstOrFail()->code
+                : $assetCode;
+
+            $expectedEntries = [
+                $expectedAssetCode => ['debit' => '7000.00', 'credit' => '0.00'],
+                '1100' => ['debit' => '0.00', 'credit' => '7000.00'],
+            ];
+            ksort($expectedEntries);
 
             $this->assertSame(
-                [
-                    $assetCode => ['debit' => '7000.00', 'credit' => '0.00'],
-                    '1100' => ['debit' => '0.00', 'credit' => '7000.00'],
-                ],
+                $expectedEntries,
                 $this->journalEntriesByCode($journal),
                 'Payment method '.$method->value.' should post to account '.$assetCode.'.',
             );
@@ -178,8 +184,8 @@ class OrderAccountingPostingTest extends TestCase
 
         $this->assertSame(
             [
-                '1000' => ['debit' => '0.00', 'credit' => '2000.00'],
                 '1100' => ['debit' => '2000.00', 'credit' => '0.00'],
+                $branch->cashAccount()->firstOrFail()->code => ['debit' => '0.00', 'credit' => '2000.00'],
             ],
             $this->journalEntriesByCode($journal),
         );

@@ -269,4 +269,28 @@ class AccountingEngineTest extends TestCase
         $this->assertDatabaseCount('journals', 0);
         $this->assertDatabaseCount('journal_entries', 0);
     }
+    public function test_journal_cannot_post_to_another_branches_cash_account(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branchA = Branch::factory()->for($tenant)->create();
+        $branchB = Branch::factory()->for($tenant)->create();
+        $cashAccount = $branchA->cashAccount()->firstOrFail();
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('Akun kas cabang hanya dapat digunakan pada jurnal cabang yang sama.');
+
+        app(CreateJournal::class)->handle(
+            tenantId: $tenant->id,
+            branchId: $branchB->id,
+            journalDate: now(),
+            referenceType: null,
+            referenceId: null,
+            description: 'Cross-branch cash posting',
+            entries: [
+                ['account_code' => $cashAccount->code, 'debit' => '10000.00', 'credit' => '0.00'],
+                ['account_code' => '3000', 'debit' => '0.00', 'credit' => '10000.00'],
+            ],
+        );
+    }
+
 }
