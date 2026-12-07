@@ -3,7 +3,7 @@
 namespace Tests\\Feature;
 
 use App\\Filament\\Owner\\Resources\\ChartOfAccounts\\ChartOfAccountResource;
-use App\\Filament\\Owner\\Resources\\ChartOfAccounts\\Pages\\CreateChartOfAccount;
+use App\\Filament\\Owner\\Resources\\ChartOfAccounts\\Pages\\CreateChartOfAccount;\nuse App\\Filament\\Owner\\Pages\\ManualJournal;
 use App\\Models\\ChartOfAccount;
 use App\\Models\\Tenant;
 use App\\Models\\User;
@@ -126,6 +126,74 @@ class HierarchicalChartOfAccountManagerTest extends TestCase
 
         $this->assertFalse($group->canReceiveJournalEntries());
         $this->assertTrue($detail->canReceiveJournalEntries());
+    }
+
+
+    public function test_detail_account_parent_must_be_a_group_in_the_same_tenant_and_account_type(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $foreignTenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $localAssetGroup = $this->createAccount($tenant, 'G903', 'Kategori Aset', 'asset', true);
+        $localExpenseGroup = $this->createAccount($tenant, 'G904', 'Kategori Beban', 'expense', true);
+        $foreignAssetGroup = $this->createAccount($foreignTenant, 'G903', 'Kategori Aset Asing', 'asset', true);
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreateChartOfAccount::class)
+            ->fillForm([
+                'is_group' => false,
+                'parent_id' => $localExpenseGroup->id,
+                'code' => '9031',
+                'name' => 'Akun dengan parent salah tipe',
+                'account_type' => 'asset',
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['parent_id']);
+
+        Livewire::test(CreateChartOfAccount::class)
+            ->fillForm([
+                'is_group' => false,
+                'parent_id' => $foreignAssetGroup->id,
+                'code' => '9032',
+                'name' => 'Akun dengan parent tenant lain',
+                'account_type' => 'asset',
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['parent_id']);
+
+        $this->assertDatabaseMissing('chart_of_accounts', [
+            'tenant_id' => $tenant->id,
+            'code' => '9031',
+        ]);
+        $this->assertDatabaseMissing('chart_of_accounts', [
+            'tenant_id' => $tenant->id,
+            'code' => '9032',
+        ]);
+        $this->assertSame('asset', $localAssetGroup->account_type);
+    }
+
+    public function test_group_accounts_are_not_offered_for_manual_journal_posting(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $group = $this->createAccount($tenant, 'G905', 'Kategori Manual', 'asset', true);
+        $detail = $this->createAccount($tenant, '9051', 'Kas Manual', 'asset', false, $group);
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        $component = Livewire::test(ManualJournal::class);
+        $options = $component->instance()->getAccountOptions();
+
+        $this->assertArrayNotHasKey($group->code, $options);
+        $this->assertArrayHasKey($detail->code, $options);
     }
 
     private function createAccount(
