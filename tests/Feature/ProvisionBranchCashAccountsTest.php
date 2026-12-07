@@ -1,14 +1,14 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Actions\\Accounting\\EnsureBranchCashAccount;
-use App\\Console\\Commands\\ProvisionBranchCashAccounts;
-use App\\Models\\Branch;
-use App\\Models\\ChartOfAccount;
-use App\\Models\\Tenant;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Tests\\TestCase;
+use App\Actions\Accounting\EnsureBranchCashAccount;
+use App\Console\Commands\ProvisionBranchCashAccounts;
+use App\Models\Branch;
+use App\Models\ChartOfAccount;
+use App\Models\Tenant;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class ProvisionBranchCashAccountsTest extends TestCase
 {
