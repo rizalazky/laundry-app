@@ -135,13 +135,46 @@ class CashDepositApprovalWorkflowTest extends TestCase
     public function test_owner_resource_is_tenant_scoped_and_unavailable_to_staff(): void
     {
         $tenant = Tenant::factory()->create();
+        $foreignTenant = Tenant::factory()->create();
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $foreignOwner = User::factory()->for($foreignTenant)->withRole('tenant_owner')->create();
         $staff = User::factory()->for($tenant)->withRole('branch_manager')->create();
+        $localBranch = Branch::factory()->for($tenant)->create();
+        $foreignBranch = Branch::factory()->for($foreignTenant)->create();
+
+        $localRequest = CashDepositRequest::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $localBranch->id,
+            'requested_by' => $owner->id,
+            'amount' => '100000.00',
+            'status' => CashDepositRequest::STATUS_PENDING,
+            'requested_at' => now(),
+        ]);
+        $foreignRequest = CashDepositRequest::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $foreignTenant->id,
+            'branch_id' => $foreignBranch->id,
+            'requested_by' => $foreignOwner->id,
+            'amount' => '200000.00',
+            'status' => CashDepositRequest::STATUS_PENDING,
+            'requested_at' => now(),
+        ]);
 
         $this->actingAs($owner);
         Filament::setCurrentPanel('owner');
 
         $this->assertTrue(CashDepositRequestResource::canAccess());
+        $this->assertSame(
+            [$localRequest->id],
+            CashDepositRequestResource::getEloquentQuery()->pluck('id')->all(),
+        );
+        $this->assertNotContains(
+            $foreignRequest->id,
+            CashDepositRequestResource::getEloquentQuery()->pluck('id')->all(),
+        );
+        $this->assertContains(
+            CashDepositRequestResource::class,
+            Filament::getPanel('owner')->getResources(),
+        );
 
         $this->actingAs($staff);
         $this->assertFalse(CashDepositRequestResource::canAccess());
