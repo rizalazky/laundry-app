@@ -16,7 +16,7 @@ return new class extends Migration
             $table->foreign(['parent_id', 'tenant_id'], 'chart_of_accounts_parent_tenant_foreign')
                 ->references(['id', 'tenant_id'])
                 ->on('chart_of_accounts')
-                ->restrictOnDelete();
+                ->cascadeOnDelete();
         });
     }
 
