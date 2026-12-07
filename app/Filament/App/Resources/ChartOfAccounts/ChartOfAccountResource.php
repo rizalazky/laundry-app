@@ -107,31 +107,33 @@ class ChartOfAccountResource extends Resource
                         ->native(false)
                         ->live()
                         ->required(fn (Get $get): bool => ! (bool) $get('is_group'))
-                        ->rules(fn (Get $get, ?ChartOfAccount $record): array => [
-                            Rule::exists('chart_of_accounts', 'id')
-                                ->where('tenant_id', $tenantId)
-                                ->whereNull('branch_id')
-                                ->where('is_group', true)
-                                ->where('is_active', true)
-                                ->where('account_type', $get('account_type')),
-                            function (string $attribute, mixed $value, Closure $fail) use ($tenantId, $record): void {
-                                if (blank($value)) {
-                                    return;
-                                }
+                        ->rules(fn (Get $get, ?ChartOfAccount $record): array => blank($get('parent_id')) && (bool) $get('is_group')
+                            ? []
+                            : [
+                                Rule::exists('chart_of_accounts', 'id')
+                                    ->where('tenant_id', $tenantId)
+                                    ->whereNull('branch_id')
+                                    ->where('is_group', true)
+                                    ->where('is_active', true)
+                                    ->where('account_type', $get('account_type')),
+                                function (string $attribute, mixed $value, Closure $fail) use ($tenantId, $record): void {
+                                    if (blank($value)) {
+                                        return;
+                                    }
 
-                                if ($record !== null && in_array((int) $value, static::descendantIds($record), true)) {
-                                    $fail('Kategori induk tidak boleh merupakan turunan dari akun ini.');
-                                }
+                                    if ($record !== null && in_array((int) $value, static::descendantIds($record), true)) {
+                                        $fail('Kategori induk tidak boleh merupakan turunan dari akun ini.');
+                                    }
 
-                                if ($record !== null && (int) $value === (int) $record->getKey()) {
-                                    $fail('Akun tidak dapat menjadi kategori induk bagi dirinya sendiri.');
-                                }
+                                    if ($record !== null && (int) $value === (int) $record->getKey()) {
+                                        $fail('Akun tidak dapat menjadi kategori induk bagi dirinya sendiri.');
+                                    }
 
-                                if ($tenantId === null) {
-                                    $fail('Tenant akun tidak valid.');
-                                }
-                            },
-                        ])
+                                    if ($tenantId === null) {
+                                        $fail('Tenant akun tidak valid.');
+                                    }
+                                },
+                            ])
                         ->helperText('Akun detail wajib berada di bawah kategori dengan tipe akun yang sama.'),
 
                     TextInput::make('code')
@@ -254,7 +256,6 @@ class ChartOfAccountResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
-            ->defaultSort('code')
             ->columns([
                 TextColumn::make('code')
                     ->label('Kode')
