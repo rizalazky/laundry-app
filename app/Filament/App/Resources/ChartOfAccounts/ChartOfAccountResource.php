@@ -17,13 +17,13 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
-use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rules\Unique;
 use Illuminate\Validation\Rule;
+use Kisame76\FilamentTreeTable\ExpandableRows;
 use UnitEnum;
 
 class ChartOfAccountResource extends Resource
@@ -64,11 +64,7 @@ class ChartOfAccountResource extends Resource
     {
         return parent::getEloquentQuery()
             ->where('tenant_id', Auth::user()?->tenant_id)
-            ->with(['parent.parent'])
-            ->withCount(['journalEntries', 'bankAccounts', 'children'])
-            ->orderByRaw('COALESCE(parent_id, id)')
-            ->orderByDesc('is_group')
-            ->orderBy('code');
+            ->withCount(['journalEntries', 'bankAccounts']);
     }
 
     public static function form(Schema $schema): Schema
@@ -251,102 +247,90 @@ class ChartOfAccountResource extends Resource
             'expense' => 'Beban',
         ];
 
-        return $table
-            ->columns([
-                TextColumn::make('code')
-                    ->label('Kode')
-                    ->searchable()
-                    ->sortable()
-                    ->weight('medium')
-                    ->copyable(),
+        return ExpandableRows::make()
+            ->parentKey('parent_id')
+            ->childrenRelationship('children')
+            ->grid()
+            ->cornerArrow()
+            ->accentBar()
+            ->depthTint()
+            ->flattenOnSort(false)
+            ->flattenOnFilter(false)
+            ->flattenOnSearch(false)
+            ->paginateByRoot()
+            ->defaultSort('code')
+            ->applyTo(
+                $table
+                    ->columns([
+                        TextColumn::make('code')
+                            ->label('Kode')
+                            ->searchable()
+                            ->sortable()
+                            ->weight('medium')
+                            ->copyable(),
 
-                TextColumn::make('name')
-                    ->label('Nama Akun')
-                    ->searchable()
-                    ->sortable()
-                    ->description(fn (ChartOfAccount $record): ?string => $record->is_group
-                        ? 'Kategori akun'
-                        : 'Akun posting'),
+                        TextColumn::make('name')
+                            ->label('Nama Akun')
+                            ->searchable()
+                            ->sortable()
+                            ->description(fn (ChartOfAccount $record): ?string => $record->is_group
+                                ? 'Kategori akun'
+                                : 'Akun posting'),
 
-                TextColumn::make('account_type')
-                    ->label('Tipe')
-                    ->badge()
-                    ->formatStateUsing(fn (string $state): string => $accountTypes[$state] ?? $state)
-                    ->color(fn (string $state): string => match ($state) {
-                        'asset' => 'info',
-                        'liability' => 'warning',
-                        'equity' => 'success',
-                        'revenue' => 'primary',
-                        'expense' => 'danger',
-                        default => 'gray',
-                    }),
+                        TextColumn::make('account_type')
+                            ->label('Tipe')
+                            ->badge()
+                            ->formatStateUsing(fn (string $state): string => $accountTypes[$state] ?? $state)
+                            ->color(fn (string $state): string => match ($state) {
+                                'asset' => 'info',
+                                'liability' => 'warning',
+                                'equity' => 'success',
+                                'revenue' => 'primary',
+                                'expense' => 'danger',
+                                default => 'gray',
+                            }),
 
-                TextColumn::make('is_group')
-                    ->label('Klasifikasi')
-                    ->badge()
-                    ->formatStateUsing(fn (bool $state): string => $state ? 'Kategori' : 'Akun Detail')
-                    ->color(fn (bool $state): string => $state ? 'info' : 'gray'),
+                        TextColumn::make('is_group')
+                            ->label('Klasifikasi')
+                            ->badge()
+                            ->formatStateUsing(fn (bool $state): string => $state ? 'Kategori' : 'Akun Detail')
+                            ->color(fn (bool $state): string => $state ? 'info' : 'gray'),
 
-                TextColumn::make('journal_entries_count')
-                    ->label('Baris Jurnal')
-                    ->numeric()
-                    ->alignEnd()
-                    ->toggleable(),
+                        TextColumn::make('journal_entries_count')
+                            ->label('Baris Jurnal')
+                            ->numeric()
+                            ->alignEnd()
+                            ->toggleable(),
 
-                TextColumn::make('bank_accounts_count')
-                    ->label('Rekening Bank')
-                    ->numeric()
-                    ->alignEnd()
-                    ->toggleable(),
+                        TextColumn::make('bank_accounts_count')
+                            ->label('Rekening Bank')
+                            ->numeric()
+                            ->alignEnd()
+                            ->toggleable(),
 
-                TextColumn::make('is_active')
-                    ->label('Status')
-                    ->badge()
-                    ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
-                    ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
-            ])
-            ->groups([
-                Group::make('parent.name')
-                    ->label('Kategori Induk')
-                    ->getTitleFromRecordUsing(fn (ChartOfAccount $record): string => $record->parent === null
-                        ? 'Kategori Utama'
-                        : $record->parent->code.' — '.$record->parent->name)
-                    ->getDescriptionFromRecordUsing(fn (ChartOfAccount $record): string => $record->parent === null
-                        ? 'Kelompok akun tingkat teratas'
-                        : 'Tipe akun: '.($accountTypes[$record->parent->account_type] ?? $record->parent->account_type))
-                    ->getKeyFromRecordUsing(fn (ChartOfAccount $record): string => (string) ($record->parent_id ?? 'root'))
-                    ->scopeQueryByKeyUsing(fn (Builder $query, string $key): Builder => $key === 'root'
-                        ? $query->whereNull('parent_id')
-                        : $query->where('parent_id', $key))
-                    ->groupQueryUsing(fn (Builder $query): Builder => $query->groupBy('parent_id'))
-                    ->collapsible(),
-                Group::make('account_type')
-                    ->label('Tipe Akun')
-                    ->getTitleFromRecordUsing(fn (ChartOfAccount $record): string => $accountTypes[$record->account_type] ?? $record->account_type)
-                    ->collapsible(),
-                Group::make('is_group')
-                    ->label('Klasifikasi')
-                    ->getTitleFromRecordUsing(fn (ChartOfAccount $record): string => $record->is_group ? 'Kategori' : 'Akun Detail')
-                    ->collapsible(),
-            ])
-            ->defaultGroup('parent.name')
-            ->collapsedGroupsByDefault()
-            ->groupingSettingsInDropdownOnDesktop()
-            ->filters([
-                SelectFilter::make('account_type')
-                    ->label('Tipe Akun')
-                    ->options($accountTypes),
-                SelectFilter::make('is_group')
-                    ->label('Klasifikasi')
-                    ->options([
-                        '1' => 'Kategori',
-                        '0' => 'Akun Detail',
+                        TextColumn::make('is_active')
+                            ->label('Status')
+                            ->badge()
+                            ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                            ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+                    ])
+                    ->filters([
+                        SelectFilter::make('account_type')
+                            ->label('Tipe Akun')
+                            ->options($accountTypes),
+
+                        SelectFilter::make('is_group')
+                            ->label('Klasifikasi')
+                            ->options([
+                                '1' => 'Kategori',
+                                '0' => 'Akun Detail',
+                            ]),
+                    ])
+                    ->recordActions([
+                        EditAction::make()
+                            ->visible(fn (ChartOfAccount $record): bool => static::canEdit($record)),
                     ]),
-            ])
-            ->recordActions([
-                EditAction::make()
-                    ->visible(fn (ChartOfAccount $record): bool => static::canEdit($record)),
-            ]);
+            );
     }
 
     public static function getPages(): array
