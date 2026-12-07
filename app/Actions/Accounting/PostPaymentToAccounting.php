@@ -19,9 +19,8 @@ class PostPaymentToAccounting
             ->where('tenant_id', $payment->tenant_id)
             ->findOrFail($payment->order_id);
 
-        $branchId = $payment->branch_id !== null
-            ? (int) $payment->branch_id
-            : ($order->branch_id !== null ? (int) $order->branch_id : null);
+        // Keep legacy branch-less payment journals on the tenant-level cash account.
+        $branchId = $payment->branch_id !== null ? (int) $payment->branch_id : null;
 
         $resolver = app(AccountingAccountResolver::class);
 
