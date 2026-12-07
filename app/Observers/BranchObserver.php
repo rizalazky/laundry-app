@@ -32,10 +32,16 @@ class BranchObserver
         $updates = [];
 
         if ($branch->wasChanged('name')) {
-            $previousDefaultName = 'Kas - '.$branch->getOriginal('name');
+            $previousDefaultName = $this->defaultAccountName(
+                (bool) $branch->is_workshop,
+                (string) $branch->getOriginal('name'),
+            );
 
             if ($account->name === $previousDefaultName) {
-                $updates['name'] = 'Kas - '.$branch->name;
+                $updates['name'] = $this->defaultAccountName(
+                    (bool) $branch->is_workshop,
+                    (string) $branch->name,
+                );
             }
         }
 
@@ -71,5 +77,10 @@ class BranchObserver
             ->where('branch_id', $branch->getKey())
             ->where('is_system', true)
             ->first();
+    }
+
+    private function defaultAccountName(bool $isWorkshop, string $branchName): string
+    {
+        return ($isWorkshop ? 'Kas Workshop - ' : 'Kas Outlet - ').$branchName;
     }
 }
