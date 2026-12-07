@@ -4,9 +4,7 @@ namespace App\Actions\Accounting;
 
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
-use App\Models\ChartOfAccount;
 use App\Models\Order;
-use DomainException;
 use App\Models\Journal;
 use App\Models\Payment;
 use Brick\Math\BigDecimal;
@@ -52,7 +50,7 @@ class PostPaymentToAccounting
 
         return app(CreateJournal::class)->handle(
             tenantId: (int) $payment->tenant_id,
-            branchId: $payment->branch_id !== null ? (int) $payment->branch_id : null,
+            branchId: $branchId,
             journalDate: $payment->paid_at,
             referenceType: 'payment',
             referenceId: (int) $payment->getKey(),
