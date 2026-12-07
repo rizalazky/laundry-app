@@ -56,6 +56,7 @@ class DefaultRolePermissionService
             'loyalty.view',
             'services.view',
             'cash_drawer_requests.create',
+            'cash_settlements.request',
         ],
         'operator' => [
             'dashboard.view',
