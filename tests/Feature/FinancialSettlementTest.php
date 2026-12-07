@@ -638,7 +638,7 @@ class FinancialSettlementTest extends TestCase
             referenceId: crc32($accountCode.'-'.$branch->id),
             description: 'Opening clearing balance '.$accountCode,
             entries: [
-                ['account_code' => $accountCode, 'debit' => $amount, 'credit' => '0.00'],
+                ['account_code' => $accountCode === '1000' ? $branch->cashAccount()->firstOrFail()->code : $accountCode, 'debit' => $amount, 'credit' => '0.00'],
                 ['account_code' => $offsetAccountCode, 'debit' => '0.00', 'credit' => $amount],
             ],
         );
