@@ -205,7 +205,7 @@ class OrderAdjustmentResource extends Resource
                                     $bank->id => $bank->bank_name.' — '.$bank->account_number,
                                 ])->all())
                             ->searchable()->native(false)
-                            ->visible(fn (array $state): bool => ($state['payment_source_type'] ?? 'cash') === 'bank'),
+                            ->visible(fn (Get $get): bool => $get('payment_source_type') === 'bank')\n                            ->required(fn (Get $get): bool => $get('payment_source_type') === 'bank'),
                     ])
                     ->requiresConfirmation()
                     ->action(function (OrderAdjustment $record, array $data): void {
