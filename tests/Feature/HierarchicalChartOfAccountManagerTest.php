@@ -85,6 +85,7 @@ class HierarchicalChartOfAccountManagerTest extends TestCase
         Filament::setTenant($tenant);
 
         $component = Livewire::test(ListChartOfAccounts::class)
+            ->set('tableRecordsPerPage', '100')
             ->assertSuccessful()
             ->assertSee('Kategori Lokal')
             ->assertDontSee('Subkategori Lokal')
