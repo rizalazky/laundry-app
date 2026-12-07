@@ -28,11 +28,7 @@ class PostPaymentToAccounting
             throw new DomainException('Cabang pembayaran tidak sesuai dengan cabang order.');
         }
 
-        // Older payment rows may have no branch_id even though their order does.
-        // Resolve the order branch before allowing the tenant-level legacy fallback.
-        $branchId = $payment->branch_id !== null
-            ? (int) $payment->branch_id
-            : ($order->branch_id !== null ? (int) $order->branch_id : null);
+        $branchId = (int) $payment->branch_id;
 
         $resolver = app(AccountingAccountResolver::class);
 
