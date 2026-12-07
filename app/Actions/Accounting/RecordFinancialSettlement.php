@@ -278,7 +278,7 @@ class RecordFinancialSettlement
 
                 if ($isMdrSettlement && ! $mdr->isZero()) {
                     $entries[] = [
-                        'account_code' => '5500',
+                        'account_code' => $mdrAccount->code,
                         'debit' => (string) $mdr,
                         'credit' => '0.00',
                     ];
