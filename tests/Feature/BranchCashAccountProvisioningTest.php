@@ -30,7 +30,7 @@ class BranchCashAccountProvisioningTest extends TestCase
             ->sole();
 
         $this->assertSame('CASH-'.$branch->id, $account->code);
-        $this->assertSame('Kas - Outlet Dago', $account->name);
+        $this->assertSame('Kas Outlet - Outlet Dago', $account->name);
         $this->assertSame('asset', $account->account_type);
         $this->assertFalse($account->is_group);
         $this->assertTrue($account->is_system);
@@ -55,7 +55,7 @@ class BranchCashAccountProvisioningTest extends TestCase
             ->where('branch_id', $workshop->id)
             ->sole();
 
-        $this->assertSame('Kas - Workshop Pusat', $account->name);
+        $this->assertSame('Kas Workshop - Workshop Pusat', $account->name);
         $this->assertSame('asset', $account->account_type);
         $this->assertSame('G110', $account->parent()->value('code'));
     }
@@ -103,7 +103,7 @@ class BranchCashAccountProvisioningTest extends TestCase
 
         $branch->update(['name' => 'Outlet Baru']);
 
-        $this->assertSame('Kas - Outlet Baru', $account->fresh()->name);
+        $this->assertSame('Kas Outlet - Outlet Baru', $account->fresh()->name);
     }
 
     public function test_deactivation_soft_deletion_and_restoration_preserve_the_cash_account(): void
