@@ -72,6 +72,8 @@ class AccountingReports extends Page
         $this->branchId = (string) (Filament::getTenant()?->getKey() ?? '');
 
         $this->accountId = (string) (ChartOfAccount::query()
+            ->where('is_active', true)
+            ->where('is_group', false)
             ->orderBy('code')
             ->value('id') ?? '');
     }
