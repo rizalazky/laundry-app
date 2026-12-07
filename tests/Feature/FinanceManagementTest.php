@@ -102,10 +102,10 @@ class FinanceManagementTest extends TestCase
         Filament::setTenant($branch);
 
         Livewire::test(ManualJournal::class)
-            ->set('journalDate', '2026-11-22T09:00')
-            ->set('branchId', (string) $branch->id)
-            ->set('description', 'Setoran modal awal')
-            ->set('entries', [
+            ->set('data.journalDate', '2026-11-22T09:00')
+            ->set('data.branchId', (string) $branch->id)
+            ->set('data.description', 'Setoran modal awal')
+            ->set('data.entries', [
                 ['account_code' => '1000', 'debit' => '500000.00', 'credit' => '0.00'],
                 ['account_code' => '3000', 'debit' => '0.00', 'credit' => '500000.00'],
             ])
@@ -170,15 +170,15 @@ class FinanceManagementTest extends TestCase
         Filament::setTenant($branch);
 
         Livewire::test(ManualJournal::class)
-            ->set('journalDate', '2026-11-22T09:00')
-            ->set('branchId', (string) $branch->id)
-            ->set('description', 'Jurnal tidak seimbang')
-            ->set('entries', [
+            ->set('data.journalDate', '2026-11-22T09:00')
+            ->set('data.branchId', (string) $branch->id)
+            ->set('data.description', 'Jurnal tidak seimbang')
+            ->set('data.entries', [
                 ['account_code' => '1000', 'debit' => '500000.00', 'credit' => '0.00'],
                 ['account_code' => '3000', 'debit' => '0.00', 'credit' => '400000.00'],
             ])
             ->call('createJournal')
-            ->assertHasErrors('entries');
+            ->assertHasErrors('data.entries');
 
         $this->assertSame(0, Journal::query()->where('tenant_id', $tenant->id)->count());
     }
@@ -204,15 +204,15 @@ class FinanceManagementTest extends TestCase
         Filament::setTenant($branch);
 
         Livewire::test(ManualJournal::class)
-            ->set('journalDate', '2026-11-22T09:00')
-            ->set('branchId', (string) $branch->id)
-            ->set('description', 'Percobaan lintas tenant')
-            ->set('entries', [
+            ->set('data.journalDate', '2026-11-22T09:00')
+            ->set('data.branchId', (string) $branch->id)
+            ->set('data.description', 'Percobaan lintas tenant')
+            ->set('data.entries', [
                 ['account_code' => '9999', 'debit' => '100000.00', 'credit' => '0.00'],
                 ['account_code' => '1000', 'debit' => '0.00', 'credit' => '100000.00'],
             ])
             ->call('createJournal')
-            ->assertHasErrors('entries');
+            ->assertHasErrors('data.entries');
 
         $this->assertSame(0, Journal::query()->where('tenant_id', $tenant->id)->count());
     }
@@ -230,17 +230,17 @@ class FinanceManagementTest extends TestCase
 
         foreach (CreateJournal::SYSTEM_REFERENCE_TYPES as $referenceType) {
             Livewire::test(ManualJournal::class)
-                ->set('journalDate', '2026-11-22T09:00')
-                ->set('branchId', (string) $branch->id)
-                ->set('description', 'Manual journal reference collision probe')
-                ->set('referenceType', strtoupper($referenceType))
-                ->set('referenceId', '999')
-                ->set('entries', [
+                ->set('data.journalDate', '2026-11-22T09:00')
+                ->set('data.branchId', (string) $branch->id)
+                ->set('data.description', 'Manual journal reference collision probe')
+                ->set('data.referenceType', strtoupper($referenceType))
+                ->set('data.referenceId', '999')
+                ->set('data.entries', [
                     ['account_code' => '1000', 'debit' => '100000.00', 'credit' => '0.00'],
                     ['account_code' => '3000', 'debit' => '0.00', 'credit' => '100000.00'],
                 ])
                 ->call('createJournal')
-                ->assertHasErrors('referenceType');
+                ->assertHasErrors('data.referenceType');
         }
 
         $this->assertSame(0, Journal::query()->where('tenant_id', $tenant->id)->count());
@@ -336,10 +336,10 @@ class FinanceManagementTest extends TestCase
         Filament::setTenant($branch);
 
         $component = Livewire::test(ManualJournal::class)
-            ->set('journalDate', '2026-11-25T09:00')
-            ->set('branchId', (string) $branch->id)
-            ->set('description', 'Jurnal setelah izin dicabut')
-            ->set('entries', [
+            ->set('data.journalDate', '2026-11-25T09:00')
+            ->set('data.branchId', (string) $branch->id)
+            ->set('data.description', 'Jurnal setelah izin dicabut')
+            ->set('data.entries', [
                 ['account_code' => '1000', 'debit' => '100000.00', 'credit' => '0.00'],
                 ['account_code' => '3000', 'debit' => '0.00', 'credit' => '100000.00'],
             ]);
