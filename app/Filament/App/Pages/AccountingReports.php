@@ -83,9 +83,15 @@ class AccountingReports extends Page
     {
         abort_unless(static::canAccess(), 403);
 
+        $effectiveBranchId = $this->effectiveBranchId();
+
         return ChartOfAccount::query()
             ->where('is_active', true)
             ->where('is_group', false)
+            ->where(function ($query) use ($effectiveBranchId): void {
+                $query->whereNull('branch_id')
+                    ->when($effectiveBranchId !== null, fn ($branchQuery) => $branchQuery->orWhere('branch_id', $effectiveBranchId));
+            })
             ->orderBy('code')
             ->get()
             ->mapWithKeys(fn (ChartOfAccount $account): array => [
