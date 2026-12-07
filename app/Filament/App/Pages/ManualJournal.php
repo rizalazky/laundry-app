@@ -79,6 +79,7 @@ class ManualJournal extends Page
 
         return ChartOfAccount::query()
             ->where('is_active', true)
+            ->where('is_group', false)
             ->orderBy('code')
             ->get()
             ->mapWithKeys(fn (ChartOfAccount $account): array => [
