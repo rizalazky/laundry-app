@@ -97,6 +97,7 @@ class ExpenseResource extends Resource
                         ->options(fn (): array => ChartOfAccount::query()
                             ->where('is_active', true)
                             ->where('account_type', 'expense')
+                            ->where('is_group', false)
                             ->orderBy('code')
                             ->get()
                             ->mapWithKeys(fn (ChartOfAccount $account): array => [
