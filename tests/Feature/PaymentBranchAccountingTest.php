@@ -39,16 +39,14 @@ class PaymentBranchAccountingTest extends TestCase
             items: [['service_id' => $service->id, 'quantity' => 1]],
         );
 
-        $payment = app(RecordPayment::class)->handle(
-            order: $order,
-            amount: '7000.00',
-            method: PaymentMethod::Cash,
-            user: $cashier,
-        );
-
-        DB::table('payments')
-            ->where('id', $payment->id)
-            ->update(['branch_id' => $otherOutlet->id]);
+        $payment = Payment::factory()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $otherOutlet->id,
+            'order_id' => $order->id,
+            'received_by' => $cashier->id,
+            'amount' => '7000.00',
+            'method' => PaymentMethod::Cash,
+        ]);
 
         $this->expectException(DomainException::class);
         $this->expectExceptionMessage('Cabang pembayaran tidak sesuai dengan cabang order.');
