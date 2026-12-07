@@ -318,6 +318,7 @@ class ChartOfAccountResource extends Resource
                     ->scopeQueryByKeyUsing(fn (Builder $query, string $key): Builder => $key === 'root'
                         ? $query->whereNull('parent_id')
                         : $query->where('parent_id', $key))
+                    ->groupQueryUsing(fn (Builder $query): Builder => $query->groupBy('parent_id'))
                     ->collapsible(),
                 Group::make('account_type')
                     ->label('Tipe Akun')
