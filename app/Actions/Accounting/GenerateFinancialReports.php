@@ -131,8 +131,8 @@ class GenerateFinancialReports
      * @return array{
      *   from: string,
      *   to: string,
-     *   revenue_accounts: Collection<int, array{account: ChartOfAccount, amount: string}>,
-     *   expense_accounts: Collection<int, array{account: ChartOfAccount, amount: string}>,
+     *   revenue_accounts: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
+     *   expense_accounts: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
      *   total_revenue: string,
      *   total_expenses: string,
      *   net_income: string
@@ -179,7 +179,7 @@ class GenerateFinancialReports
     /**
      * @return array{
      *   as_of: string,
-     *   asset_accounts: Collection<int, array{account: ChartOfAccount, amount: string}>,
+     *   asset_accounts: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
      *   liability_accounts: Collection<int, array{account: ChartOfAccount, amount: string}>,
      *   equity_accounts: Collection<int, array{account: ChartOfAccount, amount: string}>,
      *   current_year_earnings: string,
