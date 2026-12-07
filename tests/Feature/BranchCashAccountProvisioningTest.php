@@ -1,0 +1,98 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\Accounting\EnsureBranchCashAccount;
+use App\Models\Branch;
+use App\Models\ChartOfAccount;
+use App\Models\Tenant;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class BranchCashAccountProvisioningTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_creating_an_outlet_automatically_creates_its_cash_posting_account(): void
+    {
+        $tenant = Tenant::factory()->create();
+
+        $branch = Branch::factory()->for($tenant)->create([
+            'code' => 'DGO',
+            'name' => 'Outlet Dago',
+            'is_workshop' => false,
+        ]);
+
+        $account = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('branch_id', $branch->id)
+            ->sole();
+
+        $this->assertSame('CASH-'.$branch->id, $account->code);
+        $this->assertSame('Kas - Outlet Dago', $account->name);
+        $this->assertSame('asset', $account->account_type);
+        $this->assertFalse($account->is_group);
+        $this->assertTrue($account->is_system);
+        $this->assertSame(
+            'G110',
+            $account->parent()->value('code'),
+        );
+        $this->assertTrue($account->canReceiveJournalEntries());
+        $this->assertSame($branch->id, $account->branch->id);
+    }
+
+    public function test_creating_a_workshop_automatically_creates_a_separate_cash_account(): void
+    {
+        $tenant = Tenant::factory()->create();
+
+        $workshop = Branch::factory()->for($tenant)->create([
+            'code' => 'WSH',
+            'name' => 'Workshop Pusat',
+            'is_workshop' => true,
+        ]);
+
+        $account = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('branch_id', $workshop->id)
+            ->sole();
+
+        $this->assertSame('Kas - Workshop Pusat', $account->name);
+        $this->assertSame('asset', $account->account_type);
+        $this->assertSame('G110', $account->parent()->value('code'));
+    }
+
+    public function test_branch_cash_account_provisioning_is_idempotent(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+
+        $first = app(EnsureBranchCashAccount::class)->handle($branch);
+        $second = app(EnsureBranchCashAccount::class)->handle($branch);
+
+        $this->assertSame($first->getKey(), $second->getKey());
+        $this->assertDatabaseCount('chart_of_accounts', 42);
+    }
+
+    public function test_each_tenant_and_branch_gets_an_isolated_cash_account(): void
+    {
+        $tenantA = Tenant::factory()->create();
+        $tenantB = Tenant::factory()->create();
+
+        $branchA = Branch::factory()->for($tenantA)->create();
+        $branchB = Branch::factory()->for($tenantB)->create();
+
+        $accountA = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantA->id)
+            ->where('branch_id', $branchA->id)
+            ->sole();
+
+        $accountB = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantB->id)
+            ->where('branch_id', $branchB->id)
+            ->sole();
+
+        $this->assertNotSame($accountA->getKey(), $accountB->getKey());
+        $this->assertSame($tenantA->id, $accountA->tenant_id);
+        $this->assertSame($tenantB->id, $accountB->tenant_id);
+    }
+}
