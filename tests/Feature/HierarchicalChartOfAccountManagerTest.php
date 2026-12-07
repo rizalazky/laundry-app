@@ -69,30 +69,52 @@ class HierarchicalChartOfAccountManagerTest extends TestCase
         $this->assertTrue($detail->canReceiveJournalEntries());
     }
 
-    public function test_owner_chart_of_accounts_page_groups_accounts_by_parent_without_leaking_other_tenants(): void
+    public function test_owner_chart_of_accounts_page_renders_a_tenant_scoped_expandable_tree(): void
     {
         $tenant = Tenant::factory()->create();
         $foreignTenant = Tenant::factory()->create();
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 
-        $group = $this->createAccount($tenant, 'G901', 'Kategori Lokal', 'asset', true);
-        $detail = $this->createAccount($tenant, '9011', 'Kas Kecil Lokal', 'asset', false, $group);
+        $root = $this->createAccount($tenant, 'G901', 'Kategori Lokal', 'asset', true);
+        $childGroup = $this->createAccount($tenant, 'G901-1', 'Subkategori Lokal', 'asset', true, $root);
+        $detail = $this->createAccount($tenant, '9011', 'Kas Kecil Lokal', 'asset', false, $childGroup);
         $this->createAccount($foreignTenant, 'G901', 'Kategori Tenant Lain', 'asset', true);
 
         $this->actingAs($owner);
         Filament::setCurrentPanel('owner');
         Filament::setTenant($tenant);
 
-        Livewire::test(ListChartOfAccounts::class)
+        $component = Livewire::test(ListChartOfAccounts::class)
             ->assertSuccessful()
-            ->searchTable('Kas Kecil Lokal')
+            ->assertSee('Kategori Lokal')
+            ->assertDontSee('Subkategori Lokal')
+            ->assertDontSee('Kas Kecil Lokal');
+
+        $this->assertInstanceOf(
+            \Kisame76\FilamentTreeTable\Contracts\HasExpandableRows::class,
+            $component->instance(),
+        );
+
+        $component
+            ->call('toggleRowExpansion', $root->id)
+            ->assertSee('Subkategori Lokal')
+            ->assertDontSee('Kas Kecil Lokal')
+            ->call('toggleRowExpansion', $childGroup->id)
             ->assertSee('Kas Kecil Lokal');
+
+        $component
+            ->searchTable('Kas Kecil Lokal')
+            ->assertSee('Kategori Lokal')
+            ->assertSee('Subkategori Lokal')
+            ->assertSee('Kas Kecil Lokal')
+            ->assertDontSee('Kategori Tenant Lain');
 
         $visibleAccountIds = ChartOfAccountResource::getEloquentQuery()
             ->pluck('id')
             ->all();
 
-        $this->assertContains($group->id, $visibleAccountIds);
+        $this->assertContains($root->id, $visibleAccountIds);
+        $this->assertContains($childGroup->id, $visibleAccountIds);
         $this->assertContains($detail->id, $visibleAccountIds);
 
         $foreignGroup = ChartOfAccount::withoutGlobalScope('tenant')
