@@ -25,40 +25,29 @@ class PostPaymentToAccounting
             ? (int) $payment->branch_id
             : ($order->branch_id !== null ? (int) $order->branch_id : null);
 
-        $assetCode = match ($payment->method) {
-            PaymentMethod::Cash, PaymentMethod::Other => app(AccountingAccountResolver::class)
-                ->cash((int) $payment->tenant_id, $branchId)->code,
-            PaymentMethod::Transfer => '1010',
-            PaymentMethod::Qris, PaymentMethod::Gateway => '1020',
+        $resolver = app(AccountingAccountResolver::class);
+
+        $assetAccount = match ($payment->method) {
+            PaymentMethod::Cash, PaymentMethod::Other => $resolver->cash((int) $payment->tenant_id, $branchId),
+            PaymentMethod::Transfer => $resolver->system((int) $payment->tenant_id, 'bank_transfer_clearing'),
+            PaymentMethod::Qris, PaymentMethod::Gateway => $resolver->system((int) $payment->tenant_id, 'qris_clearing'),
             PaymentMethod::EdcDebit,
-            PaymentMethod::EdcCredit => '1030',
+            PaymentMethod::EdcCredit => $resolver->system((int) $payment->tenant_id, 'edc_clearing'),
         };
 
-        $accounts = ChartOfAccount::withoutGlobalScope('tenant')
-            ->where('tenant_id', $payment->tenant_id)
-            ->whereIn('code', [$assetCode, '1100'])
-            ->get()
-            ->keyBy('code');
-
-        if (
-            $accounts->count() !== 2
-            || $accounts->get($assetCode)?->account_type !== 'asset'
-            || $accounts->get('1100')?->account_type !== 'asset'
-        ) {
-            throw new DomainException('Akun penerimaan pembayaran dan Piutang Usaha harus tersedia serta bertipe aset.');
-        }
+        $receivableAccount = $resolver->system((int) $payment->tenant_id, 'trade_receivable');
 
         $amount = BigDecimal::of((string) $payment->amount)->toScale(2);
         $isRefund = $payment->type === PaymentType::Refund;
 
         $entries = $isRefund
             ? [
-                ['account_code' => '1100', 'debit' => (string) $amount, 'credit' => '0.00'],
-                ['account_code' => $assetCode, 'debit' => '0.00', 'credit' => (string) $amount],
+                ['account_code' => $receivableAccount->code, 'debit' => (string) $amount, 'credit' => '0.00'],
+                ['account_code' => $assetAccount->code, 'debit' => '0.00', 'credit' => (string) $amount],
             ]
             : [
-                ['account_code' => $assetCode, 'debit' => (string) $amount, 'credit' => '0.00'],
-                ['account_code' => '1100', 'debit' => '0.00', 'credit' => (string) $amount],
+                ['account_code' => $assetAccount->code, 'debit' => (string) $amount, 'credit' => '0.00'],
+                ['account_code' => $receivableAccount->code, 'debit' => '0.00', 'credit' => (string) $amount],
             ];
 
         return app(CreateJournal::class)->handle(
