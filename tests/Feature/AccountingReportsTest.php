@@ -401,7 +401,8 @@ class AccountingReportsTest extends TestCase
             ->where('tenant_id', $tenant->id)
             ->orderBy('id')
             ->get(['id', 'journal_id', 'coa_id', 'debit', 'credit'])
-            ->toArray();
+            ->map(fn (object $entry): array => (array) $entry)
+            ->all();
 
         app(EnsureDefaultChartOfAccounts::class)->handle($tenant->id);
 
@@ -411,7 +412,8 @@ class AccountingReportsTest extends TestCase
             ->where('tenant_id', $tenant->id)
             ->orderBy('id')
             ->get(['id', 'journal_id', 'coa_id', 'debit', 'credit'])
-            ->toArray();
+            ->map(fn (object $entry): array => (array) $entry)
+            ->all();
 
         $this->assertSame($incomeBefore['total_revenue'], $incomeAfter['total_revenue']);
         $this->assertSame($incomeBefore['total_expenses'], $incomeAfter['total_expenses']);
