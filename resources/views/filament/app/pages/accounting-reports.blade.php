@@ -192,7 +192,19 @@
                             <tbody>
                                 <tr><td colspan="2"><strong>Pendapatan</strong></td></tr>
                                 @forelse ($reportData['revenue_accounts'] as $row)
-                                    <tr><td>{{ $row['account']->code }} — {{ $row['account']->name }}</td><td class="numeric">{{ $this->formatMoney($row['amount']) }}</td></tr>
+                                    <tr>
+                                        <td>
+                                            <span style="padding-left: {{ $row['depth'] * 1.25 }}rem;">
+                                                @if ($row['account']->is_group)
+                                                    <strong>{{ $row['account']->code }} — {{ $row['account']->name }}</strong>
+                                                    <x-filament::badge color="gray">Kategori</x-filament::badge>
+                                                @else
+                                                    {{ $row['account']->code }} — {{ $row['account']->name }}
+                                                @endif
+                                            </span>
+                                        </td>
+                                        <td class="numeric">{{ $this->formatMoney($row['amount']) }}</td>
+                                    </tr>
                                 @empty
                                     <tr><td colspan="2" class="accounting-reports__empty">Belum ada pendapatan.</td></tr>
                                 @endforelse
@@ -272,7 +284,16 @@
                                 <tr><td colspan="2"><strong>Mutasi akun ekuitas</strong></td></tr>
                                 @forelse ($reportData['equity_movements'] as $movement)
                                     <tr>
-                                        <td>{{ $movement['account']->code }} — {{ $movement['account']->name }}</td>
+                                        <td>
+                                            <span style="padding-left: {{ $movement['depth'] * 1.25 }}rem;">
+                                                @if ($movement['account']->is_group)
+                                                    <strong>{{ $movement['account']->code }} — {{ $movement['account']->name }}</strong>
+                                                    <x-filament::badge color="gray">Kategori</x-filament::badge>
+                                                @else
+                                                    {{ $movement['account']->code }} — {{ $movement['account']->name }}
+                                                @endif
+                                            </span>
+                                        </td>
                                         <td class="numeric">{{ $this->formatMoney($movement['amount']) }}</td>
                                     </tr>
                                 @empty
