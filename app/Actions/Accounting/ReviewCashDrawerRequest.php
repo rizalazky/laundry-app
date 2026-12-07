@@ -102,15 +102,11 @@ class ReviewCashDrawerRequest
                 ->whereKey($bank->coa_id)
                 ->first();
 
-            $drawerCoa = ChartOfAccount::withoutGlobalScope('tenant')
-                ->where('tenant_id', $actor->tenant_id)
-                ->where('code', '1000')
-                ->where('is_active', true)
-                ->where('account_type', 'asset')
-                ->first();
+            $drawerCoa = app(AccountingAccountResolver::class)
+                ->cash((int) $actor->tenant_id, (int) $branch->getKey());
 
-            if ($bankCoa === null || $drawerCoa === null || $bankCoa->code === $drawerCoa->code) {
-                throw new DomainException('Akun rekening bank dan akun Kas (1000) harus aktif dan berbeda.');
+            if ($bankCoa === null || $bankCoa->getKey() === $drawerCoa->getKey()) {
+                throw new DomainException('Akun rekening bank dan akun kas cabang harus aktif dan berbeda.');
             }
 
             app(CreateJournal::class)->handle(
