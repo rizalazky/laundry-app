@@ -3,7 +3,8 @@
 namespace Tests\Feature;
 
 use App\Filament\Owner\Resources\ChartOfAccounts\ChartOfAccountResource;
-use App\Filament\Owner\Resources\ChartOfAccounts\Pages\CreateChartOfAccount;\nuse App\Filament\Owner\Pages\ManualJournal;
+use App\Filament\Owner\Resources\ChartOfAccounts\Pages\CreateChartOfAccount;
+use App\Filament\Owner\Pages\ManualJournal;
 use App\Models\ChartOfAccount;
 use App\Models\Tenant;
 use App\Models\User;
