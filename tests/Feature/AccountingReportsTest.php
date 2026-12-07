@@ -105,7 +105,13 @@ class AccountingReportsTest extends TestCase
         $this->assertSame('0.00', $report['reconciliation_difference']);
         $this->assertTrue($report['is_reconciled']);
         $this->assertSame(
-            ['3000' => '100000.00', '3100' => '-20000.00'],
+            [
+                'G300' => '80000.00',
+                'G310' => '100000.00',
+                '3000' => '100000.00',
+                'G320' => '-20000.00',
+                '3100' => '-20000.00',
+            ],
             $report['equity_movements']
                 ->mapWithKeys(fn (array $movement): array => [$movement['account']->code => $movement['amount']])
                 ->all(),
