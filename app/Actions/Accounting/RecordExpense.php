@@ -97,16 +97,8 @@ class RecordExpense
             $bankAccount = null;
 
             if ($paymentSourceType === Expense::SOURCE_CASH) {
-                $sourceAccount = ChartOfAccount::withoutGlobalScope('tenant')
-                    ->where('tenant_id', $tenantId)
-                    ->where('code', '1000')
-                    ->where('account_type', 'asset')
-                    ->where('is_active', true)
-                    ->first();
-
-                if ($sourceAccount === null) {
-                    throw new DomainException('Akun Kas (1000) harus tersedia, aktif, dan bertipe aset.');
-                }
+                $sourceAccount = app(AccountingAccountResolver::class)
+                    ->cash($tenantId, (int) $branch->getKey());
             } else {
                 $bankAccount = BankAccount::withoutGlobalScope('tenant')
                     ->where('tenant_id', $tenantId)
