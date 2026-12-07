@@ -120,7 +120,7 @@ class OrderAdjustmentResource extends Resource
                     ->label('Lihat Detail Order')
                     ->icon('heroicon-o-eye')
                     ->color('gray')
-                    ->url(fn (OrderAdjustment $record): string => \\App\\Filament\\Owner\\Resources\\Orders\\OrderResource::getUrl('view', [
+                    ->url(fn (OrderAdjustment $record): string => \App\\Filament\\Owner\\Resources\\Orders\\OrderResource::getUrl('view', [
                         'record' => $record->order_id,
                     ]))
                     ->openUrlInNewTab(),
