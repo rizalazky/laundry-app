@@ -99,6 +99,8 @@ class ReviewCashDrawerRequest
                 ->where('tenant_id', $actor->tenant_id)
                 ->where('is_active', true)
                 ->where('account_type', 'asset')
+                ->where('is_group', false)
+                ->whereNull('branch_id')
                 ->whereKey($bank->coa_id)
                 ->first();
 
