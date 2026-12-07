@@ -345,6 +345,7 @@ class GenerateFinancialReports
             &$calculating,
             $children,
             $totals,
+            $accountType,
         ): BigDecimal {
             $accountId = (int) $account->getKey();
 
