@@ -57,7 +57,7 @@ class CashDepositRequestResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()
+        return CashDepositRequest::query()
             ->where('tenant_id', Auth::user()?->tenant_id)
             ->with(['branch', 'requester', 'reviewer', 'targetBank', 'settlement'])
             ->latest('requested_at');
