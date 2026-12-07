@@ -61,13 +61,14 @@ class EnsureBranchCashAccount
             }
 
             $code = 'CASH-'.$lockedBranch->getKey();
+            $accountName = ($lockedBranch->is_workshop ? 'Kas Workshop - ' : 'Kas Outlet - ').$lockedBranch->name;
 
             DB::table('chart_of_accounts')->insertOrIgnore([
                 'tenant_id' => $tenantId,
                 'branch_id' => $lockedBranch->getKey(),
                 'parent_id' => $parent->getKey(),
                 'code' => $code,
-                'name' => 'Kas - '.$lockedBranch->name,
+                'name' => $accountName,
                 'account_type' => 'asset',
                 'is_group' => false,
                 'is_system' => true,
