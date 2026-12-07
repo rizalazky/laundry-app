@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Owner\Resources\ChartOfAccounts\ChartOfAccountResource;
 use App\Filament\Owner\Resources\ChartOfAccounts\Pages\CreateChartOfAccount;
+use App\Filament\Owner\Resources\ChartOfAccounts\Pages\ListChartOfAccounts;
 use App\Filament\Owner\Pages\ManualJournal;
 use App\Models\ChartOfAccount;
 use App\Models\Tenant;
@@ -78,12 +79,21 @@ class HierarchicalChartOfAccountManagerTest extends TestCase
         $this->createAccount($tenant, '9011', 'Kas Kecil Lokal', 'asset', false, $group);
         $this->createAccount($foreignTenant, 'G901', 'Kategori Tenant Lain', 'asset', true);
 
-        $this->actingAs($owner)
-            ->get('/owner/'.$tenant->slug.'/chart-of-accounts')
-            ->assertOk()
-            ->assertSee('Kategori Lokal')
-            ->assertSee('Kas Kecil Lokal')
-            ->assertDontSee('Kategori Tenant Lain');
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(ListChartOfAccounts::class)
+            ->assertCanSeeTableRecords([$group, ChartOfAccount::query()
+                ->where('tenant_id', $tenant->id)
+                ->where('code', '9011')
+                ->sole()])
+            ->assertCanNotSeeTableRecords([
+                ChartOfAccount::withoutGlobalScope('tenant')
+                    ->where('tenant_id', $foreignTenant->id)
+                    ->where('code', 'G901')
+                    ->sole(),
+            ]);
     }
 
     public function test_owner_resource_protects_system_accounts_and_foreign_tenant_records(): void
