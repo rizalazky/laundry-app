@@ -4,16 +4,15 @@ namespace Tests\Feature;
 
 use App\Actions\Accounting\PostPaymentToAccounting;
 use App\Actions\Orders\CreateOrder;
-use App\Actions\Orders\RecordPayment;
 use App\Enums\PaymentMethod;
 use App\Models\Branch;
+use App\Models\Payment;
 use App\Models\Customer;
 use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class PaymentBranchAccountingTest extends TestCase
