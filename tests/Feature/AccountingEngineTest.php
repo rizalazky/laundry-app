@@ -16,29 +16,27 @@ class AccountingEngineTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_new_tenant_receives_default_chart_of_accounts(): void
+    public function test_new_tenant_receives_default_chart_of_accounts_and_hierarchical_groups(): void
     {
         $tenant = Tenant::factory()->create();
 
-        $accounts = ChartOfAccount::withoutGlobalScope('tenant')
-            ->where('tenant_id', $tenant->id)
-            ->get();
+        $accounts = ChartOfAccount::withoutGlobalScope('tenant')->where('tenant_id', $tenant->id)->get();
 
-        $this->assertCount(21, $accounts);
+        $this->assertCount(41, $accounts);
         $this->assertDatabaseHas('chart_of_accounts', [
-            'tenant_id' => $tenant->id,
-            'code' => '1000',
-            'name' => 'Kas',
-            'account_type' => 'asset',
-            'is_system' => true,
+            'tenant_id' => $tenant->id, 'code' => '1000', 'name' => 'Kas',
+            'account_type' => 'asset', 'is_group' => false, 'is_system' => true,
         ]);
         $this->assertDatabaseHas('chart_of_accounts', [
-            'tenant_id' => $tenant->id,
-            'code' => '4000',
-            'name' => 'Pendapatan Jasa Laundry',
-            'account_type' => 'revenue',
-            'is_system' => true,
+            'tenant_id' => $tenant->id, 'code' => 'G100', 'name' => 'Aset',
+            'account_type' => 'asset', 'is_group' => true, 'parent_id' => null,
         ]);
+
+        $cashCategory = ChartOfAccount::withoutGlobalScope('tenant')->where('tenant_id', $tenant->id)->where('code', 'G110')->firstOrFail();
+        $cashAccount = ChartOfAccount::withoutGlobalScope('tenant')->where('tenant_id', $tenant->id)->where('code', '1000')->firstOrFail();
+
+        $this->assertTrue($cashAccount->parent->is($cashCategory));
+        $this->assertSame('G100', $cashCategory->parent->code);
     }
 
     public function test_create_journal_persists_balanced_entries(): void
@@ -47,11 +45,8 @@ class AccountingEngineTest extends TestCase
         $branch = Branch::factory()->for($tenant)->create();
 
         $journal = app(CreateJournal::class)->handle(
-            tenantId: $tenant->id,
-            branchId: $branch->id,
-            journalDate: now(),
-            referenceType: 'payment',
-            referenceId: 501,
+            tenantId: $tenant->id, branchId: $branch->id, journalDate: now(),
+            referenceType: 'payment', referenceId: 501,
             description: 'Penerimaan pembayaran pelanggan',
             entries: [
                 ['account_code' => '1000', 'debit' => '100000.00', 'credit' => '0.00'],
@@ -63,23 +58,34 @@ class AccountingEngineTest extends TestCase
         $this->assertCount(2, $journal->entries);
         $this->assertSame('100000.00', $journal->entries->firstWhere('debit', '100000.00')->debit);
         $this->assertDatabaseHas('journal_entries', [
-            'tenant_id' => $tenant->id,
-            'journal_id' => $journal->id,
-            'debit' => '100000.00',
-            'credit' => '0.00',
+            'tenant_id' => $tenant->id, 'journal_id' => $journal->id,
+            'debit' => '100000.00', 'credit' => '0.00',
         ]);
+    }
+
+    public function test_group_account_cannot_receive_journal_entries(): void
+    {
+        $tenant = Tenant::factory()->create();
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('Akun kategori/group tidak dapat digunakan untuk mencatat jurnal. Pilih akun detail.');
+
+        app(CreateJournal::class)->handle(
+            tenantId: $tenant->id, branchId: null, journalDate: now(),
+            referenceType: null, referenceId: null, description: 'Percobaan posting ke kategori',
+            entries: [
+                ['account_code' => 'G110', 'debit' => '10000', 'credit' => '0'],
+                ['account_code' => '1000', 'debit' => '0', 'credit' => '10000'],
+            ],
+        );
     }
 
     public function test_same_source_and_same_payload_returns_existing_journal(): void
     {
         $tenant = Tenant::factory()->create();
         $payload = [
-            'tenantId' => $tenant->id,
-            'branchId' => null,
-            'journalDate' => now(),
-            'referenceType' => 'payment',
-            'referenceId' => 502,
-            'description' => 'Penerimaan pembayaran',
+            'tenantId' => $tenant->id, 'branchId' => null, 'journalDate' => now(),
+            'referenceType' => 'payment', 'referenceId' => 502, 'description' => 'Penerimaan pembayaran',
             'entries' => [
                 ['account_code' => '1000', 'debit' => '50000', 'credit' => '0'],
                 ['account_code' => '1100', 'debit' => '0', 'credit' => '50000'],
@@ -99,12 +105,8 @@ class AccountingEngineTest extends TestCase
         $action = app(CreateJournal::class);
 
         $action->handle(
-            tenantId: $tenant->id,
-            branchId: null,
-            journalDate: now(),
-            referenceType: 'payment',
-            referenceId: 503,
-            description: 'Penerimaan pembayaran',
+            tenantId: $tenant->id, branchId: null, journalDate: now(),
+            referenceType: 'payment', referenceId: 503, description: 'Penerimaan pembayaran',
             entries: [
                 ['account_code' => '1000', 'debit' => '50000', 'credit' => '0'],
                 ['account_code' => '1100', 'debit' => '0', 'credit' => '50000'],
@@ -114,12 +116,8 @@ class AccountingEngineTest extends TestCase
         $this->expectException(DomainException::class);
 
         $action->handle(
-            tenantId: $tenant->id,
-            branchId: null,
-            journalDate: now(),
-            referenceType: 'payment',
-            referenceId: 503,
-            description: 'Penerimaan pembayaran',
+            tenantId: $tenant->id, branchId: null, journalDate: now(),
+            referenceType: 'payment', referenceId: 503, description: 'Penerimaan pembayaran',
             entries: [
                 ['account_code' => '1000', 'debit' => '60000', 'credit' => '0'],
                 ['account_code' => '1100', 'debit' => '0', 'credit' => '60000'],
@@ -133,12 +131,8 @@ class AccountingEngineTest extends TestCase
 
         try {
             app(CreateJournal::class)->handle(
-                tenantId: $tenant->id,
-                branchId: null,
-                journalDate: now(),
-                referenceType: null,
-                referenceId: null,
-                description: 'Jurnal tidak seimbang',
+                tenantId: $tenant->id, branchId: null, journalDate: now(),
+                referenceType: null, referenceId: null, description: 'Jurnal tidak seimbang',
                 entries: [
                     ['account_code' => '1000', 'debit' => '100000', 'credit' => '0'],
                     ['account_code' => '1100', 'debit' => '0', 'credit' => '90000'],
@@ -159,23 +153,15 @@ class AccountingEngineTest extends TestCase
         $tenantB = Tenant::factory()->create();
 
         ChartOfAccount::withoutGlobalScope('tenant')->create([
-            'tenant_id' => $tenantB->id,
-            'code' => '9999',
-            'name' => 'Akun Tenant B',
-            'account_type' => 'asset',
-            'is_system' => false,
-            'is_active' => true,
+            'tenant_id' => $tenantB->id, 'code' => '9999', 'name' => 'Akun Tenant B',
+            'account_type' => 'asset', 'is_system' => false, 'is_active' => true,
         ]);
 
         $this->expectException(DomainException::class);
 
         app(CreateJournal::class)->handle(
-            tenantId: $tenantA->id,
-            branchId: null,
-            journalDate: now(),
-            referenceType: null,
-            referenceId: null,
-            description: 'Percobaan lintas tenant',
+            tenantId: $tenantA->id, branchId: null, journalDate: now(),
+            referenceType: null, referenceId: null, description: 'Percobaan lintas tenant',
             entries: [
                 ['account_code' => '9999', 'debit' => '10000', 'credit' => '0'],
                 ['account_code' => '1000', 'debit' => '0', 'credit' => '10000'],
@@ -190,12 +176,8 @@ class AccountingEngineTest extends TestCase
         $this->expectException(DomainException::class);
 
         app(CreateJournal::class)->handle(
-            tenantId: $tenant->id,
-            branchId: null,
-            journalDate: now(),
-            referenceType: null,
-            referenceId: null,
-            description: 'Baris debit dan kredit bersamaan',
+            tenantId: $tenant->id, branchId: null, journalDate: now(),
+            referenceType: null, referenceId: null, description: 'Baris debit dan kredit bersamaan',
             entries: [
                 ['account_code' => '1000', 'debit' => '100', 'credit' => '100'],
                 ['account_code' => '1100', 'debit' => '0', 'credit' => '0'],
@@ -214,12 +196,8 @@ class AccountingEngineTest extends TestCase
 
         try {
             app(CreateJournal::class)->handle(
-                tenantId: $tenant->id,
-                branchId: $foreignBranch->id,
-                journalDate: now(),
-                referenceType: null,
-                referenceId: null,
-                description: 'Cross-tenant branch journal',
+                tenantId: $tenant->id, branchId: $foreignBranch->id, journalDate: now(),
+                referenceType: null, referenceId: null, description: 'Cross-tenant branch journal',
                 entries: [
                     ['account_code' => '1000', 'debit' => '10000', 'credit' => '0'],
                     ['account_code' => '3000', 'debit' => '0', 'credit' => '10000'],
@@ -228,10 +206,7 @@ class AccountingEngineTest extends TestCase
 
             $this->fail('A journal must not reference a branch owned by another tenant.');
         } catch (DomainException $exception) {
-            $this->assertSame(
-                'Cabang jurnal tidak ditemukan atau bukan milik tenant ini.',
-                $exception->getMessage(),
-            );
+            $this->assertSame('Cabang jurnal tidak ditemukan atau bukan milik tenant ini.', $exception->getMessage());
         }
 
         $this->assertDatabaseCount('journals', 0);
@@ -250,12 +225,8 @@ class AccountingEngineTest extends TestCase
 
         try {
             app(CreateJournal::class)->handle(
-                tenantId: $tenant->id,
-                branchId: $branch->id,
-                journalDate: now(),
-                referenceType: null,
-                referenceId: null,
-                description: 'Forged journal creator',
+                tenantId: $tenant->id, branchId: $branch->id, journalDate: now(),
+                referenceType: null, referenceId: null, description: 'Forged journal creator',
                 entries: [
                     ['account_code' => '1000', 'debit' => '10000', 'credit' => '0'],
                     ['account_code' => '3000', 'debit' => '0', 'credit' => '10000'],
@@ -265,10 +236,7 @@ class AccountingEngineTest extends TestCase
 
             $this->fail('An authenticated caller must not attribute a journal to another user.');
         } catch (DomainException $exception) {
-            $this->assertSame(
-                'Pengguna pencatat jurnal tidak ditemukan atau bukan milik tenant ini.',
-                $exception->getMessage(),
-            );
+            $this->assertSame('Pengguna pencatat jurnal tidak ditemukan atau bukan milik tenant ini.', $exception->getMessage());
         }
 
         $this->assertDatabaseCount('journals', 0);
@@ -284,12 +252,8 @@ class AccountingEngineTest extends TestCase
 
         try {
             app(CreateJournal::class)->handle(
-                tenantId: $tenant->id,
-                branchId: $branch->id,
-                journalDate: now(),
-                referenceType: null,
-                referenceId: null,
-                description: 'Foreign internal creator',
+                tenantId: $tenant->id, branchId: $branch->id, journalDate: now(),
+                referenceType: null, referenceId: null, description: 'Foreign internal creator',
                 entries: [
                     ['account_code' => '1000', 'debit' => '10000', 'credit' => '0'],
                     ['account_code' => '3000', 'debit' => '0', 'credit' => '10000'],
@@ -299,10 +263,7 @@ class AccountingEngineTest extends TestCase
 
             $this->fail('An internal journal must not reference a creator from another tenant.');
         } catch (DomainException $exception) {
-            $this->assertSame(
-                'Pengguna pencatat jurnal tidak ditemukan atau bukan milik tenant ini.',
-                $exception->getMessage(),
-            );
+            $this->assertSame('Pengguna pencatat jurnal tidak ditemukan atau bukan milik tenant ini.', $exception->getMessage());
         }
 
         $this->assertDatabaseCount('journals', 0);

@@ -18,21 +18,9 @@ use Illuminate\Support\Facades\DB;
 
 class CreateJournal
 {
-    /**
-     * Source references owned by automated accounting workflows.
-     * Manual journals must not claim these keys because doing so can block
-     * the corresponding source transaction from posting its own journal.
-     */
     public const SYSTEM_REFERENCE_TYPES = [
-        'order',
-        'order_cancellation',
-        'payment',
-        'expense',
-        'cash_settlement',
-        'investor_profit_sharing',
-        'bank_transfer',
-        'capital_movement',
-        'cash_drawer_request',
+        'order', 'order_cancellation', 'payment', 'expense', 'cash_settlement',
+        'investor_profit_sharing', 'bank_transfer', 'capital_movement', 'cash_drawer_request',
     ];
 
     /**
@@ -80,8 +68,6 @@ class CreateJournal
                 throw new DomainException('Akun pengguna tidak aktif atau tenant jurnal tidak sesuai dengan akun yang sedang login.');
             }
 
-            // Default authenticated writes to the current actor while preserving
-            // same-tenant source actors for automated posting retries.
             $createdBy ??= (int) $authenticatedUser->getKey();
         }
 
@@ -130,26 +116,16 @@ class CreateJournal
 
         try {
             return DB::transaction(function () use (
-                $tenantId,
-                $branchId,
-                $journalDate,
-                $referenceType,
-                $referenceId,
-                $description,
-                $normalizedEntries,
-                $createdBy,
+                $tenantId, $branchId, $journalDate, $referenceType, $referenceId,
+                $description, $normalizedEntries, $createdBy,
             ): Journal {
                 if ($branchId !== null && ! Branch::withoutGlobalScope('tenant')
-                    ->where('tenant_id', $tenantId)
-                    ->whereKey($branchId)
-                    ->exists()) {
+                    ->where('tenant_id', $tenantId)->whereKey($branchId)->exists()) {
                     throw new DomainException('Cabang jurnal tidak ditemukan atau bukan milik tenant ini.');
                 }
 
                 if ($createdBy !== null && ! User::withoutGlobalScope('tenant')
-                    ->where('tenant_id', $tenantId)
-                    ->whereKey($createdBy)
-                    ->exists()) {
+                    ->where('tenant_id', $tenantId)->whereKey($createdBy)->exists()) {
                     throw new DomainException('Pengguna pencatat jurnal tidak ditemukan atau bukan milik tenant ini.');
                 }
 
@@ -162,6 +138,10 @@ class CreateJournal
 
                 if ($accounts->count() !== count($normalizedEntries)) {
                     throw new DomainException('Satu atau lebih akun tidak ditemukan, nonaktif, atau bukan milik tenant ini.');
+                }
+
+                if ($accounts->contains(fn (ChartOfAccount $account): bool => $account->is_group)) {
+                    throw new DomainException('Akun kategori/group tidak dapat digunakan untuk mencatat jurnal. Pilih akun detail.');
                 }
 
                 $expectedEntries = [];
@@ -183,13 +163,7 @@ class CreateJournal
                     if ($existing !== null) {
                         $this->loadEntriesForCurrentRead($existing);
 
-                        if ($this->matchesExistingJournal(
-                            $existing,
-                            $branchId,
-                            $journalDate,
-                            $description,
-                            $expectedEntries,
-                        )) {
+                        if ($this->matchesExistingJournal($existing, $branchId, $journalDate, $description, $expectedEntries)) {
                             return $existing;
                         }
 
@@ -220,10 +194,6 @@ class CreateJournal
                 return $journal->load('entries');
             });
         } catch (QueryException $exception) {
-            // A concurrent request may insert the same source reference after our
-            // initial lookup. The unique constraint wins; reload its committed row
-            // and treat the conflict as an idempotent retry only for an identical
-            // payload. If no matching row exists, preserve the original DB error.
             if ($referenceType === null || $referenceId === null) {
                 throw $exception;
             }
@@ -239,9 +209,6 @@ class CreateJournal
                 throw $exception;
             }
 
-            // A locking read bypasses the caller transaction's REPEATABLE READ
-            // snapshot. Load entries the same way: eager loading would otherwise
-            // use a snapshot read and could miss the winner's committed entries.
             $this->loadEntriesForCurrentRead($existing);
 
             $accounts = ChartOfAccount::withoutGlobalScope('tenant')
@@ -262,29 +229,17 @@ class CreateJournal
 
             ksort($expectedEntries);
 
-            if ($this->matchesExistingJournal(
-                $existing,
-                $branchId,
-                $journalDate,
-                $description,
-                $expectedEntries,
-            )) {
+            if ($this->matchesExistingJournal($existing, $branchId, $journalDate, $description, $expectedEntries)) {
                 return $existing;
             }
 
-            throw new DomainException(
-                'Referensi jurnal sudah digunakan dengan isi yang berbeda.',
-                previous: $exception,
-            );
+            throw new DomainException('Referensi jurnal sudah digunakan dengan isi yang berbeda.', previous: $exception);
         }
     }
 
     private function loadEntriesForCurrentRead(Journal $journal): void
     {
-        $entries = $journal->entries()
-            ->lockForUpdate()
-            ->get();
-
+        $entries = $journal->entries()->lockForUpdate()->get();
         $journal->setRelation('entries', $entries);
     }
 
@@ -300,10 +255,7 @@ class CreateJournal
     ): bool {
         $actualEntries = $existing->entries
             ->mapWithKeys(fn (JournalEntry $entry): array => [
-                $entry->coa_id => [
-                    'debit' => $entry->debit,
-                    'credit' => $entry->credit,
-                ],
+                $entry->coa_id => ['debit' => $entry->debit, 'credit' => $entry->credit],
             ])
             ->sortKeys()
             ->all();
