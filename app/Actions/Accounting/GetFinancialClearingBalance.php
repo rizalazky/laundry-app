@@ -35,12 +35,19 @@ class GetFinancialClearingBalance
             throw new DomainException('Cabang tidak ditemukan, nonaktif, atau bukan milik tenant ini.');
         }
 
-        $account = ChartOfAccount::withoutGlobalScope('tenant')
-            ->where('tenant_id', $tenantId)
-            ->where('code', $accountCode)
-            ->where('is_active', true)
-            ->where('account_type', 'asset')
-            ->first();
+        $account = in_array($sourceType, [
+            CashSettlement::SOURCE_OUTLET_CASH,
+            CashSettlement::SOURCE_WORKSHOP_CASH,
+        ], true)
+            ? app(AccountingAccountResolver::class)->cash($tenantId, $branchId)
+            : ChartOfAccount::withoutGlobalScope('tenant')
+                ->where('tenant_id', $tenantId)
+                ->whereNull('branch_id')
+                ->where('code', $accountCode)
+                ->where('is_active', true)
+                ->where('account_type', 'asset')
+                ->where('is_group', false)
+                ->first();
 
         if ($account === null) {
             throw new DomainException(
