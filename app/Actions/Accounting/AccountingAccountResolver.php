@@ -67,4 +67,44 @@ class AccountingAccountResolver
 
         return $account;
     }
+    /**
+     * Resolve a tenant-level system posting account by business purpose.
+     *
+     * @throws DomainException
+     */
+    public function system(int $tenantId, string $purpose): ChartOfAccount
+    {
+        $definitions = [
+            'bank_transfer_clearing' => ['1010', 'asset'],
+            'qris_clearing' => ['1020', 'asset'],
+            'edc_clearing' => ['1030', 'asset'],
+            'trade_receivable' => ['1100', 'asset'],
+            'payment_mdr_expense' => ['5500', 'expense'],
+        ];
+
+        $definition = $definitions[$purpose] ?? null;
+
+        if ($definition === null) {
+            throw new DomainException('Tujuan akun akuntansi tidak dikenal: '.$purpose);
+        }
+
+        [$code, $accountType] = $definition;
+
+        $account = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->whereNull('branch_id')
+            ->where('code', $code)
+            ->where('account_type', $accountType)
+            ->where('is_group', false)
+            ->where('is_system', true)
+            ->where('is_active', true)
+            ->first();
+
+        if ($account === null) {
+            throw new DomainException('Akun sistem untuk tujuan '.$purpose.' tidak tersedia, nonaktif, atau tidak valid.');
+        }
+
+        return $account;
+    }
+
 }
