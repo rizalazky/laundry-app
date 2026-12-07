@@ -108,8 +108,8 @@ class OrderAccountingPostingTest extends TestCase
 
             $this->assertSame(
                 [
-                    $expectedAssetCode => ['debit' => '7000.00', 'credit' => '0.00'],
                     '1100' => ['debit' => '0.00', 'credit' => '7000.00'],
+                    $expectedAssetCode => ['debit' => '7000.00', 'credit' => '0.00'],
                 ],
                 $this->journalEntriesByCode($journal),
                 'Payment method '.$method->value.' should post to account '.$assetCode.'.',
@@ -181,8 +181,8 @@ class OrderAccountingPostingTest extends TestCase
 
         $this->assertSame(
             [
-                $branch->cashAccount()->firstOrFail()->code => ['debit' => '0.00', 'credit' => '2000.00'],
                 '1100' => ['debit' => '2000.00', 'credit' => '0.00'],
+                $branch->cashAccount()->firstOrFail()->code => ['debit' => '0.00', 'credit' => '2000.00'],
             ],
             $this->journalEntriesByCode($journal),
         );

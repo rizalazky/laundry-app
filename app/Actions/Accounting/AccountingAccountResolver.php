@@ -102,7 +102,13 @@ class AccountingAccountResolver
             ->first();
 
         if ($account === null) {
-            throw new DomainException('Akun sistem untuk tujuan '.$purpose.' tidak tersedia, nonaktif, atau tidak valid.');
+            $message = match ($purpose) {
+                'edc_clearing' => 'Kode akun 1030 sudah digunakan oleh akun lain. Perbaiki konflik kode akun EDC Clearing sebelum mencatat settlement.',
+                'qris_clearing' => 'Kode akun 1020 sudah digunakan oleh akun lain. Perbaiki konflik kode akun QRIS / Payment Gateway sebelum mencatat settlement.',
+                default => 'Akun sistem untuk tujuan '.$purpose.' tidak tersedia, nonaktif, atau tidak valid.',
+            };
+
+            throw new DomainException($message);
         }
 
         return $account;

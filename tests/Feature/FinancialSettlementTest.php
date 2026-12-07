@@ -199,7 +199,7 @@ class FinancialSettlementTest extends TestCase
 
         $this->assertCount(2, $journal->entries);
         $this->assertSame(
-            [$branch->cashAccount()->firstOrFail()->code => ['debit' => '0.00', 'credit' => '250000.00'], '1010' => ['debit' => '250000.00', 'credit' => '0.00']],
+            ['1010' => ['debit' => '250000.00', 'credit' => '0.00'], $branch->cashAccount()->firstOrFail()->code => ['debit' => '0.00', 'credit' => '250000.00']],
             $journal->entries->mapWithKeys(fn ($entry) => [
                 $entry->account->code => ['debit' => $entry->debit, 'credit' => $entry->credit],
             ])->sortKeys()->all(),
