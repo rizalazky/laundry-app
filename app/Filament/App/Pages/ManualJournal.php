@@ -10,29 +10,43 @@ use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\DateTimePicker;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Concerns\InteractsWithSchemas;
+use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use UnitEnum;
 use BackedEnum;
 
-class ManualJournal extends Page
+class ManualJournal extends Page implements HasSchemas
 {
+    use InteractsWithSchemas;
+
     protected string $view = 'filament.app.pages.manual-journal';
+
     protected static ?string $slug = 'jurnal-manual';
+
     protected static ?string $title = 'Entry Jurnal Manual';
+
     protected static ?string $navigationLabel = 'Jurnal Manual';
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-document-plus';
+
     protected static string|UnitEnum|null $navigationGroup = 'Keuangan & Laporan';
+
     protected static ?int $navigationSort = 14;
 
-    public string $journalDate = '';
-    public string $branchId = '';
-    public string $description = '';
-    public string $referenceType = '';
-    public ?string $referenceId = null;
-    public array $entries = [];
+    public ?array $data = [];
 
     public static function canAccess(): bool
     {
@@ -65,14 +79,138 @@ class ManualJournal extends Page
     {
         abort_unless(static::canAccess(), 403);
 
-        $this->journalDate = now()->format('Y-m-d\TH:i');
-        $this->branchId = (string) (Filament::getTenant()?->getKey() ?? '');
-        $this->entries = [
-            ['account_code' => '', 'debit' => '0.00', 'credit' => '0.00'],
-            ['account_code' => '', 'debit' => '0.00', 'credit' => '0.00'],
-        ];
+        $this->form->fill([
+            'journalDate' => now()->format('Y-m-d H:i'),
+            'branchId' => (string) (Filament::getTenant()?->getKey() ?? ''),
+            'description' => '',
+            'referenceType' => '',
+            'referenceId' => null,
+            'entries' => [
+                ['account_code' => '', 'debit' => '0.00', 'credit' => '0.00'],
+                ['account_code' => '', 'debit' => '0.00', 'credit' => '0.00'],
+            ],
+        ]);
     }
 
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Section::make('Informasi Jurnal')
+                    ->description('Tentukan tanggal, lokasi, dan keterangan transaksi yang akan dicatat.')
+                    ->columns(2)
+                    ->schema([
+                        DateTimePicker::make('journalDate')
+                            ->label('Tanggal Jurnal')
+                            ->seconds(false)
+                            ->native(false)
+                            ->required(),
+
+                        Select::make('branchId')
+                            ->label('Cabang')
+                            ->options(fn (): array => $this->getBranchOptions())
+                            ->searchable()
+                            ->native(false)
+                            ->required(fn (): bool => static::authenticatedActor()?->role !== 'tenant_owner')
+                            ->nullable()
+                            ->helperText('Pilih Perusahaan untuk jurnal tingkat perusahaan.'),
+
+                        TextInput::make('description')
+                            ->label('Deskripsi Jurnal')
+                            ->placeholder('Contoh: Penyesuaian saldo kas awal')
+                            ->maxLength(2000)
+                            ->required()
+                            ->columnSpanFull(),
+
+                        Grid::make(2)
+                            ->schema([
+                                TextInput::make('referenceType')
+                                    ->label('Tipe Referensi (opsional)')
+                                    ->placeholder('Contoh: opening_balance')
+                                    ->maxLength(100)
+                                    ->rules([
+                                        fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
+                                            if (in_array(strtolower(trim((string) $value)), CreateJournal::SYSTEM_REFERENCE_TYPES, true)) {
+                                                $fail('Tipe referensi ini dikhususkan untuk jurnal otomatis.');
+                                            }
+                                        },
+                                    ]),
+
+                                TextInput::make('referenceId')
+                                    ->label('ID Referensi (opsional)')
+                                    ->numeric()
+                                    ->integer()
+                                    ->minValue(1),
+                            ])
+                            ->columnSpanFull(),
+                    ]),
+
+                Section::make('Rincian Debit & Kredit')
+                    ->description('Gunakan akun detail. Total debit harus sama dengan total kredit.')
+                    ->schema([
+                        Repeater::make('entries')
+                            ->label('Baris Jurnal')
+                            ->schema([
+                                Select::make('account_code')
+                                    ->label('Akun')
+                                    ->options(fn (): array => $this->getAccountOptions())
+                                    ->searchable()
+                                    ->native(false)
+                                    ->placeholder('Pilih akun detail')
+                                    ->required()
+                                    ->columnSpan(6),
+
+                                TextInput::make('debit')
+                                    ->label('Debit')
+                                    ->numeric()
+                                    ->minValue(0)
+                                    ->step('0.01')
+                                    ->rules(['decimal:0,2'])
+                                    ->default('0.00')
+                                    ->required()
+                                    ->live(onBlur: true)
+                                    ->columnSpan(3),
+
+                                TextInput::make('credit')
+                                    ->label('Kredit')
+                                    ->numeric()
+                                    ->minValue(0)
+                                    ->step('0.01')
+                                    ->rules(['decimal:0,2'])
+                                    ->default('0.00')
+                                    ->required()
+                                    ->live(onBlur: true)
+                                    ->columnSpan(3),
+                            ])
+                            ->columns(12)
+                            ->defaultItems(2)
+                            ->minItems(2)
+                            ->addActionLabel('Tambah Baris Jurnal')
+                            ->reorderable(false)
+                            ->live(),
+
+                        Grid::make(2)
+                            ->schema([
+                                Placeholder::make('totalDebit')
+                                    ->label('Total Debit')
+                                    ->content(fn (Get $get): string => self::formatMoney(
+                                        self::sumEntries($get('entries') ?? [], 'debit'),
+                                    )),
+
+                                Placeholder::make('totalCredit')
+                                    ->label('Total Kredit')
+                                    ->content(fn (Get $get): string => self::formatMoney(
+                                        self::sumEntries($get('entries') ?? [], 'credit'),
+                                    )),
+                            ]),
+                    ]),
+            ])
+            ->statePath('data');
+    }
+
+    /**
+     * @return array<string, string>
+     */
     public function getAccountOptions(): array
     {
         abort_unless(static::canAccess(), 403);
@@ -88,6 +226,9 @@ class ManualJournal extends Page
             ->all();
     }
 
+    /**
+     * @return array<int|string, string>
+     */
     public function getBranchOptions(): array
     {
         abort_unless(static::canAccess(), 403);
@@ -112,57 +253,11 @@ class ManualJournal extends Page
             : $branches;
     }
 
-    public function addEntry(): void
-    {
-        $this->entries[] = ['account_code' => '', 'debit' => '0.00', 'credit' => '0.00'];
-    }
-
-    public function removeEntry(int $index): void
-    {
-        if (count($this->entries) <= 2) {
-            return;
-        }
-
-        unset($this->entries[$index]);
-        $this->entries = array_values($this->entries);
-    }
-
-    public function totalDebit(): string
-    {
-        return $this->sumEntries('debit');
-    }
-
-    public function totalCredit(): string
-    {
-        return $this->sumEntries('credit');
-    }
-
     public function createJournal(): void
     {
         abort_unless(static::canAccess(), 403);
 
-        $this->referenceId = $this->referenceId === '' ? null : $this->referenceId;
-
-        $data = $this->validate([
-            'journalDate' => ['required', 'date'],
-            'branchId' => ['nullable', 'string'],
-            'description' => ['required', 'string', 'max:2000'],
-            'referenceType' => [
-                'nullable',
-                'string',
-                'max:100',
-                function (string $attribute, mixed $value, \Closure $fail): void {
-                    if (in_array(strtolower(trim((string) $value)), CreateJournal::SYSTEM_REFERENCE_TYPES, true)) {
-                        $fail('Tipe referensi ini dikhususkan untuk jurnal otomatis.');
-                    }
-                },
-            ],
-            'referenceId' => ['nullable', 'integer', 'min:1'],
-            'entries' => ['required', 'array', 'min:2'],
-            'entries.*.account_code' => ['required', 'string', 'max:30'],
-            'entries.*.debit' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
-            'entries.*.credit' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
-        ]);
+        $data = $this->form->getState();
 
         $user = static::authenticatedActor();
 
@@ -174,22 +269,22 @@ class ManualJournal extends Page
             403,
         );
 
-        $branchId = $data['branchId'] === '' ? null : (int) $data['branchId'];
+        $branchId = blank($data['branchId'] ?? null) ? null : (int) $data['branchId'];
 
         if ($branchId !== null) {
             $branch = Branch::query()
-                ->where('tenant_id', $user?->tenant_id)
+                ->where('tenant_id', $user->tenant_id)
                 ->find($branchId);
 
             if ($branch === null) {
-                throw ValidationException::withMessages(['branchId' => 'Cabang tidak valid untuk tenant ini.']);
+                throw ValidationException::withMessages(['data.branchId' => 'Cabang tidak valid untuk tenant ini.']);
             }
 
-            if ($user?->role !== 'tenant_owner' && $branchId !== (int) Filament::getTenant()?->getKey()) {
-                throw ValidationException::withMessages(['branchId' => 'Anda tidak dapat mencatat jurnal untuk cabang lain.']);
+            if ($user->role !== 'tenant_owner' && $branchId !== (int) Filament::getTenant()?->getKey()) {
+                throw ValidationException::withMessages(['data.branchId' => 'Anda tidak dapat mencatat jurnal untuk cabang lain.']);
             }
-        } elseif ($user?->role !== 'tenant_owner') {
-            throw ValidationException::withMessages(['branchId' => 'Hanya owner yang dapat membuat jurnal tingkat perusahaan.']);
+        } elseif ($user->role !== 'tenant_owner') {
+            throw ValidationException::withMessages(['data.branchId' => 'Hanya owner yang dapat membuat jurnal tingkat perusahaan.']);
         }
 
         try {
@@ -197,14 +292,14 @@ class ManualJournal extends Page
                 tenantId: (int) $user->tenant_id,
                 branchId: $branchId,
                 journalDate: CarbonImmutable::parse($data['journalDate']),
-                referenceType: filled($data['referenceType']) ? $data['referenceType'] : null,
-                referenceId: filled($data['referenceId']) ? (int) $data['referenceId'] : null,
+                referenceType: filled($data['referenceType'] ?? null) ? $data['referenceType'] : null,
+                referenceId: filled($data['referenceId'] ?? null) ? (int) $data['referenceId'] : null,
                 description: $data['description'],
                 entries: $data['entries'],
                 createdBy: (int) $user->getKey(),
             );
         } catch (DomainException $exception) {
-            throw ValidationException::withMessages(['entries' => $exception->getMessage()]);
+            throw ValidationException::withMessages(['data.entries' => $exception->getMessage()]);
         }
 
         Notification::make()
@@ -212,26 +307,31 @@ class ManualJournal extends Page
             ->success()
             ->send();
 
-        $this->reset('description', 'referenceType', 'referenceId');
-        $this->journalDate = now()->format('Y-m-d\TH:i');
-        $this->entries = [
-            ['account_code' => '', 'debit' => '0.00', 'credit' => '0.00'],
-            ['account_code' => '', 'debit' => '0.00', 'credit' => '0.00'],
-        ];
+        $this->form->fill([
+            'journalDate' => now()->format('Y-m-d H:i'),
+            'branchId' => (string) (Filament::getTenant()?->getKey() ?? ''),
+            'description' => '',
+            'referenceType' => '',
+            'referenceId' => null,
+            'entries' => [
+                ['account_code' => '', 'debit' => '0.00', 'credit' => '0.00'],
+                ['account_code' => '', 'debit' => '0.00', 'credit' => '0.00'],
+            ],
+        ]);
     }
 
-    public function formatMoney(string $amount): string
+    private static function sumEntries(array $entries, string $side): string
     {
-        return 'Rp '.number_format((float) $amount, 2, ',', '.');
-    }
-
-    private function sumEntries(string $side): string
-    {
-        return (string) collect($this->entries)->reduce(
+        return (string) collect($entries)->reduce(
             fn (BigDecimal $sum, array $entry): BigDecimal => $sum->plus(
                 is_numeric($entry[$side] ?? null) ? (string) $entry[$side] : '0',
             ),
             BigDecimal::zero(),
         )->toScale(2);
+    }
+
+    private static function formatMoney(string $amount): string
+    {
+        return 'Rp '.number_format((float) $amount, 2, ',', '.');
     }
 }
