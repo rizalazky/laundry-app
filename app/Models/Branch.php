@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +57,12 @@ class Branch extends Model implements HasCurrentTenantLabel, HasName
             ->where('branches.tenant_id', $this->tenant_id)
             ->where('branches.is_workshop', true)
             ->where('branches.is_active', true);
+    }
+
+    public function cashAccount(): HasOne
+    {
+        return $this->hasOne(ChartOfAccount::class, 'branch_id')
+            ->where('tenant_id', $this->tenant_id);
     }
 
     public function users(): BelongsToMany
@@ -179,5 +186,4 @@ class Branch extends Model implements HasCurrentTenantLabel, HasName
             $this->forceFill(['default_workshop_id' => $defaultWorkshopId])->save();
         }
     }
-
 }

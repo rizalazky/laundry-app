@@ -14,6 +14,7 @@ class ChartOfAccount extends Model
 
     protected $fillable = [
         'tenant_id',
+        'branch_id',
         'parent_id',
         'code',
         'name',
@@ -30,6 +31,11 @@ class ChartOfAccount extends Model
             'is_system' => 'boolean',
             'is_active' => 'boolean',
         ];
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
     }
 
     public function parent(): BelongsTo
