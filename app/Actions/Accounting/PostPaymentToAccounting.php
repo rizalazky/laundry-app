@@ -17,20 +17,22 @@ class PostPaymentToAccounting
     {
         app(EnsureDefaultChartOfAccounts::class)->handle((int) $payment->tenant_id);
 
-        $assetCode = match ($payment->method) {
-            PaymentMethod::Cash => '1000',
-            PaymentMethod::Transfer => '1010',
-            PaymentMethod::Qris => '1020',
-            PaymentMethod::EdcDebit,
-            PaymentMethod::EdcCredit => '1030',
-            // Generic manually received methods default to the cash clearing account.
-            PaymentMethod::Other => '1000',
-            PaymentMethod::Gateway => '1020',
-        };
-
         $order = Order::withoutGlobalScope('tenant')
             ->where('tenant_id', $payment->tenant_id)
             ->findOrFail($payment->order_id);
+
+        $branchId = $payment->branch_id !== null
+            ? (int) $payment->branch_id
+            : ($order->branch_id !== null ? (int) $order->branch_id : null);
+
+        $assetCode = match ($payment->method) {
+            PaymentMethod::Cash, PaymentMethod::Other => app(AccountingAccountResolver::class)
+                ->cash((int) $payment->tenant_id, $branchId)->code,
+            PaymentMethod::Transfer => '1010',
+            PaymentMethod::Qris, PaymentMethod::Gateway => '1020',
+            PaymentMethod::EdcDebit,
+            PaymentMethod::EdcCredit => '1030',
+        };
 
         $accounts = ChartOfAccount::withoutGlobalScope('tenant')
             ->where('tenant_id', $payment->tenant_id)
