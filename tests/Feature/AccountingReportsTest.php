@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\Accounting\CreateJournal;
+use App\Actions\Accounting\EnsureDefaultChartOfAccounts;
 use App\Actions\Accounting\GenerateFinancialReports;
 use App\Filament\App\Pages\AccountingReports;
 use App\Models\Branch;
@@ -362,6 +363,63 @@ class AccountingReportsTest extends TestCase
         $this->assertSame('25000.00', $movementRows['3000']);
         $this->assertSame('0.00', $equityStatement['reconciliation_difference']);
         $this->assertTrue($equityStatement['is_reconciled']);
+    }
+
+    public function test_backfilling_coa_hierarchy_preserves_historical_journal_balances(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $this->postJournal($tenant->id, $branch->id, '2026-01-10 09:00:00', 'Pendapatan historis', [
+            ['account_code' => '1000', 'debit' => '100000', 'credit' => '0'],
+            ['account_code' => '4000', 'debit' => '0', 'credit' => '100000'],
+        ]);
+        $this->postJournal($tenant->id, $branch->id, '2026-01-11 09:00:00', 'Biaya historis', [
+            ['account_code' => '5400', 'debit' => '25000', 'credit' => '0'],
+            ['account_code' => '1000', 'debit' => '0', 'credit' => '25000'],
+        ]);
+
+        $revenueAccount = ChartOfAccount::query()->where('code', '4000')->firstOrFail();
+        $expenseAccount = ChartOfAccount::query()->where('code', '5400')->firstOrFail();
+
+        // Simulate a legacy tenant whose posting accounts have not been attached
+        // to the newly provisioned category tree yet.
+        $revenueAccount->forceFill(['parent_id' => null])->save();
+        $expenseAccount->forceFill(['parent_id' => null])->save();
+
+        $this->actingAs($owner);
+
+        $reports = app(GenerateFinancialReports::class);
+        $from = CarbonImmutable::parse('2026-01-01 00:00:00');
+        $to = CarbonImmutable::parse('2026-01-31 23:59:59');
+
+        $incomeBefore = $reports->incomeStatement($tenant->id, $from, $to, $branch->id);
+        $balanceBefore = $reports->balanceSheet($tenant->id, $to, $branch->id);
+        $journalEntriesBefore = DB::table('journal_entries')
+            ->where('tenant_id', $tenant->id)
+            ->orderBy('id')
+            ->get(['id', 'journal_id', 'coa_id', 'debit', 'credit'])
+            ->toArray();
+
+        app(EnsureDefaultChartOfAccounts::class)->handle($tenant->id);
+
+        $incomeAfter = $reports->incomeStatement($tenant->id, $from, $to, $branch->id);
+        $balanceAfter = $reports->balanceSheet($tenant->id, $to, $branch->id);
+        $journalEntriesAfter = DB::table('journal_entries')
+            ->where('tenant_id', $tenant->id)
+            ->orderBy('id')
+            ->get(['id', 'journal_id', 'coa_id', 'debit', 'credit'])
+            ->toArray();
+
+        $this->assertSame($incomeBefore['total_revenue'], $incomeAfter['total_revenue']);
+        $this->assertSame($incomeBefore['total_expenses'], $incomeAfter['total_expenses']);
+        $this->assertSame($incomeBefore['net_income'], $incomeAfter['net_income']);
+        $this->assertSame($balanceBefore['total_assets'], $balanceAfter['total_assets']);
+        $this->assertSame($balanceBefore['total_equity'], $balanceAfter['total_equity']);
+        $this->assertSame($journalEntriesBefore, $journalEntriesAfter);
+        $this->assertNotNull($revenueAccount->fresh()->parent_id);
+        $this->assertNotNull($expenseAccount->fresh()->parent_id);
     }
 
     public function test_general_ledger_rejects_group_accounts_and_selector_only_offers_posting_accounts(): void
