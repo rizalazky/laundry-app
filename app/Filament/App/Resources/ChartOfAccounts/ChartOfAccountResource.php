@@ -1,29 +1,29 @@
 <?php
 
-namespace App\\Filament\\App\\Resources\\ChartOfAccounts;
+namespace App\Filament\App\Resources\ChartOfAccounts;
 
-use App\\Filament\\App\\Resources\\ChartOfAccounts\\Pages\\CreateChartOfAccount;
-use App\\Filament\\App\\Resources\\ChartOfAccounts\\Pages\\ListChartOfAccounts;
-use App\\Models\\ChartOfAccount;
+use App\Filament\App\Resources\ChartOfAccounts\Pages\CreateChartOfAccount;
+use App\Filament\App\Resources\ChartOfAccounts\Pages\ListChartOfAccounts;
+use App\Models\ChartOfAccount;
 use BackedEnum;
 use Closure;
-use Filament\\Actions\\EditAction;
-use Filament\\Forms\\Components\\Select;
-use Filament\\Forms\\Components\\TextInput;
-use Filament\\Forms\\Components\\Toggle;
-use Filament\\Resources\\Resource;
-use Filament\\Schemas\\Components\\Section;
-use Filament\\Schemas\\Components\\Utilities\\Get;
-use Filament\\Schemas\\Schema;
-use Filament\\Tables\\Columns\\TextColumn;
-use Filament\\Tables\\Filters\\SelectFilter;
-use Filament\\Tables\\Grouping\\Group;
-use Filament\\Tables\\Table;
-use Illuminate\\Database\\Eloquent\\Builder;
-use Illuminate\\Database\\Eloquent\\Model;
-use Illuminate\\Support\\Facades\\Auth;
-use Illuminate\\Validation\\Rules\\Unique;
-use Illuminate\\Validation\\Rule;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Grouping\Group;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rules\Unique;
+use Illuminate\Validation\Rule;
 use UnitEnum;
 
 class ChartOfAccountResource extends Resource
