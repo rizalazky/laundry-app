@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Console\\Commands;
+namespace App\Console\Commands;
 
-use App\\Actions\\Accounting\\EnsureBranchCashAccount;
-use App\\Models\\Branch;
-use Illuminate\\Console\\Command;
+use App\Actions\Accounting\EnsureBranchCashAccount;
+use App\Models\Branch;
+use Illuminate\Console\Command;
 
 class ProvisionBranchCashAccounts extends Command
 {
