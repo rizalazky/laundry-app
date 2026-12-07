@@ -88,10 +88,10 @@ class AccountingReports extends Page
         return ChartOfAccount::query()
             ->where('is_active', true)
             ->where('is_group', false)
-            ->where(function ($query) use ($effectiveBranchId): void {
-                $query->whereNull('branch_id')
-                    ->when($effectiveBranchId !== null, fn ($branchQuery) => $branchQuery->orWhere('branch_id', $effectiveBranchId));
-            })
+            ->when($effectiveBranchId !== null, fn ($query) => $query->where(function ($branchQuery) use ($effectiveBranchId): void {
+                $branchQuery->whereNull('branch_id')
+                    ->orWhere('branch_id', $effectiveBranchId);
+            }))
             ->orderBy('code')
             ->get()
             ->mapWithKeys(fn (ChartOfAccount $account): array => [
