@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Actions\\Accounting;
+namespace App\Actions\Accounting;
 
-use App\\Models\\Branch;
-use App\\Models\\ChartOfAccount;
+use App\Models\Branch;
+use App\Models\ChartOfAccount;
 use DomainException;
 
 class AccountingAccountResolver
