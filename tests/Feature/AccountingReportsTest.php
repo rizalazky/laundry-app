@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Actions\Accounting\CreateJournal;
+use App\Actions\Accounting\EnsureDefaultChartOfAccounts;
 use App\Actions\Accounting\GenerateFinancialReports;
 use App\Filament\App\Pages\AccountingReports;
 use App\Models\Branch;
+use App\Models\ChartOfAccount;
 use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Tenant;
@@ -13,6 +15,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -102,7 +105,13 @@ class AccountingReportsTest extends TestCase
         $this->assertSame('0.00', $report['reconciliation_difference']);
         $this->assertTrue($report['is_reconciled']);
         $this->assertSame(
-            ['3000' => '100000.00', '3100' => '-20000.00'],
+            [
+                'G300' => '80000.00',
+                'G310' => '100000.00',
+                '3000' => '100000.00',
+                'G320' => '-20000.00',
+                '3100' => '-20000.00',
+            ],
             $report['equity_movements']
                 ->mapWithKeys(fn (array $movement): array => [$movement['account']->code => $movement['amount']])
                 ->all(),
@@ -262,6 +271,187 @@ class AccountingReportsTest extends TestCase
             ->delete();
 
         $component->call('getReportData')->assertForbidden();
+    }
+
+    public function test_financial_statements_aggregate_nested_group_accounts_without_double_counting(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $revenueParent = ChartOfAccount::query()
+            ->where('code', 'G410')
+            ->firstOrFail();
+
+        $nestedGroup = ChartOfAccount::query()->create([
+            'tenant_id' => $tenant->id,
+            'parent_id' => $revenueParent->id,
+            'code' => 'G411',
+            'name' => 'Pendapatan Tambahan',
+            'account_type' => 'revenue',
+            'is_group' => true,
+            'is_system' => false,
+            'is_active' => true,
+        ]);
+
+        ChartOfAccount::query()->create([
+            'tenant_id' => $tenant->id,
+            'parent_id' => $nestedGroup->id,
+            'code' => '4111',
+            'name' => 'Pendapatan Antar Jemput',
+            'account_type' => 'revenue',
+            'is_group' => false,
+            'is_system' => false,
+            'is_active' => true,
+        ]);
+
+        $this->postJournal($tenant->id, $branch->id, '2026-01-10 09:00:00', 'Pendapatan jasa', [
+            ['account_code' => '1000', 'debit' => '100000', 'credit' => '0'],
+            ['account_code' => '4000', 'debit' => '0', 'credit' => '100000'],
+        ]);
+        $this->postJournal($tenant->id, $branch->id, '2026-01-11 09:00:00', 'Pendapatan antar jemput', [
+            ['account_code' => '1000', 'debit' => '50000', 'credit' => '0'],
+            ['account_code' => '4111', 'debit' => '0', 'credit' => '50000'],
+        ]);
+        $this->postJournal($tenant->id, $branch->id, '2026-01-12 09:00:00', 'Biaya operasional', [
+            ['account_code' => '5400', 'debit' => '20000', 'credit' => '0'],
+            ['account_code' => '1000', 'debit' => '0', 'credit' => '20000'],
+        ]);
+        $this->postJournal($tenant->id, $branch->id, '2026-01-13 09:00:00', 'Tambahan modal', [
+            ['account_code' => '1000', 'debit' => '25000', 'credit' => '0'],
+            ['account_code' => '3000', 'debit' => '0', 'credit' => '25000'],
+        ]);
+
+        $this->actingAs($owner);
+
+        $reports = app(GenerateFinancialReports::class);
+        $from = CarbonImmutable::parse('2026-01-01 00:00:00');
+        $to = CarbonImmutable::parse('2026-01-31 23:59:59');
+
+        $income = $reports->incomeStatement($tenant->id, $from, $to, $branch->id);
+        $revenueRows = $income['revenue_accounts']->mapWithKeys(
+            fn (array $row): array => [$row['account']->code => $row['amount']],
+        )->all();
+
+        $this->assertSame('150000.00', $income['total_revenue']);
+        $this->assertSame('20000.00', $income['total_expenses']);
+        $this->assertSame('130000.00', $income['net_income']);
+        $this->assertSame('150000.00', $revenueRows['G400']);
+        $this->assertSame('150000.00', $revenueRows['G410']);
+        $this->assertSame('50000.00', $revenueRows['G411']);
+        $this->assertSame('100000.00', $revenueRows['4000']);
+        $this->assertSame('50000.00', $revenueRows['4111']);
+
+        $balanceSheet = $reports->balanceSheet($tenant->id, $to, $branch->id);
+        $assetRows = $balanceSheet['asset_accounts']->mapWithKeys(
+            fn (array $row): array => [$row['account']->code => $row['amount']],
+        )->all();
+        $equityRows = $balanceSheet['equity_accounts']->mapWithKeys(
+            fn (array $row): array => [$row['account']->code => $row['amount']],
+        )->all();
+
+        $this->assertSame('155000.00', $balanceSheet['total_assets']);
+        $this->assertSame('155000.00', $assetRows['G100']);
+        $this->assertSame('155000.00', $assetRows['G110']);
+        $this->assertSame('25000.00', $equityRows['G300']);
+        $this->assertSame('25000.00', $equityRows['G310']);
+        $this->assertSame('25000.00', $equityRows['3000']);
+        $this->assertSame('155000.00', $balanceSheet['total_liabilities_and_equity']);
+        $this->assertTrue($balanceSheet['is_balanced']);
+
+        $equityStatement = $reports->statementOfChangesInEquity($tenant->id, $from, $to, $branch->id);
+        $movementRows = $equityStatement['equity_movements']->mapWithKeys(
+            fn (array $row): array => [$row['account']->code => $row['amount']],
+        )->all();
+
+        $this->assertSame('25000.00', $equityStatement['total_equity_movements']);
+        $this->assertSame('25000.00', $movementRows['G300']);
+        $this->assertSame('25000.00', $movementRows['G310']);
+        $this->assertSame('25000.00', $movementRows['3000']);
+        $this->assertSame('0.00', $equityStatement['reconciliation_difference']);
+        $this->assertTrue($equityStatement['is_reconciled']);
+    }
+
+    public function test_backfilling_coa_hierarchy_preserves_historical_journal_balances(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $this->postJournal($tenant->id, $branch->id, '2026-01-10 09:00:00', 'Pendapatan historis', [
+            ['account_code' => '1000', 'debit' => '100000', 'credit' => '0'],
+            ['account_code' => '4000', 'debit' => '0', 'credit' => '100000'],
+        ]);
+        $this->postJournal($tenant->id, $branch->id, '2026-01-11 09:00:00', 'Biaya historis', [
+            ['account_code' => '5400', 'debit' => '25000', 'credit' => '0'],
+            ['account_code' => '1000', 'debit' => '0', 'credit' => '25000'],
+        ]);
+
+        $revenueAccount = ChartOfAccount::query()->where('code', '4000')->firstOrFail();
+        $expenseAccount = ChartOfAccount::query()->where('code', '5400')->firstOrFail();
+
+        // Simulate a legacy tenant whose posting accounts have not been attached
+        // to the newly provisioned category tree yet.
+        $revenueAccount->forceFill(['parent_id' => null])->save();
+        $expenseAccount->forceFill(['parent_id' => null])->save();
+
+        $this->actingAs($owner);
+
+        $reports = app(GenerateFinancialReports::class);
+        $from = CarbonImmutable::parse('2026-01-01 00:00:00');
+        $to = CarbonImmutable::parse('2026-01-31 23:59:59');
+
+        $incomeBefore = $reports->incomeStatement($tenant->id, $from, $to, $branch->id);
+        $balanceBefore = $reports->balanceSheet($tenant->id, $to, $branch->id);
+        $journalEntriesBefore = DB::table('journal_entries')
+            ->where('tenant_id', $tenant->id)
+            ->orderBy('id')
+            ->get(['id', 'journal_id', 'coa_id', 'debit', 'credit'])
+            ->map(fn (object $entry): array => (array) $entry)
+            ->all();
+
+        app(EnsureDefaultChartOfAccounts::class)->handle($tenant->id);
+
+        $incomeAfter = $reports->incomeStatement($tenant->id, $from, $to, $branch->id);
+        $balanceAfter = $reports->balanceSheet($tenant->id, $to, $branch->id);
+        $journalEntriesAfter = DB::table('journal_entries')
+            ->where('tenant_id', $tenant->id)
+            ->orderBy('id')
+            ->get(['id', 'journal_id', 'coa_id', 'debit', 'credit'])
+            ->map(fn (object $entry): array => (array) $entry)
+            ->all();
+
+        $this->assertSame($incomeBefore['total_revenue'], $incomeAfter['total_revenue']);
+        $this->assertSame($incomeBefore['total_expenses'], $incomeAfter['total_expenses']);
+        $this->assertSame($incomeBefore['net_income'], $incomeAfter['net_income']);
+        $this->assertSame($balanceBefore['total_assets'], $balanceAfter['total_assets']);
+        $this->assertSame($balanceBefore['total_equity'], $balanceAfter['total_equity']);
+        $this->assertSame($journalEntriesBefore, $journalEntriesAfter);
+        $this->assertNotNull($revenueAccount->fresh()->parent_id);
+        $this->assertNotNull($expenseAccount->fresh()->parent_id);
+    }
+
+    public function test_general_ledger_rejects_group_accounts_and_selector_only_offers_posting_accounts(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $group = ChartOfAccount::query()->where('code', 'G100')->firstOrFail();
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($branch);
+
+        $this->assertArrayNotHasKey($group->id, app(AccountingReports::class)->getAccountOptions());
+
+        $this->expectException(\DomainException::class);
+        app(GenerateFinancialReports::class)->generalLedger(
+            $tenant->id,
+            $group->id,
+            CarbonImmutable::parse('2026-01-01'),
+            CarbonImmutable::parse('2026-01-31 23:59:59'),
+            $branch->id,
+        );
     }
 
     /**

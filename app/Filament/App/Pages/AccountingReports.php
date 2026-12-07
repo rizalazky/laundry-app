@@ -72,6 +72,8 @@ class AccountingReports extends Page
         $this->branchId = (string) (Filament::getTenant()?->getKey() ?? '');
 
         $this->accountId = (string) (ChartOfAccount::query()
+            ->where('is_active', true)
+            ->where('is_group', false)
             ->orderBy('code')
             ->value('id') ?? '');
     }
@@ -83,8 +85,15 @@ class AccountingReports extends Page
     {
         abort_unless(static::canAccess(), 403);
 
+        $effectiveBranchId = $this->effectiveBranchId();
+
         return ChartOfAccount::query()
             ->where('is_active', true)
+            ->where('is_group', false)
+            ->when($effectiveBranchId !== null, fn ($query) => $query->where(function ($branchQuery) use ($effectiveBranchId): void {
+                $branchQuery->whereNull('branch_id')
+                    ->orWhere('branch_id', $effectiveBranchId);
+            }))
             ->orderBy('code')
             ->get()
             ->mapWithKeys(fn (ChartOfAccount $account): array => [

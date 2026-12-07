@@ -78,6 +78,14 @@ class GenerateFinancialReports
             throw new DomainException('Akun tidak ditemukan untuk tenant ini.');
         }
 
+        if ($account->is_group) {
+            throw new DomainException('Akun kategori tidak dapat memiliki buku besar. Pilih akun detail.');
+        }
+
+        if ($branchId !== null && $account->branch_id !== null && (int) $account->branch_id !== $branchId) {
+            throw new DomainException('Akun kas tersebut bukan milik cabang laporan yang dipilih.');
+        }
+
         $baseQuery = $this->scopedEntries($tenantId, $branchId);
 
         $openingEntries = (clone $baseQuery)
@@ -127,8 +135,8 @@ class GenerateFinancialReports
      * @return array{
      *   from: string,
      *   to: string,
-     *   revenue_accounts: Collection<int, array{account: ChartOfAccount, amount: string}>,
-     *   expense_accounts: Collection<int, array{account: ChartOfAccount, amount: string}>,
+     *   revenue_accounts: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
+     *   expense_accounts: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
      *   total_revenue: string,
      *   total_expenses: string,
      *   net_income: string
@@ -151,32 +159,15 @@ class GenerateFinancialReports
                 ->whereHas('journal', fn (Builder $query) => $query->whereBetween('journal_date', [$from, $to])),
         );
 
-        $accounts = ChartOfAccount::withoutGlobalScope('tenant')
-            ->where('tenant_id', $tenantId)
-            ->whereIn('account_type', ['revenue', 'expense'])
-            ->orderBy('code')
-            ->get();
+        $revenueData = $this->hierarchicalAccountRows($tenantId, 'revenue', $totals);
+        $expenseData = $this->hierarchicalAccountRows($tenantId, 'expense', $totals);
 
-        $revenueAccounts = collect();
-        $expenseAccounts = collect();
-        $totalRevenue = BigDecimal::zero();
-        $totalExpenses = BigDecimal::zero();
-
-        foreach ($accounts as $account) {
-            $amounts = $totals->get($account->id, [
-                'debit' => BigDecimal::zero(),
-                'credit' => BigDecimal::zero(),
-            ]);
-            $balance = $this->accountBalanceFromTotals($account->account_type, $amounts['debit'], $amounts['credit']);
-
-            if ($account->account_type === 'revenue') {
-                $revenueAccounts->push(['account' => $account, 'amount' => $this->money($balance)]);
-                $totalRevenue = $totalRevenue->plus($balance);
-            } else {
-                $expenseAccounts->push(['account' => $account, 'amount' => $this->money($balance)]);
-                $totalExpenses = $totalExpenses->plus($balance);
-            }
-        }
+        $revenueAccounts = $revenueData['rows'];
+        $expenseAccounts = $expenseData['rows'];
+        // Totals include posting accounts only. Group rows are display aggregates
+        // and must never be added again to the financial statement total.
+        $totalRevenue = $revenueData['total'];
+        $totalExpenses = $expenseData['total'];
 
         return [
             'from' => $from->toDateTimeString(),
@@ -192,9 +183,9 @@ class GenerateFinancialReports
     /**
      * @return array{
      *   as_of: string,
-     *   asset_accounts: Collection<int, array{account: ChartOfAccount, amount: string}>,
-     *   liability_accounts: Collection<int, array{account: ChartOfAccount, amount: string}>,
-     *   equity_accounts: Collection<int, array{account: ChartOfAccount, amount: string}>,
+     *   asset_accounts: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
+     *   liability_accounts: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
+     *   equity_accounts: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
      *   current_year_earnings: string,
      *   total_assets: string,
      *   total_liabilities: string,
@@ -219,41 +210,16 @@ class GenerateFinancialReports
                 ->whereHas('journal', fn (Builder $query) => $query->where('journal_date', '<=', $asOf)),
         );
 
-        $accounts = ChartOfAccount::withoutGlobalScope('tenant')
-            ->where('tenant_id', $tenantId)
-            ->whereIn('account_type', ['asset', 'liability', 'equity'])
-            ->orderBy('code')
-            ->get();
+        $assetData = $this->hierarchicalAccountRows($tenantId, 'asset', $totals);
+        $liabilityData = $this->hierarchicalAccountRows($tenantId, 'liability', $totals);
+        $equityData = $this->hierarchicalAccountRows($tenantId, 'equity', $totals);
 
-        $assetAccounts = collect();
-        $liabilityAccounts = collect();
-        $equityAccounts = collect();
-        $totalAssets = BigDecimal::zero();
-        $totalLiabilities = BigDecimal::zero();
-        $postedEquity = BigDecimal::zero();
-
-        foreach ($accounts as $account) {
-            $amounts = $totals->get($account->id, [
-                'debit' => BigDecimal::zero(),
-                'credit' => BigDecimal::zero(),
-            ]);
-            $balance = $this->accountBalanceFromTotals($account->account_type, $amounts['debit'], $amounts['credit']);
-            $row = ['account' => $account, 'amount' => $this->money($balance)];
-
-            match ($account->account_type) {
-                'asset' => $assetAccounts->push($row),
-                'liability' => $liabilityAccounts->push($row),
-                'equity' => $equityAccounts->push($row),
-            };
-
-            if ($account->account_type === 'asset') {
-                $totalAssets = $totalAssets->plus($balance);
-            } elseif ($account->account_type === 'liability') {
-                $totalLiabilities = $totalLiabilities->plus($balance);
-            } else {
-                $postedEquity = $postedEquity->plus($balance);
-            }
-        }
+        $assetAccounts = $assetData['rows'];
+        $liabilityAccounts = $liabilityData['rows'];
+        $equityAccounts = $equityData['rows'];
+        $totalAssets = $assetData['total'];
+        $totalLiabilities = $liabilityData['total'];
+        $postedEquity = $equityData['total'];
 
         // Revenue and expense accounts are temporary accounts. Include the current
         // fiscal year's result as an unposted "current earnings" equity component;
@@ -291,7 +257,7 @@ class GenerateFinancialReports
      *   to: string,
      *   opening_equity: string,
      *   net_income: string,
-     *   equity_movements: Collection<int, array{account: ChartOfAccount, amount: string}>,
+     *   equity_movements: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
      *   total_equity_movements: string,
      *   total_changes: string,
      *   closing_equity: string,
@@ -325,32 +291,12 @@ class GenerateFinancialReports
                     ->where('account_type', 'equity')),
         );
 
-        $equityAccounts = ChartOfAccount::withoutGlobalScope('tenant')
-            ->where('tenant_id', $tenantId)
-            ->where('account_type', 'equity')
-            ->orderBy('code')
-            ->get();
-
-        $equityMovements = $equityAccounts
-            ->map(function (ChartOfAccount $account) use ($movementTotals): array {
-                $amounts = $movementTotals->get($account->id, [
-                    'debit' => BigDecimal::zero(),
-                    'credit' => BigDecimal::zero(),
-                ]);
-                $movement = $amounts['credit']->minus($amounts['debit']);
-
-                return [
-                    'account' => $account,
-                    'amount' => $this->money($movement),
-                ];
-            })
+        $equityData = $this->hierarchicalAccountRows($tenantId, 'equity', $movementTotals);
+        $equityMovements = $equityData['rows']
             ->filter(fn (array $movement): bool => ! BigDecimal::of($movement['amount'])->isZero())
             ->values();
-
-        $totalEquityMovements = $equityMovements->reduce(
-            fn (BigDecimal $total, array $movement): BigDecimal => $total->plus(BigDecimal::of($movement['amount'])),
-            BigDecimal::zero(),
-        );
+        // The helper total is the sum of posting accounts only, not group rows.
+        $totalEquityMovements = $equityData['total'];
         $netIncome = BigDecimal::of($incomeStatement['net_income']);
         $totalChanges = $netIncome->plus($totalEquityMovements);
         $calculatedClosingEquity = $openingEquity->plus($totalChanges);
@@ -370,6 +316,124 @@ class GenerateFinancialReports
         ];
     }
 
+    /**
+     * Build a flattened account hierarchy for one account class.
+     *
+     * Detail accounts provide the source balances. Group balances are calculated
+     * recursively from their descendants and are display-only aggregates.
+     *
+     * @return array{
+     *   rows: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
+     *   total: BigDecimal
+     * }
+     */
+    private function hierarchicalAccountRows(int $tenantId, string $accountType, Collection $totals): array
+    {
+        $accounts = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->where('account_type', $accountType)
+            ->orderBy('code')
+            ->get();
+
+        $children = $accounts->groupBy(fn (ChartOfAccount $account): int => (int) ($account->parent_id ?? 0));
+        $balances = [];
+        $calculating = [];
+
+        $calculateBalance = function (ChartOfAccount $account) use (
+            &$calculateBalance,
+            &$balances,
+            &$calculating,
+            $children,
+            $totals,
+            $accountType,
+        ): BigDecimal {
+            $accountId = (int) $account->getKey();
+
+            if (isset($balances[$accountId])) {
+                return $balances[$accountId];
+            }
+
+            // Protect report generation from malformed legacy hierarchy data.
+            if (isset($calculating[$accountId])) {
+                return BigDecimal::zero();
+            }
+
+            $calculating[$accountId] = true;
+
+            if ($account->is_group) {
+                $balance = ($children->get($accountId, collect()))
+                    ->reduce(
+                        fn (BigDecimal $sum, ChartOfAccount $child): BigDecimal => $sum->plus($calculateBalance($child)),
+                        BigDecimal::zero(),
+                    );
+            } else {
+                $amounts = $totals->get($accountId, [
+                    'debit' => BigDecimal::zero(),
+                    'credit' => BigDecimal::zero(),
+                ]);
+
+                $balance = $this->accountBalanceFromTotals(
+                    $accountType,
+                    $amounts['debit'],
+                    $amounts['credit'],
+                );
+            }
+
+            unset($calculating[$accountId]);
+
+            return $balances[$accountId] = $balance;
+        };
+
+        $rows = collect();
+        $visited = [];
+
+        $append = function (ChartOfAccount $account, int $depth) use (
+            &$append,
+            &$visited,
+            &$rows,
+            $children,
+            $calculateBalance,
+        ): void {
+            $accountId = (int) $account->getKey();
+
+            if (isset($visited[$accountId])) {
+                return;
+            }
+
+            $visited[$accountId] = true;
+            $rows->push([
+                'account' => $account,
+                'amount' => $this->money($calculateBalance($account)),
+                'depth' => $depth,
+            ]);
+
+            foreach ($children->get($accountId, collect()) as $child) {
+                $append($child, $depth + 1);
+            }
+        };
+
+        foreach ($accounts->whereNull('parent_id') as $root) {
+            $append($root, 0);
+        }
+
+        // Keep malformed/orphaned legacy rows visible rather than silently hiding them.
+        foreach ($accounts as $account) {
+            $append($account, 0);
+        }
+
+        $postingTotal = $accounts
+            ->where('is_group', false)
+            ->reduce(
+                fn (BigDecimal $sum, ChartOfAccount $account): BigDecimal => $sum->plus($calculateBalance($account)),
+                BigDecimal::zero(),
+            );
+
+        return [
+            'rows' => $rows,
+            'total' => $postingTotal,
+        ];
+    }
+
     private function equityPosition(int $tenantId, CarbonInterface $asOf, ?int $branchId): BigDecimal
     {
         $totals = $this->totalsByAccount(
@@ -379,6 +443,7 @@ class GenerateFinancialReports
 
         $accounts = ChartOfAccount::withoutGlobalScope('tenant')
             ->where('tenant_id', $tenantId)
+            ->where('is_group', false)
             ->whereIn('account_type', ['equity', 'revenue', 'expense'])
             ->get();
 
