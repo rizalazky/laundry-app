@@ -260,70 +260,72 @@ class ChartOfAccountResource extends Resource
             ->paginateByRoot()
             ->defaultSort('code')
             ->applyTo(
-                $table->columns([
+                $table
+                    ->columns([
                         TextColumn::make('code')
-                        ->label('Kode')
-                        ->searchable()
-                        ->sortable()
-                        ->weight('medium')
-                        ->copyable(),
-    
-                    TextColumn::make('name')
-                        ->label('Nama Akun')
-                        ->searchable()
-                        ->sortable()
-                        ->description(fn (ChartOfAccount $record): ?string => $record->is_group
-                            ? 'Kategori akun'
-                            : 'Akun posting'),
-    
-                    TextColumn::make('account_type')
-                        ->label('Tipe')
-                        ->badge()
-                        ->formatStateUsing(fn (string $state): string => $accountTypes[$state] ?? $state)
-                        ->color(fn (string $state): string => match ($state) {
-                            'asset' => 'info',
-                            'liability' => 'warning',
-                            'equity' => 'success',
-                            'revenue' => 'primary',
-                            'expense' => 'danger',
-                            default => 'gray',
-                        }),
-    
-                    TextColumn::make('is_group')
-                        ->label('Klasifikasi')
-                        ->badge()
-                        ->formatStateUsing(fn (bool $state): string => $state ? 'Kategori' : 'Akun Detail')
-                        ->color(fn (bool $state): string => $state ? 'info' : 'gray'),
-    
-                    TextColumn::make('journal_entries_count')
-                        ->label('Baris Jurnal')
-                        ->numeric()
-                        ->alignEnd()
-                        ->toggleable(),
-    
-                    TextColumn::make('bank_accounts_count')
-                        ->label('Rekening Bank')
-                        ->numeric()
-                        ->alignEnd()
-                        ->toggleable(),
-    
-                    TextColumn::make('is_active')
-                        ->label('Status')
-                        ->badge()
-                        ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
-                        ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
-                ])
-                                        ->filters([
-                SelectFilter::make('account_type')
-                    ->label('Tipe Akun')
-                    ->options($accountTypes),
-                SelectFilter::make('is_group')
-                    ->label('Klasifikasi')
-                    ->options([
-                        '1' => 'Kategori',
-                        '0' => 'Akun Detail',
-                    ]),
-            ])
+                            ->label('Kode')
+                            ->searchable()
+                            ->sortable()
+                            ->weight('medium')
+                            ->copyable(),
+
+                        TextColumn::make('name')
+                            ->label('Nama Akun')
+                            ->searchable()
+                            ->sortable()
+                            ->description(fn (ChartOfAccount $record): ?string => $record->is_group
+                                ? 'Kategori akun'
+                                : 'Akun posting'),
+
+                        TextColumn::make('account_type')
+                            ->label('Tipe')
+                            ->badge()
+                            ->formatStateUsing(fn (string $state): string => $accountTypes[$state] ?? $state)
+                            ->color(fn (string $state): string => match ($state) {
+                                'asset' => 'info',
+                                'liability' => 'warning',
+                                'equity' => 'success',
+                                'revenue' => 'primary',
+                                'expense' => 'danger',
+                                default => 'gray',
+                            }),
+
+                        TextColumn::make('is_group')
+                            ->label('Klasifikasi')
+                            ->badge()
+                            ->formatStateUsing(fn (bool $state): string => $state ? 'Kategori' : 'Akun Detail')
+                            ->color(fn (bool $state): string => $state ? 'info' : 'gray'),
+
+                        TextColumn::make('journal_entries_count')
+                            ->label('Baris Jurnal')
+                            ->numeric()
+                            ->alignEnd()
+                            ->toggleable(),
+
+                        TextColumn::make('bank_accounts_count')
+                            ->label('Rekening Bank')
+                            ->numeric()
+                            ->alignEnd()
+                            ->toggleable(),
+
+                        TextColumn::make('is_active')
+                            ->label('Status')
+                            ->badge()
+                            ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
+                            ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
+                    ])
+                    ->filters([
+                        SelectFilter::make('account_type')
+                            ->label('Tipe Akun')
+                            ->options($accountTypes),
+
+                        SelectFilter::make('is_group')
+                            ->label('Klasifikasi')
+                            ->options([
+                                '1' => 'Kategori',
+                                '0' => 'Akun Detail',
+                            ]),
+                    ])
                     ->recordActions([
                         EditAction::make()
                             ->visible(fn (ChartOfAccount $record): bool => static::canEdit($record)),
