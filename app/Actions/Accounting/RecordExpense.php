@@ -86,6 +86,7 @@ class RecordExpense
                 ->where('tenant_id', $tenantId)
                 ->where('is_active', true)
                 ->where('account_type', 'expense')
+                ->where('is_group', false)
                 ->whereKey($expenseAccountId)
                 ->first();
 
