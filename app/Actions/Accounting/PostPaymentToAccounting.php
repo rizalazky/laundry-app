@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\Journal;
 use App\Models\Payment;
 use Brick\Math\BigDecimal;
+use DomainException;
 
 class PostPaymentToAccounting
 {
@@ -19,8 +20,15 @@ class PostPaymentToAccounting
             ->where('tenant_id', $payment->tenant_id)
             ->findOrFail($payment->order_id);
 
-        // Keep legacy branch-less payment journals on the tenant-level cash account.
-        $branchId = $payment->branch_id !== null ? (int) $payment->branch_id : null;
+        if (
+            $payment->branch_id !== null
+            && $order->branch_id !== null
+            && (int) $payment->branch_id !== (int) $order->branch_id
+        ) {
+            throw new DomainException('Cabang pembayaran tidak sesuai dengan cabang order.');
+        }
+
+        $branchId = (int) $payment->branch_id;
 
         $resolver = app(AccountingAccountResolver::class);
 
