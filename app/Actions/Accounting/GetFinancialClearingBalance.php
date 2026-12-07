@@ -17,11 +17,11 @@ class GetFinancialClearingBalance
      */
     public function handle(int $tenantId, int $branchId, string $sourceType, bool $forUpdate = false): string
     {
-        $accountCode = match ($sourceType) {
+        $account = match ($sourceType) {
             CashSettlement::SOURCE_OUTLET_CASH,
-            CashSettlement::SOURCE_WORKSHOP_CASH => '1000',
-            CashSettlement::SOURCE_EDC => '1030',
-            CashSettlement::SOURCE_PAYMENT_GATEWAY => '1020',
+            CashSettlement::SOURCE_WORKSHOP_CASH => app(AccountingAccountResolver::class)->cash($tenantId, $branchId),
+            CashSettlement::SOURCE_EDC => app(AccountingAccountResolver::class)->system($tenantId, 'edc_clearing'),
+            CashSettlement::SOURCE_PAYMENT_GATEWAY => app(AccountingAccountResolver::class)->system($tenantId, 'qris_clearing'),
             default => throw new DomainException('Jenis sumber settlement tidak valid.'),
         };
 
@@ -33,30 +33,6 @@ class GetFinancialClearingBalance
 
         if (! $branchExists) {
             throw new DomainException('Cabang tidak ditemukan, nonaktif, atau bukan milik tenant ini.');
-        }
-
-        $account = in_array($sourceType, [
-            CashSettlement::SOURCE_OUTLET_CASH,
-            CashSettlement::SOURCE_WORKSHOP_CASH,
-        ], true)
-            ? app(AccountingAccountResolver::class)->cash($tenantId, $branchId)
-            : ChartOfAccount::withoutGlobalScope('tenant')
-                ->where('tenant_id', $tenantId)
-                ->whereNull('branch_id')
-                ->where('code', $accountCode)
-                ->where('is_active', true)
-                ->where('account_type', 'asset')
-                ->where('is_group', false)
-                ->first();
-
-        if ($account === null) {
-            throw new DomainException(
-                match ($accountCode) {
-                    '1030' => 'Akun EDC Clearing (1030) tidak tersedia atau tidak aktif.',
-                    '1020' => 'Akun QRIS / Payment Gateway (1020) tidak tersedia atau tidak aktif.',
-                    default => 'Akun Kas (1000) tidak tersedia atau tidak aktif.',
-                }
-            );
         }
 
         $balanceQuery = DB::table('journal_entries as entries')
