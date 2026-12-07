@@ -1,28 +1,29 @@
 <?php
 
-namespace App\Filament\App\Resources\ChartOfAccounts;
+namespace App\\Filament\\App\\Resources\\ChartOfAccounts;
 
-use App\Filament\App\Resources\ChartOfAccounts\Pages\CreateChartOfAccount;
-use App\Filament\App\Resources\ChartOfAccounts\Pages\ListChartOfAccounts;
-use App\Models\ChartOfAccount;
+use App\\Filament\\App\\Resources\\ChartOfAccounts\\Pages\\CreateChartOfAccount;
+use App\\Filament\\App\\Resources\\ChartOfAccounts\\Pages\\ListChartOfAccounts;
+use App\\Models\\ChartOfAccount;
 use BackedEnum;
 use Closure;
-use Filament\Actions\EditAction;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
-use Filament\Resources\Resource;
-use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Schema;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
-use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rules\Unique;
-use Illuminate\Validation\Rule;
+use Filament\\Actions\\EditAction;
+use Filament\\Forms\\Components\\Select;
+use Filament\\Forms\\Components\\TextInput;
+use Filament\\Forms\\Components\\Toggle;
+use Filament\\Resources\\Resource;
+use Filament\\Schemas\\Components\\Section;
+use Filament\\Schemas\\Components\\Utilities\\Get;
+use Filament\\Schemas\\Schema;
+use Filament\\Tables\\Columns\\TextColumn;
+use Filament\\Tables\\Filters\\SelectFilter;
+use Filament\\Tables\\Grouping\\Group;
+use Filament\\Tables\\Table;
+use Illuminate\\Database\\Eloquent\\Builder;
+use Illuminate\\Database\\Eloquent\\Model;
+use Illuminate\\Support\\Facades\\Auth;
+use Illuminate\\Validation\\Rules\\Unique;
+use Illuminate\\Validation\\Rule;
 use UnitEnum;
 
 class ChartOfAccountResource extends Resource
@@ -240,47 +241,44 @@ class ChartOfAccountResource extends Resource
         return $descendants;
     }
 
-    protected static function hierarchyDepth(ChartOfAccount $record): int
-    {
-        $depth = 0;
-        $parent = $record->parent;
-
-        while ($parent !== null && $depth < 20) {
-            $depth++;
-            $parent = $parent->parent;
-        }
-
-        return $depth;
-    }
-
     public static function table(Table $table): Table
     {
+        $accountTypes = [
+            'asset' => 'Aset',
+            'liability' => 'Liabilitas',
+            'equity' => 'Ekuitas',
+            'revenue' => 'Pendapatan',
+            'expense' => 'Beban',
+        ];
+
         return $table
             ->columns([
                 TextColumn::make('code')
                     ->label('Kode')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->weight('medium')
+                    ->copyable(),
 
                 TextColumn::make('name')
                     ->label('Nama Akun')
-                    ->formatStateUsing(fn (string $state, ChartOfAccount $record): string => str_repeat('　', static::hierarchyDepth($record))
-                        .($record->is_group ? '▸ ' : '↳ ')
-                        .$state)
-                    ->description(fn (ChartOfAccount $record): ?string => $record->parent?->name)
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->description(fn (ChartOfAccount $record): ?string => $record->is_group
+                        ? 'Kategori akun'
+                        : 'Akun posting'),
 
                 TextColumn::make('account_type')
                     ->label('Tipe')
                     ->badge()
-                    ->formatStateUsing(fn (string $state): string => match ($state) {
-                        'asset' => 'Aset',
-                        'liability' => 'Liabilitas',
-                        'equity' => 'Ekuitas',
-                        'revenue' => 'Pendapatan',
-                        'expense' => 'Beban',
-                        default => $state,
+                    ->formatStateUsing(fn (string $state): string => $accountTypes[$state] ?? $state)
+                    ->color(fn (string $state): string => match ($state) {
+                        'asset' => 'info',
+                        'liability' => 'warning',
+                        'equity' => 'success',
+                        'revenue' => 'primary',
+                        'expense' => 'danger',
+                        default => 'gray',
                     }),
 
                 TextColumn::make('is_group')
@@ -289,14 +287,17 @@ class ChartOfAccountResource extends Resource
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Kategori' : 'Akun Detail')
                     ->color(fn (bool $state): string => $state ? 'info' : 'gray'),
 
-                TextColumn::make('is_system')
-                    ->label('Jenis')
-                    ->badge()
-                    ->formatStateUsing(fn (bool $state): string => $state ? 'Sistem' : 'Kustom')
-                    ->color(fn (bool $state): string => $state ? 'info' : 'gray'),
+                TextColumn::make('journal_entries_count')
+                    ->label('Baris Jurnal')
+                    ->numeric()
+                    ->alignEnd()
+                    ->toggleable(),
 
-                TextColumn::make('journal_entries_count')->label('Baris Jurnal'),
-                TextColumn::make('bank_accounts_count')->label('Rekening Bank'),
+                TextColumn::make('bank_accounts_count')
+                    ->label('Rekening Bank')
+                    ->numeric()
+                    ->alignEnd()
+                    ->toggleable(),
 
                 TextColumn::make('is_active')
                     ->label('Status')
@@ -304,16 +305,36 @@ class ChartOfAccountResource extends Resource
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                     ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
             ])
+            ->groups([
+                Group::make('parent.name')
+                    ->label('Kategori Induk')
+                    ->getTitleFromRecordUsing(fn (ChartOfAccount $record): string => $record->parent === null
+                        ? 'Kategori Utama'
+                        : $record->parent->code.' — '.$record->parent->name)
+                    ->getDescriptionFromRecordUsing(fn (ChartOfAccount $record): string => $record->parent === null
+                        ? 'Kelompok akun tingkat teratas'
+                        : 'Tipe akun: '.($accountTypes[$record->parent->account_type] ?? $record->parent->account_type))
+                    ->getKeyFromRecordUsing(fn (ChartOfAccount $record): string => (string) ($record->parent_id ?? 'root'))
+                    ->scopeQueryByKeyUsing(fn (Builder $query, string $key): Builder => $key === 'root'
+                        ? $query->whereNull('parent_id')
+                        : $query->where('parent_id', $key))
+                    ->collapsible(),
+                Group::make('account_type')
+                    ->label('Tipe Akun')
+                    ->getTitleFromRecordUsing(fn (ChartOfAccount $record): string => $accountTypes[$record->account_type] ?? $record->account_type)
+                    ->collapsible(),
+                Group::make('is_group')
+                    ->label('Klasifikasi')
+                    ->getTitleFromRecordUsing(fn (ChartOfAccount $record): string => $record->is_group ? 'Kategori' : 'Akun Detail')
+                    ->collapsible(),
+            ])
+            ->defaultGroup('parent.name')
+            ->collapsedGroupsByDefault()
+            ->groupingSettingsInDropdownOnDesktop()
             ->filters([
                 SelectFilter::make('account_type')
                     ->label('Tipe Akun')
-                    ->options([
-                        'asset' => 'Aset',
-                        'liability' => 'Liabilitas',
-                        'equity' => 'Ekuitas',
-                        'revenue' => 'Pendapatan',
-                        'expense' => 'Beban',
-                    ]),
+                    ->options($accountTypes),
                 SelectFilter::make('is_group')
                     ->label('Klasifikasi')
                     ->options([
