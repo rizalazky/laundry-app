@@ -1,18 +1,18 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Filament\\Owner\\Resources\\ChartOfAccounts\\ChartOfAccountResource;
-use App\\Filament\\Owner\\Resources\\ChartOfAccounts\\Pages\\CreateChartOfAccount;
-use App\\Filament\\Owner\\Resources\\ChartOfAccounts\\Pages\\ListChartOfAccounts;
-use App\\Filament\\Owner\\Pages\\ManualJournal;
-use App\\Models\\ChartOfAccount;
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use Filament\\Facades\\Filament;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Livewire\\Livewire;
-use Tests\\TestCase;
+use App\Filament\Owner\Resources\ChartOfAccounts\ChartOfAccountResource;
+use App\Filament\Owner\Resources\ChartOfAccounts\Pages\CreateChartOfAccount;
+use App\Filament\Owner\Resources\ChartOfAccounts\Pages\ListChartOfAccounts;
+use App\Filament\Owner\Pages\ManualJournal;
+use App\Models\ChartOfAccount;
+use App\Models\Tenant;
+use App\Models\User;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
 
 class HierarchicalChartOfAccountManagerTest extends TestCase
 {
