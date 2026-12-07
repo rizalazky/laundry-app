@@ -235,6 +235,7 @@ class RecordFinancialSettlement
                     ->where('tenant_id', $tenantId)
                     ->where('is_active', true)
                     ->where('is_group', false)
+                    ->whereNull('branch_id')
                     ->whereKey($bank->coa_id)
                     ->first();
 
