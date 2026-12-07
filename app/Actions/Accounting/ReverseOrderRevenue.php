@@ -2,12 +2,10 @@
 
 namespace App\Actions\Accounting;
 
-use App\Models\ChartOfAccount;
 use App\Models\Journal;
 use App\Models\Order;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonInterface;
-use DomainException;
 
 class ReverseOrderRevenue
 {
@@ -21,19 +19,9 @@ class ReverseOrderRevenue
             return null;
         }
 
-        $accounts = ChartOfAccount::withoutGlobalScope('tenant')
-            ->where('tenant_id', $order->tenant_id)
-            ->whereIn('code', ['1100', '4000'])
-            ->get()
-            ->keyBy('code');
-
-        if (
-            $accounts->count() !== 2
-            || $accounts->get('1100')?->account_type !== 'asset'
-            || $accounts->get('4000')?->account_type !== 'revenue'
-        ) {
-            throw new DomainException('Akun Piutang Usaha (1100) dan Pendapatan Jasa Laundry (4000) harus tersedia dengan tipe akun yang benar.');
-        }
+        $resolver = app(AccountingAccountResolver::class);
+        $receivableAccount = $resolver->system((int) $order->tenant_id, 'trade_receivable');
+        $revenueAccount = $resolver->system((int) $order->tenant_id, 'laundry_service_revenue');
 
         return app(CreateJournal::class)->handle(
             tenantId: (int) $order->tenant_id,
@@ -43,8 +31,8 @@ class ReverseOrderRevenue
             referenceId: (int) $order->getKey(),
             description: 'Pembatalan pengakuan pendapatan order '.$order->invoice_no,
             entries: [
-                ['account_code' => '4000', 'debit' => (string) $amount, 'credit' => '0.00'],
-                ['account_code' => '1100', 'debit' => '0.00', 'credit' => (string) $amount],
+                ['account_code' => $revenueAccount->code, 'debit' => (string) $amount, 'credit' => '0.00'],
+                ['account_code' => $receivableAccount->code, 'debit' => '0.00', 'credit' => (string) $amount],
             ],
             createdBy: $createdBy,
         );
