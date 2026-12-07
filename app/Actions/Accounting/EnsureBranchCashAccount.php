@@ -27,12 +27,6 @@ class EnsureBranchCashAccount
 
             $this->ensureDefaultChartOfAccounts->handle($tenantId);
 
-            $existing = ChartOfAccount::withoutGlobalScope('tenant')
-                ->where('tenant_id', $tenantId)
-                ->where('branch_id', $lockedBranch->getKey())
-                ->lockForUpdate()
-                ->first();
-
             $parent = ChartOfAccount::withoutGlobalScope('tenant')
                 ->where('tenant_id', $tenantId)
                 ->where('code', 'G110')
@@ -44,6 +38,12 @@ class EnsureBranchCashAccount
                 throw new DomainException('Kategori COA Kas (G110) tidak tersedia untuk tenant ini.');
             }
 
+            $existing = ChartOfAccount::withoutGlobalScope('tenant')
+                ->where('tenant_id', $tenantId)
+                ->where('branch_id', $lockedBranch->getKey())
+                ->lockForUpdate()
+                ->first();
+
             if ($existing !== null) {
                 if (
                     $existing->is_group
@@ -51,6 +51,10 @@ class EnsureBranchCashAccount
                     || (int) $existing->parent_id !== (int) $parent->getKey()
                 ) {
                     throw new DomainException('Akun kas lokasi sudah ada tetapi konfigurasinya tidak sesuai.');
+                }
+
+                if ($existing->is_system && $existing->is_active !== (bool) $lockedBranch->is_active) {
+                    $existing->forceFill(['is_active' => (bool) $lockedBranch->is_active])->save();
                 }
 
                 return $existing;
@@ -67,7 +71,7 @@ class EnsureBranchCashAccount
                 'account_type' => 'asset',
                 'is_group' => false,
                 'is_system' => true,
-                'is_active' => true,
+                'is_active' => (bool) $lockedBranch->is_active,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
