@@ -114,10 +114,12 @@ class RecordExpense
                     ->where('tenant_id', $tenantId)
                     ->where('is_active', true)
                     ->where('account_type', 'asset')
+                    ->where('is_group', false)
+                    ->whereNull('branch_id')
                     ->whereKey($bankAccount->coa_id)
                     ->first();
 
-                if ($sourceAccount === null || $sourceAccount->code === '1000') {
+                if ($sourceAccount === null) {
                     throw new DomainException('Akun COA rekening bank harus aktif dan bertipe aset.');
                 }
             }
