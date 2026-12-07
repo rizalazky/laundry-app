@@ -54,7 +54,14 @@ class AccountingAccountResolver
             ->where('is_active', true)
             ->first();
 
-        if ($account === null || ! $account->is_system || $account->parent?->code !== 'G110') {
+        $parentIsCashGroup = $account !== null && ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->whereKey($account->parent_id)
+            ->where('code', 'G110')
+            ->where('is_group', true)
+            ->exists();
+
+        if ($account === null || ! $account->is_system || ! $parentIsCashGroup) {
             throw new DomainException('Akun kas untuk cabang ini tidak tersedia, nonaktif, atau tidak valid. Periksa konfigurasi COA cabang.');
         }
 
