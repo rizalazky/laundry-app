@@ -3,10 +3,12 @@
 namespace App\Providers;
 
 use App\Listeners\StartTenantTrialAfterEmailVerification;
+use App\Models\Branch;
 use App\Models\Journal;
 use App\Models\StockMovement;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Observers\BranchObserver;
 use App\Observers\JournalObserver;
 use App\Observers\StockMovementObserver;
 use App\Observers\TenantObserver;
@@ -37,6 +39,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Tenant::observe(TenantObserver::class);
+        Branch::observe(BranchObserver::class);
         StockMovement::observe(StockMovementObserver::class);
         Journal::observe(JournalObserver::class);
 
