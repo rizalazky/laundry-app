@@ -211,7 +211,19 @@
                                 <tr><td><strong>Total pendapatan</strong></td><td class="numeric"><strong>{{ $this->formatMoney($reportData['total_revenue']) }}</strong></td></tr>
                                 <tr><td colspan="2"><strong>Biaya</strong></td></tr>
                                 @forelse ($reportData['expense_accounts'] as $row)
-                                    <tr><td>{{ $row['account']->code }} — {{ $row['account']->name }}</td><td class="numeric">{{ $this->formatMoney($row['amount']) }}</td></tr>
+                                    <tr>
+                                        <td>
+                                            <span style="padding-left: {{ $row['depth'] * 1.25 }}rem;">
+                                                @if ($row['account']->is_group)
+                                                    <strong>{{ $row['account']->code }} — {{ $row['account']->name }}</strong>
+                                                    <x-filament::badge color="gray">Kategori</x-filament::badge>
+                                                @else
+                                                    {{ $row['account']->code }} — {{ $row['account']->name }}
+                                                @endif
+                                            </span>
+                                        </td>
+                                        <td class="numeric">{{ $this->formatMoney($row['amount']) }}</td>
+                                    </tr>
                                 @empty
                                     <tr><td colspan="2" class="accounting-reports__empty">Belum ada biaya.</td></tr>
                                 @endforelse
@@ -239,21 +251,57 @@
                             <tbody>
                                 <tr><td colspan="2"><strong>Aset</strong></td></tr>
                                 @forelse ($reportData['asset_accounts'] as $row)
-                                    <tr><td>{{ $row['account']->code }} — {{ $row['account']->name }}</td><td class="numeric">{{ $this->formatMoney($row['amount']) }}</td></tr>
+                                    <tr>
+                                        <td>
+                                            <span style="padding-left: {{ $row['depth'] * 1.25 }}rem;">
+                                                @if ($row['account']->is_group)
+                                                    <strong>{{ $row['account']->code }} — {{ $row['account']->name }}</strong>
+                                                    <x-filament::badge color="gray">Kategori</x-filament::badge>
+                                                @else
+                                                    {{ $row['account']->code }} — {{ $row['account']->name }}
+                                                @endif
+                                            </span>
+                                        </td>
+                                        <td class="numeric">{{ $this->formatMoney($row['amount']) }}</td>
+                                    </tr>
                                 @empty
                                     <tr><td colspan="2" class="accounting-reports__empty">Belum ada aset.</td></tr>
                                 @endforelse
                                 <tr><td><strong>Total aset</strong></td><td class="numeric"><strong>{{ $this->formatMoney($reportData['total_assets']) }}</strong></td></tr>
                                 <tr><td colspan="2"><strong>Liabilitas</strong></td></tr>
                                 @forelse ($reportData['liability_accounts'] as $row)
-                                    <tr><td>{{ $row['account']->code }} — {{ $row['account']->name }}</td><td class="numeric">{{ $this->formatMoney($row['amount']) }}</td></tr>
+                                    <tr>
+                                        <td>
+                                            <span style="padding-left: {{ $row['depth'] * 1.25 }}rem;">
+                                                @if ($row['account']->is_group)
+                                                    <strong>{{ $row['account']->code }} — {{ $row['account']->name }}</strong>
+                                                    <x-filament::badge color="gray">Kategori</x-filament::badge>
+                                                @else
+                                                    {{ $row['account']->code }} — {{ $row['account']->name }}
+                                                @endif
+                                            </span>
+                                        </td>
+                                        <td class="numeric">{{ $this->formatMoney($row['amount']) }}</td>
+                                    </tr>
                                 @empty
                                     <tr><td colspan="2" class="accounting-reports__empty">Belum ada liabilitas.</td></tr>
                                 @endforelse
                                 <tr><td><strong>Total liabilitas</strong></td><td class="numeric"><strong>{{ $this->formatMoney($reportData['total_liabilities']) }}</strong></td></tr>
                                 <tr><td colspan="2"><strong>Ekuitas</strong></td></tr>
                                 @forelse ($reportData['equity_accounts'] as $row)
-                                    <tr><td>{{ $row['account']->code }} — {{ $row['account']->name }}</td><td class="numeric">{{ $this->formatMoney($row['amount']) }}</td></tr>
+                                    <tr>
+                                        <td>
+                                            <span style="padding-left: {{ $row['depth'] * 1.25 }}rem;">
+                                                @if ($row['account']->is_group)
+                                                    <strong>{{ $row['account']->code }} — {{ $row['account']->name }}</strong>
+                                                    <x-filament::badge color="gray">Kategori</x-filament::badge>
+                                                @else
+                                                    {{ $row['account']->code }} — {{ $row['account']->name }}
+                                                @endif
+                                            </span>
+                                        </td>
+                                        <td class="numeric">{{ $this->formatMoney($row['amount']) }}</td>
+                                    </tr>
                                 @empty
                                     <tr><td colspan="2" class="accounting-reports__empty">Belum ada ekuitas tercatat.</td></tr>
                                 @endforelse
