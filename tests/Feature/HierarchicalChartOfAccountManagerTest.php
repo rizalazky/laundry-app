@@ -1,18 +1,18 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use App\Filament\Owner\Resources\ChartOfAccounts\ChartOfAccountResource;
-use App\Filament\Owner\Resources\ChartOfAccounts\Pages\CreateChartOfAccount;
-use App\Filament\Owner\Resources\ChartOfAccounts\Pages\ListChartOfAccounts;
-use App\Filament\Owner\Pages\ManualJournal;
-use App\Models\ChartOfAccount;
-use App\Models\Tenant;
-use App\Models\User;
-use Filament\Facades\Filament;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Livewire\Livewire;
-use Tests\TestCase;
+use App\\Filament\\Owner\\Resources\\ChartOfAccounts\\ChartOfAccountResource;
+use App\\Filament\\Owner\\Resources\\ChartOfAccounts\\Pages\\CreateChartOfAccount;
+use App\\Filament\\Owner\\Resources\\ChartOfAccounts\\Pages\\ListChartOfAccounts;
+use App\\Filament\\Owner\\Pages\\ManualJournal;
+use App\\Models\\ChartOfAccount;
+use App\\Models\\Tenant;
+use App\\Models\\User;
+use Filament\\Facades\\Filament;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Livewire\\Livewire;
+use Tests\\TestCase;
 
 class HierarchicalChartOfAccountManagerTest extends TestCase
 {
@@ -69,14 +69,14 @@ class HierarchicalChartOfAccountManagerTest extends TestCase
         $this->assertTrue($detail->canReceiveJournalEntries());
     }
 
-    public function test_owner_chart_of_accounts_page_displays_hierarchy_without_foreign_tenant_accounts(): void
+    public function test_owner_chart_of_accounts_page_groups_accounts_by_parent_without_leaking_other_tenants(): void
     {
         $tenant = Tenant::factory()->create();
         $foreignTenant = Tenant::factory()->create();
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 
         $group = $this->createAccount($tenant, 'G901', 'Kategori Lokal', 'asset', true);
-        $this->createAccount($tenant, '9011', 'Kas Kecil Lokal', 'asset', false, $group);
+        $detail = $this->createAccount($tenant, '9011', 'Kas Kecil Lokal', 'asset', false, $group);
         $this->createAccount($foreignTenant, 'G901', 'Kategori Tenant Lain', 'asset', true);
 
         $this->actingAs($owner);
@@ -84,21 +84,16 @@ class HierarchicalChartOfAccountManagerTest extends TestCase
         Filament::setTenant($tenant);
 
         Livewire::test(ListChartOfAccounts::class)
-            ->assertSuccessful();
+            ->assertSuccessful()
+            ->assertSee('Kategori Utama')
+            ->assertSee('G901 — Kategori Lokal');
 
         $visibleAccountIds = ChartOfAccountResource::getEloquentQuery()
             ->pluck('id')
             ->all();
 
         $this->assertContains($group->id, $visibleAccountIds);
-        $this->assertContains(
-            ChartOfAccount::query()
-                ->where('tenant_id', $tenant->id)
-                ->where('code', '9011')
-                ->sole()
-                ->id,
-            $visibleAccountIds,
-        );
+        $this->assertContains($detail->id, $visibleAccountIds);
 
         $foreignGroup = ChartOfAccount::withoutGlobalScope('tenant')
             ->where('tenant_id', $foreignTenant->id)
@@ -151,7 +146,6 @@ class HierarchicalChartOfAccountManagerTest extends TestCase
         $this->assertFalse($group->canReceiveJournalEntries());
         $this->assertTrue($detail->canReceiveJournalEntries());
     }
-
 
     public function test_detail_account_parent_must_be_a_group_in_the_same_tenant_and_account_type(): void
     {
