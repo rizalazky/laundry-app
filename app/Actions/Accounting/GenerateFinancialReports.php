@@ -82,6 +82,10 @@ class GenerateFinancialReports
             throw new DomainException('Akun kategori tidak dapat memiliki buku besar. Pilih akun detail.');
         }
 
+        if ($branchId !== null && $account->branch_id !== null && (int) $account->branch_id !== $branchId) {
+            throw new DomainException('Akun kas tersebut bukan milik cabang laporan yang dipilih.');
+        }
+
         $baseQuery = $this->scopedEntries($tenantId, $branchId);
 
         $openingEntries = (clone $baseQuery)
@@ -180,8 +184,8 @@ class GenerateFinancialReports
      * @return array{
      *   as_of: string,
      *   asset_accounts: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
-     *   liability_accounts: Collection<int, array{account: ChartOfAccount, amount: string}>,
-     *   equity_accounts: Collection<int, array{account: ChartOfAccount, amount: string}>,
+     *   liability_accounts: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
+     *   equity_accounts: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
      *   current_year_earnings: string,
      *   total_assets: string,
      *   total_liabilities: string,
@@ -253,7 +257,7 @@ class GenerateFinancialReports
      *   to: string,
      *   opening_equity: string,
      *   net_income: string,
-     *   equity_movements: Collection<int, array{account: ChartOfAccount, amount: string}>,
+     *   equity_movements: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
      *   total_equity_movements: string,
      *   total_changes: string,
      *   closing_equity: string,
