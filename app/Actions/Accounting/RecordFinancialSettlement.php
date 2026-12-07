@@ -224,31 +224,33 @@ class RecordFinancialSettlement
                     );
                 }
 
+                $clearingCode = match ($sourceType) {
+                    CashSettlement::SOURCE_EDC => '1030',
+                    CashSettlement::SOURCE_PAYMENT_GATEWAY => '1020',
+                    default => app(AccountingAccountResolver::class)
+                        ->cash($tenantId, $branchId)->code,
+                };
+
                 $accounts = ChartOfAccount::withoutGlobalScope('tenant')
                     ->where('tenant_id', $tenantId)
                     ->where('is_active', true)
-                    ->whereIn('code', [
-                        match ($sourceType) {
-                            CashSettlement::SOURCE_EDC => '1030',
-                            CashSettlement::SOURCE_PAYMENT_GATEWAY => '1020',
-                            default => '1000',
-                        },
-                        '5500',
-                    ])
+                    ->whereNull('branch_id')
+                    ->whereIn('code', [$clearingCode, '5500'])
                     ->get()
                     ->keyBy('code');
+
+                if (in_array($sourceType, [
+                    CashSettlement::SOURCE_OUTLET_CASH,
+                    CashSettlement::SOURCE_WORKSHOP_CASH,
+                ], true)) {
+                    $accounts->put($clearingCode, app(AccountingAccountResolver::class)->cash($tenantId, $branchId));
+                }
 
                 $bankAccount = ChartOfAccount::withoutGlobalScope('tenant')
                     ->where('tenant_id', $tenantId)
                     ->where('is_active', true)
                     ->whereKey($bank->coa_id)
                     ->first();
-
-                $clearingCode = match ($sourceType) {
-                    CashSettlement::SOURCE_EDC => '1030',
-                    CashSettlement::SOURCE_PAYMENT_GATEWAY => '1020',
-                    default => '1000',
-                };
 
                 $clearingAccount = $accounts->get($clearingCode);
                 $mdrAccount = $accounts->get('5500');
