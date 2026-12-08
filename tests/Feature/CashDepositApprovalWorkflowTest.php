@@ -119,7 +119,8 @@ class CashDepositApprovalWorkflowTest extends TestCase
         $cashier->branches()->attach($branch);
         $this->grantRequestPermission($tenant, 'cashier');
 
-        $cashAccount = ChartOfAccount::withoutGlobalScope('tenant')->create([
+        $cashAccount = ChartOfAccount::withoutGlobalScope('tenant')->firstOrCreate(
+            ['tenant_id' => $tenant->id, 'code' => '1000'], [
             'tenant_id' => $tenant->id,
             'code' => '1000',
             'name' => 'Kas Besar Tenant',
