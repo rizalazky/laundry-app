@@ -461,9 +461,11 @@ class BusinessPerformanceAnalyticsTest extends TestCase
 
         $this->assertSame('14000.00', $allBranches['summary']['expenses_total']);
         $this->assertSame('13000.00', $allBranches['summary']['promo_discount_total']);
+        $this->assertSame('13000.00', $allBranches['summary']['discount_total']);
         $this->assertCount(2, $allBranches['daily_trend']);
         $this->assertSame([
             'date' => '2026-11-10',
+            'gross_revenue' => '50000.00',
             'revenue' => '45000.00',
             'expenses' => '5000.00',
         ], $allBranches['daily_trend'][0]);
