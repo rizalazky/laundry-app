@@ -72,7 +72,7 @@ class ExpenseApprovalWorkflowTest extends TestCase
         $approved = app(ReviewExpense::class)->approve((int) $expense->getKey());
 
         $this->assertSame(Expense::STATUS_APPROVED, $approved->status);
-        $this->assertSame($owner->getKey(), $approved->approved_by);
+        $this->assertSame($owner->getKey(), $approved->reviewed_by);
 
         $journal = Journal::withoutGlobalScope('tenant')
             ->where('tenant_id', $tenant->getKey())
