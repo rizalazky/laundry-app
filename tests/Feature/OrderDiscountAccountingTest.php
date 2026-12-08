@@ -157,6 +157,50 @@ class OrderDiscountAccountingTest extends TestCase
         $this->assertSame(OrderStatus::Cancelled, $order->fresh()->status);
     }
 
+
+    public function test_cancelling_legacy_discounted_order_reverses_the_original_posted_journal_exactly(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $order = Order::factory()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'customer_id' => $customer->id,
+            'subtotal' => '30000.00',
+            'discount' => '1200.00',
+            'total' => '28800.00',
+        ]);
+
+        $this->actingAs($owner);
+
+        // Simulate the legacy journal posted before sales discounts received
+        // their own contra-revenue line.
+        app(CreateJournal::class)->handle(
+            tenantId: $tenant->id,
+            branchId: $branch->id,
+            journalDate: now(),
+            referenceType: 'order',
+            referenceId: $order->id,
+            description: 'Legacy revenue journal',
+            entries: [
+                ['account_code' => '1100', 'debit' => '28800.00', 'credit' => '0.00'],
+                ['account_code' => '4000', 'debit' => '0.00', 'credit' => '28800.00'],
+            ],
+        );
+
+        app(ReverseOrderRevenue::class)->handle($order, CarbonImmutable::now(), $owner->id);
+
+        $reversal = $this->journalFor($tenant->id, 'order_cancellation', $order->id);
+
+        $this->assertSame([
+            '1100' => ['debit' => '0.00', 'credit' => '28800.00'],
+            '4000' => ['debit' => '28800.00', 'credit' => '0.00'],
+        ], $this->journalEntriesByCode($reversal));
+    }
+
     private function makeOrderSetup(): array
     {
         $tenant = Tenant::factory()->create();
