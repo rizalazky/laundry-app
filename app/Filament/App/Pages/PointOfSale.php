@@ -522,6 +522,7 @@ class PointOfSale extends Page implements HasForms
         $this->lastCreatedGatewayAmount = '0.00';
         $this->gatewayStartError = null;
         $this->customerId = null;
+        $this->customerSearch = '';
         $this->customerForm = ['customerId' => null];
         $this->cart = [];
         $this->cartPhotos = [];
