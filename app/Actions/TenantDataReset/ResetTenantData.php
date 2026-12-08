@@ -76,6 +76,13 @@ class ResetTenantData
                 throw new DomainException('Akses Owner tidak valid untuk tenant ini.');
             }
 
+            $orderIds = DB::table('orders')
+                ->where('tenant_id', $tenantId)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->pluck('id')
+                ->all();
+
             $this->assertNoPendingOperations($tenantId, $scope);
 
             app(EnsureDefaultChartOfAccounts::class)->handle($tenantId);
@@ -106,15 +113,11 @@ class ResetTenantData
             ]);
 
             $deleted = [];
-            $orderIds = DB::table('orders')
-                ->where('tenant_id', $tenantId)
-                ->orderBy('id')
-                ->pluck('id')
-                ->all();
 
             $adjustmentExpenseIds = DB::table('order_adjustments')
                 ->where('tenant_id', $tenantId)
                 ->whereNotNull('expense_id')
+                ->lockForUpdate()
                 ->pluck('expense_id')
                 ->unique()
                 ->values()
@@ -172,6 +175,8 @@ class ResetTenantData
         $activeOrders = DB::table('orders')
             ->where('tenant_id', $tenantId)
             ->whereNotIn('status', ['completed', 'cancelled'])
+            ->lockForUpdate()
+            ->get(['id'])
             ->count();
 
         if ($activeOrders > 0) {
@@ -189,6 +194,8 @@ class ResetTenantData
                         ->where('paid_amount', '>', 0);
                 });
             })
+            ->lockForUpdate()
+            ->get(['id'])
             ->count();
 
         if ($unsettledOrders > 0) {
@@ -198,6 +205,8 @@ class ResetTenantData
         $pendingGatewayAttempts = DB::table('order_gateway_payment_attempts')
             ->where('tenant_id', $tenantId)
             ->whereIn('status', ['creating', 'pending'])
+            ->lockForUpdate()
+            ->get(['id'])
             ->count();
 
         if ($pendingGatewayAttempts > 0) {
@@ -207,6 +216,8 @@ class ResetTenantData
         $pendingAdjustments = DB::table('order_adjustments')
             ->where('tenant_id', $tenantId)
             ->whereIn('status', ['pending', 'approved'])
+            ->lockForUpdate()
+            ->get(['id'])
             ->count();
 
         if ($pendingAdjustments > 0) {
@@ -216,6 +227,8 @@ class ResetTenantData
         $pendingCancellationRequests = DB::table('order_cancellation_requests')
             ->where('tenant_id', $tenantId)
             ->where('status', 'pending')
+            ->lockForUpdate()
+            ->get(['id'])
             ->count();
 
         if ($pendingCancellationRequests > 0) {
@@ -250,6 +263,8 @@ class ResetTenantData
             : DB::table('order_gateway_webhook_events')
                 ->whereIn('provider_reference', $gatewayReferences)
                 ->whereIn('status', ['received', 'processing'])
+                ->lockForUpdate()
+                ->get(['id'])
                 ->count();
 
         if ($pendingWebhookEvents > 0) {
@@ -260,6 +275,8 @@ class ResetTenantData
             $customerDeposits = DB::table('customers')
                 ->where('tenant_id', $tenantId)
                 ->where('deposit_balance', '>', 0)
+                ->lockForUpdate()
+                ->get(['id'])
                 ->count();
 
             if ($customerDeposits > 0) {
@@ -269,6 +286,8 @@ class ResetTenantData
             $outstandingEmployeeLoans = DB::table('employee_loans')
                 ->where('tenant_id', $tenantId)
                 ->where('remaining_amount', '>', 0)
+                ->lockForUpdate()
+                ->get(['id'])
                 ->count();
 
             if ($outstandingEmployeeLoans > 0) {
