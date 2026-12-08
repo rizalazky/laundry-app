@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Actions\\Accounting;
+namespace App\Actions\Accounting;
 
-use App\\Models\\Order;
-use Brick\\Math\\BigDecimal;
+use App\Models\Order;
+use Brick\Math\BigDecimal;
 use DomainException;
 
 class ResolveOrderRevenueAmounts
