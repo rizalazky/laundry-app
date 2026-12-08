@@ -513,6 +513,14 @@ class ResetTenantData
         array $accounts,
         array $balances,
     ): void {
+        $hasNonZeroBalance = collect($balances)->contains(
+            fn ($amount): bool => ! BigDecimal::of((string) $amount)->toScale(2)->isZero(),
+        );
+
+        if (! $hasNonZeroBalance) {
+            return;
+        }
+
         $equity = ChartOfAccount::withoutGlobalScope('tenant')
             ->where('tenant_id', $tenantId)
             ->where('code', '3200')
