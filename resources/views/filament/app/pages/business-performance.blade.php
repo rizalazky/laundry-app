@@ -10,7 +10,7 @@
         $promoImpact = $analytics['promo_impact'] ?? [];
         $maxDailyAmount = max(1, (float) collect($dailyTrend)->max(fn ($row) => max((float) $row['gross_revenue'], (float) $row['expenses'])));
         $maxPromoDiscount = max(1, (float) collect($promoImpact)->max(fn ($row) => (float) $row['discount_total']));
-        $maxOutletTurnover = max(1, (float) collect($outlets)->max(fn ($row) => (float) $row['turnover']));
+        $maxOutletTurnover = max(1, (float) collect($outlets)->max(fn ($row) => (float) $row['gross_turnover']));
         $maxServiceValue = max(1, (float) collect($services)->max(fn ($row) => (float) $row['gross_value']));
     @endphp
 
@@ -209,7 +209,7 @@
                                     <strong>{{ $this->formatMoney($outlet['gross_turnover']) }}</strong>
                                 </div>
                                 <div class="business-performance__track">
-                                    <div class="business-performance__fill" style="width: {{ min(100, ((float) $outlet['turnover'] / $maxOutletTurnover) * 100) }}%"></div>
+                                    <div class="business-performance__fill" style="width: {{ min(100, ((float) $outlet['gross_turnover'] / $maxOutletTurnover) * 100) }}%"></div>
                                 </div>
                                 <div class="business-performance__legend">
                                     <span>{{ number_format($outlet['orders'], 0, ',', '.') }} pesanan</span>
