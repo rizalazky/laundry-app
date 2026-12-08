@@ -443,7 +443,22 @@ class ResetTenantData
             });
         }
 
-        $deleted['journals'] = $query->delete();
+        $journalIds = $query->pluck('id')->all();
+
+        if ($journalIds === []) {
+            $deleted['journals'] = 0;
+            return;
+        }
+
+        $deleted['journal_entries'] = ($deleted['journal_entries'] ?? 0) + DB::table('journal_entries')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('journal_id', $journalIds)
+            ->count();
+
+        $deleted['journals'] = DB::table('journals')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('id', $journalIds)
+            ->delete();
     }
 
     private function purgeFinancialRecords(int $tenantId, array &$deleted): void
@@ -460,11 +475,29 @@ class ResetTenantData
             'expenses',
             'capital_movements',
             'point_logs',
-            'journals',
         ] as $table) {
             $deleted[$table] = ($deleted[$table] ?? 0) + DB::table($table)
                 ->where('tenant_id', $tenantId)
                 ->delete();
+        }
+
+        $journalIds = DB::table('journals')
+            ->where('tenant_id', $tenantId)
+            ->pluck('id')
+            ->all();
+
+        if ($journalIds !== []) {
+            $deleted['journal_entries'] = ($deleted['journal_entries'] ?? 0) + DB::table('journal_entries')
+                ->where('tenant_id', $tenantId)
+                ->whereIn('journal_id', $journalIds)
+                ->count();
+
+            $deleted['journals'] = DB::table('journals')
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $journalIds)
+                ->delete();
+        } else {
+            $deleted['journals'] = 0;
         }
 
         DB::table('customers')
