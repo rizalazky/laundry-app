@@ -33,7 +33,9 @@ class CashDrawerRequestResource extends \App\Filament\App\Resources\CashDrawerRe
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()\n            ->with('sourceAccount')\n            ->where('tenant_id', Auth::user()?->tenant_id);
+        return parent::getEloquentQuery()
+            ->with('sourceAccount')
+            ->where('tenant_id', Auth::user()?->tenant_id);
     }
 
     public static function table(Table $table): Table
