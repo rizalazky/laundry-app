@@ -161,7 +161,7 @@ class CashDrawerRequestWorkflowTest extends TestCase
             ->firstOrFail();
 
         $creditEntry = $journal->entries()->where('credit', '>', 0)->firstOrFail();
-        $this->assertSame('1000', $creditEntry->account_code);
+        $this->assertSame('1000', $creditEntry->account?->code);
         $this->assertSame('125000.00', number_format((float) $creditEntry->credit, 2, '.', ''));
     }
 
