@@ -14,6 +14,7 @@ use App\Filament\Owner\Pages\BusinessPerformance;
 use App\Filament\Owner\Pages\Dashboard;
 use App\Filament\Owner\Pages\ManualJournal;
 use App\Filament\Owner\Pages\RolePermissions;
+use App\Filament\Owner\Pages\TenantDataReset;
 use App\Filament\Owner\Resources\Orders\OrderResource as OwnerOrderResource;
 use App\Filament\Owner\Widgets\OutletAccountSummary;
 use App\Http\Middleware\EnsureTenantOwnerEmailIsVerified;
@@ -85,6 +86,7 @@ class OwnerPanelProvider extends PanelProvider
                 Billing::class,
                 GeneralSettings::class,
                 PaymentGatewaySettings::class,
+                TenantDataReset::class,
             ])
             ->widgets([
                 CompanyFinancialSummary::class,
