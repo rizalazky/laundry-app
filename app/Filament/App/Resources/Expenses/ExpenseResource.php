@@ -65,7 +65,7 @@ class ExpenseResource extends Resource
         $user = Auth::user();
         $query = parent::getEloquentQuery()
             ->where('tenant_id', $user?->tenant_id)
-            ->with(['branch', 'expenseAccount', 'bankAccount', 'creator', 'approver']);
+            ->with(['branch', 'expenseAccount', 'bankAccount', 'creator', 'reviewer']);
 
         if ($user?->role !== 'tenant_owner') {
             $query->where('location_id', Filament::getTenant()?->getKey());
@@ -184,7 +184,7 @@ class ExpenseResource extends Resource
                         Expense::STATUS_REJECTED => 'danger',
                         default => 'gray',
                     }),
-                TextColumn::make('approver.name')->label('Disetujui Oleh')->placeholder('—'),
+                TextColumn::make('reviewer.name')->label('Diproses Oleh')->placeholder('—'),
                 TextColumn::make('rejection_note')->label('Alasan Penolakan')->limit(40)->placeholder('—'),
                 TextColumn::make('payment_source_type')->label('Dibayar Dari')->badge()
                     ->formatStateUsing(fn (string $state): string => $state === Expense::SOURCE_BANK ? 'Rekening Bank' : 'Kas Laci')
