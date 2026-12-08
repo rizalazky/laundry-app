@@ -80,10 +80,13 @@ class OrderDiscountAccountingTest extends TestCase
         $cashAccount = $branch->cashAccount()->firstOrFail();
         $paymentJournal = $this->journalFor($tenant->id, 'payment', $payment->id);
 
-        $this->assertSame([
+        $expectedPaymentEntries = [
             $cashAccount->code => ['debit' => '28800.00', 'credit' => '0.00'],
             '1100' => ['debit' => '0.00', 'credit' => '28800.00'],
-        ], $this->journalEntriesByCode($paymentJournal));
+        ];
+        ksort($expectedPaymentEntries);
+
+        $this->assertSame($expectedPaymentEntries, $this->journalEntriesByCode($paymentJournal));
         $this->assertSame('0.00', $order->fresh()->balanceDue());
 
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
