@@ -2,7 +2,6 @@
 
 namespace App\Actions\Accounting;
 
-use App\Models\BankAccount;
 use App\Models\CashDepositRequest;
 use App\Models\Tenant;
 use App\Models\User;
@@ -13,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 class ReviewCashDepositRequest
 {
-    public function post(int $requestId, string|int $verifiedAmount, int $targetBankId, string $referenceNumber, ?string $note = null): CashDepositRequest
+    public function post(int $requestId, string|int $verifiedAmount, string $referenceNumber, ?string $note = null): CashDepositRequest
     {
         $actor = $this->authorizeOwner();
         $referenceNumber = trim($referenceNumber);
@@ -27,7 +26,7 @@ class ReviewCashDepositRequest
             throw new DomainException('Catatan owner maksimal 1.000 karakter.');
         }
 
-        return DB::transaction(function () use ($requestId, $verifiedAmount, $targetBankId, $referenceNumber, $note, $actor): CashDepositRequest {
+        return DB::transaction(function () use ($requestId, $verifiedAmount, $referenceNumber, $note, $actor): CashDepositRequest {
             $request = CashDepositRequest::withoutGlobalScope('tenant')
                 ->where('tenant_id', $actor->tenant_id)
                 ->whereKey($requestId)
@@ -36,16 +35,6 @@ class ReviewCashDepositRequest
 
             if ($request === null || $request->status !== CashDepositRequest::STATUS_PENDING) {
                 throw new DomainException('Pengajuan tidak ditemukan atau sudah diproses.');
-            }
-
-            $bank = BankAccount::withoutGlobalScope('tenant')
-                ->where('tenant_id', $actor->tenant_id)
-                ->where('is_active', true)
-                ->whereKey($targetBankId)
-                ->first();
-
-            if ($bank === null) {
-                throw new DomainException('Rekening bank tujuan tidak ditemukan, nonaktif, atau bukan milik tenant ini.');
             }
 
             $branch = $request->branch()
@@ -65,7 +54,7 @@ class ReviewCashDepositRequest
                 tenantId: (int) $actor->tenant_id,
                 branchId: (int) $branch->getKey(),
                 sourceType: $sourceType,
-                targetBankId: (int) $bank->getKey(),
+                targetBankId: null,
                 grossAmount: (string) $verifiedAmount,
                 mdrAmount: '0.00',
                 netAmount: (string) $verifiedAmount,
@@ -73,12 +62,13 @@ class ReviewCashDepositRequest
                 referenceNumber: $referenceNumber,
                 createdBy: (int) $actor->getKey(),
                 idempotencyKey: 'cash-deposit-request-'.$request->getKey(),
+                targetCoaId: (int) $request->target_coa_id,
             );
 
             $request->forceFill([
                 'status' => CashDepositRequest::STATUS_POSTED,
                 'verified_amount' => $settlement->gross_amount,
-                'target_bank_id' => $bank->getKey(),
+                'target_bank_id' => null,
                 'settlement_id' => $settlement->getKey(),
                 'reference_number' => $referenceNumber,
                 'reviewed_by' => $actor->getKey(),
@@ -86,7 +76,7 @@ class ReviewCashDepositRequest
                 'review_note' => $note,
             ])->save();
 
-            return $request->refresh()->load(['branch', 'requester', 'reviewer', 'targetBank', 'settlement']);
+            return $request->refresh()->load(['branch', 'requester', 'reviewer', 'targetAccount', 'settlement']);
         });
     }
 
