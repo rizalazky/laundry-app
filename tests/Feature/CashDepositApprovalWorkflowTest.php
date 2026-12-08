@@ -110,6 +110,58 @@ class CashDepositApprovalWorkflowTest extends TestCase
         $this->assertDatabaseCount('journals', 2);
     }
 
+    public function test_owner_verification_can_post_to_tenant_cash_account_1000(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create(['is_workshop' => false]);
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $cashier->branches()->attach($branch);
+        $this->grantRequestPermission($tenant, 'cashier');
+
+        $cashAccount = ChartOfAccount::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $tenant->id,
+            'code' => '1000',
+            'name' => 'Kas Besar Tenant',
+            'account_type' => 'asset',
+            'is_system' => true,
+            'is_active' => true,
+        ]);
+
+        $this->postOpeningCashBalance($tenant, $branch, '200000.00');
+
+        $this->actingAs($cashier);
+        $request = app(SubmitCashDepositRequest::class)->handle(
+            tenantId: $tenant->id,
+            branchId: $branch->id,
+            targetCoaId: $cashAccount->id,
+            amount: '150000',
+            notes: 'Setor ke kas besar tenant',
+        );
+
+        $this->actingAs($owner);
+        $posted = app(ReviewCashDepositRequest::class)->post(
+            requestId: $request->id,
+            verifiedAmount: '150000',
+        );
+
+        $this->assertSame(CashDepositRequest::STATUS_POSTED, $posted->status);
+        $this->assertSame($cashAccount->id, $posted->target_coa_id);
+        $this->assertNull($posted->settlement->target_bank_id);
+        $this->assertSame($cashAccount->id, $posted->settlement->target_coa_id);
+
+        $journal = Journal::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('reference_type', 'cash_settlement')
+            ->where('reference_id', $posted->settlement_id)
+            ->with('entries')
+            ->sole();
+
+        $debitEntry = $journal->entries->firstWhere('coa_id', $cashAccount->id);
+        $this->assertNotNull($debitEntry);
+        $this->assertSame('150000.00', $debitEntry->debit);
+    }
+
     public function test_owner_can_reject_request_without_creating_journal(): void
     {
         $tenant = Tenant::factory()->create();
