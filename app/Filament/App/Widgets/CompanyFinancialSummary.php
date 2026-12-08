@@ -12,7 +12,7 @@ class CompanyFinancialSummary extends StatsOverviewWidget
 {
     protected ?string $heading = 'Ringkasan Keuangan';
 
-    protected ?string $description = 'Ringkasan bulan berjalan dan sisa tagihan aktif.';
+    protected ?string $description = 'Omzet kotor, diskon, omzet bersih, pembayaran, dan sisa tagihan bulan berjalan.';
 
     protected static ?int $sort = 0;
 
@@ -58,9 +58,17 @@ class CompanyFinancialSummary extends StatsOverviewWidget
         $summary = $this->financialSummary->handle($user);
 
         return [
-            Stat::make('Omzet Bulan Ini', $this->formatCurrency($summary['monthly_turnover']))
-                ->description('Total nilai order non-batal berdasarkan tanggal order')
+            Stat::make('Omzet Kotor Bulan Ini', $this->formatCurrency($summary['monthly_gross_turnover']))
+                ->description('Subtotal order non-batal sebelum diskon')
                 ->descriptionIcon('heroicon-m-chart-bar'),
+
+            Stat::make('Diskon Bulan Ini', $this->formatCurrency($summary['monthly_discount_total']))
+                ->description('Membership, promo, voucher, dan diskon manual')
+                ->descriptionIcon('heroicon-m-receipt-percent'),
+
+            Stat::make('Omzet Bersih Bulan Ini', $this->formatCurrency($summary['monthly_turnover']))
+                ->description('Omzet kotor dikurangi seluruh diskon')
+                ->descriptionIcon('heroicon-m-banknotes'),
 
             Stat::make('Pembayaran Bersih Bulan Ini', $this->formatCurrency($summary['monthly_net_payments']))
                 ->description('Pembayaran masuk dikurangi refund')
