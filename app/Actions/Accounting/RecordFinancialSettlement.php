@@ -40,6 +40,7 @@ class RecordFinancialSettlement
         ?string $referenceNumber = null,
         ?int $createdBy = null,
         ?string $idempotencyKey = null,
+        ?int $targetCoaId = null,
     ): CashSettlement {
         $authenticatedUser = Auth::user();
 
@@ -118,6 +119,7 @@ class RecordFinancialSettlement
             'branch_id' => $branchId,
             'source_type' => $sourceType,
             'target_bank_id' => $targetBankId,
+            'target_coa_id' => $targetCoaId,
             'gross_amount' => (string) $gross,
             'mdr_amount' => (string) $mdr,
             'net_amount' => (string) $net,
@@ -138,6 +140,7 @@ class RecordFinancialSettlement
                 $branchId,
                 $sourceType,
                 $targetBankId,
+                $targetCoaId,
                 $gross,
                 $mdr,
                 $net,
@@ -179,14 +182,22 @@ class RecordFinancialSettlement
                     throw new DomainException('Settlement payment gateway hanya dapat dicatat untuk cabang outlet.');
                 }
 
-                $bank = BankAccount::withoutGlobalScope('tenant')
-                    ->where('tenant_id', $tenantId)
-                    ->where('is_active', true)
-                    ->whereKey($targetBankId)
-                    ->first();
+                $bank = null;
 
-                if ($bank === null) {
-                    throw new DomainException('Rekening bank tidak ditemukan, nonaktif, atau bukan milik tenant ini.');
+                if ($targetBankId !== null) {
+                    $bank = BankAccount::withoutGlobalScope('tenant')
+                        ->where('tenant_id', $tenantId)
+                        ->where('is_active', true)
+                        ->whereKey($targetBankId)
+                        ->first();
+
+                    if ($bank === null) {
+                        throw new DomainException('Rekening bank tidak ditemukan, nonaktif, atau bukan milik tenant ini.');
+                    }
+                }
+
+                if ($isMdrSettlement && $bank === null) {
+                    throw new DomainException('Settlement EDC dan payment gateway wajib memiliki rekening bank tujuan.');
                 }
 
                 $machine = null;
@@ -231,7 +242,7 @@ class RecordFinancialSettlement
                     default => $resolver->cash($tenantId, $branchId),
                 };
 
-                $bankAccount = ChartOfAccount::withoutGlobalScope('tenant')
+                $bankAccount = $bank === null ? null : ChartOfAccount::withoutGlobalScope('tenant')
                     ->where('tenant_id', $tenantId)
                     ->where('is_active', true)
                     ->where('is_group', false)
@@ -239,17 +250,41 @@ class RecordFinancialSettlement
                     ->whereKey($bank->coa_id)
                     ->first();
 
+                $targetAccount = $targetCoaId === null
+                    ? $bankAccount
+                    : ChartOfAccount::withoutGlobalScope('tenant')
+                        ->where('tenant_id', $tenantId)
+                        ->where('is_active', true)
+                        ->where('is_group', false)
+                        ->where('account_type', 'asset')
+                        ->whereNull('branch_id')
+                        ->whereKey($targetCoaId)
+                        ->where(function ($query) use ($tenantId) {
+                            $query->where('code', '1000')
+                                ->orWhereHas('bankAccounts', fn ($bankQuery) => $bankQuery
+                                    ->where('tenant_id', $tenantId)
+                                    ->where('is_active', true));
+                        })
+                        ->first();
+
+                if ($targetAccount === null
+                    || $targetAccount->account_type !== 'asset'
+                    || $targetAccount->getKey() === $clearingAccount->getKey()) {
+                    throw new DomainException('Akun tujuan harus berupa akun aset aktif milik tenant, berupa Kas Besar Tenant atau COA rekening bank aktif.');
+                }
+
+                if ($bankAccount !== null && $bankAccount->getKey() !== $targetAccount->getKey()) {
+                    throw new DomainException('COA rekening bank tidak sesuai dengan akun tujuan settlement.');
+                }
+
                 $mdrAccount = $mdr->isZero()
                     ? null
                     : $resolver->system($tenantId, 'payment_mdr_expense');
 
                 $clearingCode = $clearingAccount->code;
 
-                if ($bankAccount === null
-                    || $bankAccount->account_type !== 'asset'
-                    || $bankAccount->getKey() === $clearingAccount->getKey()
-                    || ($mdrAccount !== null && $bankAccount->getKey() === $mdrAccount->getKey())) {
-                    throw new DomainException('Akun Kas/EDC Clearing dan rekening bank harus tersedia, aktif, serta bertipe aset.');
+                if ($mdrAccount !== null && $targetAccount->getKey() === $mdrAccount->getKey()) {
+                    throw new DomainException('Akun tujuan tidak boleh menggunakan akun biaya MDR.');
                 }
 
                 $settlement = CashSettlement::query()->create([
@@ -261,7 +296,8 @@ class RecordFinancialSettlement
                     'mdr_amount' => (string) $mdr,
                     'net_amount' => (string) $net,
                     'edc_machine_id' => $machine?->getKey(),
-                    'target_bank_id' => $bank->getKey(),
+                    'target_bank_id' => $bank?->getKey(),
+                    'target_coa_id' => $targetAccount->getKey(),
                     'reference_number' => $referenceNumber,
                     'idempotency_key' => $idempotencyKey,
                     'payload_hash' => $payloadHash,
@@ -271,7 +307,7 @@ class RecordFinancialSettlement
 
                 $entries = [
                     [
-                        'account_code' => $bankAccount->code,
+                        'account_code' => $targetAccount->code,
                         'debit' => (string) $net,
                         'credit' => '0.00',
                     ],
@@ -307,7 +343,7 @@ class RecordFinancialSettlement
                 );
 
                 return $settlement;
-        })->load(['branch', 'edcMachine', 'targetBank']);
+        })->load(['branch', 'edcMachine', 'targetBank', 'targetAccount']);
     }
 
     /**
