@@ -1,15 +1,15 @@
 <?php
 
-namespace App\\Actions\\Accounting;
+namespace App\Actions\Accounting;
 
-use App\\Models\\CashDrawerRequest;
-use App\\Models\\ChartOfAccount;
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use App\\Services\\EntitlementService;
+use App\Models\CashDrawerRequest;
+use App\Models\ChartOfAccount;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\EntitlementService;
 use DomainException;
-use Illuminate\\Support\\Facades\\Auth;
-use Illuminate\\Support\\Facades\\DB;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class ReviewCashDrawerRequest
 {
