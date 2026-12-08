@@ -17,7 +17,7 @@ class CashDrawerRequest extends Model
 
     protected $fillable = [
         'tenant_id', 'branch_id', 'requested_by', 'approved_by', 'fulfilled_by',
-        'source_bank_id', 'amount', 'purpose', 'status', 'review_note',
+        'source_bank_id', 'source_coa_id', 'amount', 'purpose', 'status', 'review_note',
         'reference_number', 'requested_at', 'approved_at', 'fulfilled_at',
     ];
 
@@ -54,5 +54,10 @@ class CashDrawerRequest extends Model
     public function sourceBank(): BelongsTo
     {
         return $this->belongsTo(BankAccount::class, 'source_bank_id');
+    }
+
+    public function sourceAccount(): BelongsTo
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'source_coa_id');
     }
 }
