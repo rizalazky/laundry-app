@@ -43,6 +43,8 @@ class BusinessPerformanceAnalyticsTest extends TestCase
             'customer_id' => $customer->id,
             'order_date' => '2026-11-10 09:00:00',
             'status' => OrderStatus::Completed,
+            'subtotal' => '75000.00',
+            'discount' => '0.00',
             'total' => '75000.00',
         ]);
         OrderItem::factory()->create([
@@ -59,6 +61,8 @@ class BusinessPerformanceAnalyticsTest extends TestCase
             'customer_id' => $customer->id,
             'order_date' => '2026-11-11 09:00:00',
             'status' => OrderStatus::Received,
+            'subtotal' => '25000.00',
+            'discount' => '0.00',
             'total' => '25000.00',
         ]);
         OrderItem::factory()->create([
@@ -110,9 +114,13 @@ class BusinessPerformanceAnalyticsTest extends TestCase
         $this->assertSame([
             'orders' => 2,
             'completed_orders' => 1,
+            'gross_turnover' => '100000.00',
+            'discount_total' => '0.00',
             'turnover' => '100000.00',
             'average_order_value' => '50000.00',
             'expenses_total' => '0.00',
+            'manual_discount_total' => '0.00',
+            'membership_discount_total' => '0.00',
             'promo_discount_total' => '0.00',
         ], $analytics['summary']);
         $this->assertCount(2, $analytics['outlets']);
@@ -394,6 +402,8 @@ class BusinessPerformanceAnalyticsTest extends TestCase
             'branch_id' => $branchA->id,
             'customer_id' => $customer->id,
             'order_date' => '2026-11-10 09:00:00',
+            'subtotal' => '50000.00',
+            'discount' => '5000.00',
             'total' => '45000.00',
             'promo_id' => $promo->id,
             'promo_name_snapshot' => 'Promo November',
@@ -405,6 +415,8 @@ class BusinessPerformanceAnalyticsTest extends TestCase
             'branch_id' => $branchB->id,
             'customer_id' => $customer->id,
             'order_date' => '2026-11-11 09:00:00',
+            'subtotal' => '80000.00',
+            'discount' => '8000.00',
             'total' => '72000.00',
             'promo_id' => $promo->id,
             'promo_name_snapshot' => 'Promo November',
