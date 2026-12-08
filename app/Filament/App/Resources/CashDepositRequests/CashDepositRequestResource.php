@@ -112,9 +112,21 @@ class CashDepositRequestResource extends Resource
                             ->with('bankAccounts')
                             ->orderBy('code')
                             ->get()
-                            ->mapWithKeys(fn (ChartOfAccount $account): array => [
-                                $account->getKey() => $account->code.' — '.$account->name.($account->code === '1000' ? ' (Kas Besar Tenant)' : ''),
-                            ])->all())
+                            ->mapWithKeys(function (ChartOfAccount $account): array {
+                                $bankDetails = $account->bankAccounts
+                                    ->map(fn ($bank): string => $bank->bank_name.' — '.$bank->account_number)
+                                    ->implode(', ');
+
+                                $label = $account->code.' — '.$account->name;
+
+                                if ($account->code === '1000') {
+                                    $label .= ' (Kas Besar Tenant)';
+                                } elseif ($bankDetails !== '') {
+                                    $label .= ' — '.$bankDetails;
+                                }
+
+                                return [$account->getKey() => $label];
+                            })->all())
                         ->searchable()->native(false)->required(),
                     TextInput::make('amount')
                         ->label('Nominal Setoran')
