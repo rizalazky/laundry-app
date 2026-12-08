@@ -27,12 +27,14 @@ class CustomersTable
                 TextColumn::make('email')
                     ->label('Email')
                     ->searchable()
-                    ->placeholder('—'),
+                    ->placeholder('—')
+                    ->visibleFrom('md'),
 
                 TextColumn::make('address')
                     ->label('Alamat')
                     ->limit(50)
-                    ->placeholder('—'),
+                    ->placeholder('—')
+                    ->visibleFrom('md'),
             ])
             ->recordActions([
                 EditAction::make(),
