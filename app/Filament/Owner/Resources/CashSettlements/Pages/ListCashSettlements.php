@@ -6,8 +6,5 @@ class ListCashSettlements extends \App\Filament\App\Resources\CashSettlements\Pa
 {
     protected static string $resource = \App\Filament\Owner\Resources\CashSettlements\CashSettlementResource::class;
 
-    protected function getHeaderWidgets(): array
-    {
-        return [\App\Filament\Owner\Widgets\PendingCashDepositRequests::class];
-    }
+    protected string $view = 'filament.owner.pages.cash-settlements';
 }
