@@ -139,6 +139,9 @@ class CashDepositRequestResource extends Resource
                         ->label('Nominal Setoran')
                         ->helperText('Masukkan jumlah uang tunai yang benar-benar akan disetorkan. Owner akan memverifikasi nominal sebelum jurnal dibuat.')
                         ->numeric()->minValue(0.01)->step('0.01')->prefix('Rp')->required(),
+                    TextInput::make('reference_number')
+                        ->label('Nomor Referensi Setoran (opsional)')
+                        ->maxLength(100),
                     Textarea::make('notes')
                         ->label('Catatan Setoran')
                         ->placeholder('Contoh: Setoran kas akhir shift pagi')
