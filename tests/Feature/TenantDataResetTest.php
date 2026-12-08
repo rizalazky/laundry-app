@@ -28,6 +28,7 @@ class TenantDataResetTest extends TestCase
     public function test_transactions_only_purges_order_data_and_preserves_cash_book_balance(): void
     {
         [$tenant, $branch, $owner, $order, $payment, $cashAccount] = $this->makePaidOrderWithJournals();
+        $item = $order->items()->firstOrFail();
 
         app(CreateJournal::class)->handle(
             tenantId: $tenant->id,
@@ -51,8 +52,9 @@ class TenantDataResetTest extends TestCase
         );
 
         $this->assertDatabaseMissing('orders', ['tenant_id' => $tenant->id, 'id' => $order->id]);
-        $this->assertDatabaseMissing('order_items', ['id' => $order->items()->value('id')]);
+        $this->assertDatabaseMissing('order_items', ['id' => $item->id]);
         $this->assertDatabaseMissing('payments', ['id' => $payment->id]);
+        $this->assertDatabaseMissing('order_items', ['id' => $item->id]);
         $this->assertDatabaseHas('journals', [
             'tenant_id' => $tenant->id,
             'description' => 'Beban operasional yang harus tetap ada',
@@ -78,6 +80,7 @@ class TenantDataResetTest extends TestCase
     public function test_full_financial_reset_rebuilds_opening_balances_from_owner_input(): void
     {
         [$tenant, , $owner, $order, $payment, $cashAccount] = $this->makePaidOrderWithJournals();
+        $item = $order->items()->firstOrFail();
 
         $reset = app(ResetTenantData::class);
         $accounts = $reset->availableOpeningBalanceAccounts($tenant->id);
