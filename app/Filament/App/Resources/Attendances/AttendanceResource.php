@@ -77,11 +77,13 @@ class AttendanceResource extends Resource
                 TextColumn::make('user.name')
                     ->label('Karyawan')
                     ->searchable()
-                    ->sortable(),
+                    ->sortable()
+                    ->visibleFrom('md'),
 
                 TextColumn::make('branch.name')
                     ->label('Cabang')
-                    ->sortable(),
+                    ->sortable()
+                    ->visibleFrom('md'),
 
                 TextColumn::make('clock_in')
                     ->label('Masuk')
@@ -98,7 +100,8 @@ class AttendanceResource extends Resource
                     ->label('Status')
                     ->badge()
                     ->formatStateUsing(fn (string $state): string => $state === 'present' ? 'Hadir' : $state),
-            ]);
+            ])
+            ->stackedOnMobile();
     }
 
     public static function getPages(): array
