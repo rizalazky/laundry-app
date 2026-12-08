@@ -406,19 +406,11 @@ class ResetTenantData
         $this->deleteWhereIn($deleted, 'order_item_stage_assignments', 'order_id', $orderIds, $tenantId);
         $deleted['order_item_progress'] = DB::table('order_item_progress')
             ->where('tenant_id', $tenantId)
-            ->whereIn('order_item_id', function ($query) use ($orderIds): void {
-                $query->select('id')
-                    ->from('order_items')
-                    ->whereIn('order_id', $orderIds);
-            })
+            ->whereIn('order_id', $orderIds)
             ->delete();
         $deleted['order_item_status_logs'] = DB::table('order_item_status_logs')
             ->where('tenant_id', $tenantId)
-            ->whereIn('order_item_id', function ($query) use ($orderIds): void {
-                $query->select('id')
-                    ->from('order_items')
-                    ->whereIn('order_id', $orderIds);
-            })
+            ->whereIn('order_id', $orderIds)
             ->delete();
         $photoFilesToDelete = DB::table('order_item_photos')
             ->where('tenant_id', $tenantId)
@@ -442,6 +434,10 @@ class ResetTenantData
             ->delete();
         $this->deleteWhereIn($deleted, 'order_cancellation_requests', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'order_adjustments', 'order_id', $orderIds, $tenantId);
+        $deleted['loyalty_point_lots'] = DB::table('loyalty_point_lots')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('transaction_id', $orderIds)
+            ->delete();
         $this->deleteWhereIn($deleted, 'point_logs', 'transaction_id', $orderIds, $tenantId);
 
         if ($attemptReferences !== []) {
