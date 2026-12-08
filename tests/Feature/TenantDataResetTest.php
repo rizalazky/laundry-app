@@ -150,6 +150,10 @@ class TenantDataResetTest extends TestCase
     public function test_reset_only_removes_records_belonging_to_the_owners_tenant(): void
     {
         [$tenant, , $owner, $order, $payment] = $this->makePaidOrderWithJournals();
+
+        // Build the foreign tenant fixture without the first tenant's authenticated owner.
+        auth()->logout();
+
         [$foreignTenant, , , $foreignOrder, $foreignPayment] = $this->makePaidOrderWithJournals();
 
         $this->actingAs($owner);
