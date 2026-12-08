@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\CashDepositRequest;
 use App\Models\CashSettlement;
+use App\Models\ChartOfAccount;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Textarea;
@@ -115,6 +116,25 @@ class CashDepositRequestResource extends Resource
                                 $account->getKey() => $account->code.' — '.$account->name.($account->code === '1000' ? ' (Kas Besar Tenant)' : ''),
                             ])->all())
                         ->searchable()->native(false)->required(),
+                    Select::make('target_coa_id')
+                        ->label('Akun Tujuan')
+                        ->helperText('Pilih COA rekening bank yang menerima setoran atau Kas Besar Tenant (COA 1000).')
+                        ->options(fn (): array => ChartOfAccount::query()
+                            ->where('tenant_id', Auth::user()?->tenant_id)
+                            ->where('is_active', true)
+                            ->where('is_group', false)
+                            ->where('account_type', 'asset')
+                            ->whereNull('branch_id')
+                            ->where(function (Builder $query): void {
+                                $query->where('code', '1000')
+                                    ->orWhereHas('bankAccounts', fn (Builder $bankQuery) => $bankQuery->where('is_active', true));
+                            })
+                            ->orderBy('code')
+                            ->get()
+                            ->mapWithKeys(fn (ChartOfAccount $account): array => [
+                                $account->getKey() => $account->code.' — '.$account->name.($account->code === '1000' ? ' (Kas Besar Tenant)' : ''),
+                            ])->all())
+                        ->searchable()->native(false)->required(),
                     TextInput::make('amount')
                         ->label('Nominal Setoran')
                         ->helperText('Masukkan jumlah uang tunai yang benar-benar akan disetorkan. Owner akan memverifikasi nominal sebelum jurnal dibuat.')
@@ -132,6 +152,7 @@ class CashDepositRequestResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('requested_at')->label('Tanggal Pengajuan')->dateTime('d M Y H:i')->sortable(),
+                TextColumn::make('targetAccount.name')->label('Akun Tujuan')->placeholder('—'),
                 TextColumn::make('targetAccount.name')->label('Akun Tujuan')->placeholder('—'),
                 TextColumn::make('amount')->label('Diajukan')->money('IDR')->sortable(),
                 TextColumn::make('verified_amount')->label('Diverifikasi')->money('IDR')->placeholder('—'),
