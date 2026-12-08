@@ -63,6 +63,25 @@ class SubmitCashDepositRequest
             throw new DomainException('Akun tujuan harus berupa Kas Besar Tenant atau COA rekening bank aktif milik tenant ini.');
         }
 
+        $targetAccount = \App\Models\ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->where('is_group', false)
+            ->where('account_type', 'asset')
+            ->whereNull('branch_id')
+            ->whereKey($targetCoaId)
+            ->where(function ($query) use ($tenantId) {
+                $query->where('code', '1000')
+                    ->orWhereHas('bankAccounts', fn ($bankQuery) => $bankQuery
+                        ->where('tenant_id', $tenantId)
+                        ->where('is_active', true));
+            })
+            ->first();
+
+        if ($targetAccount === null) {
+            throw new DomainException('Akun tujuan harus berupa Kas Besar Tenant atau COA rekening bank aktif milik tenant ini.');
+        }
+
         try {
             $normalizedAmount = BigDecimal::of((string) $amount)->toScale(2);
         } catch (NumberFormatException|RoundingNecessaryException) {
