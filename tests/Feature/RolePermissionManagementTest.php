@@ -16,6 +16,11 @@ class RolePermissionManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_permission_matrix_is_visible_in_app_panel_navigation(): void
+    {
+        $this->assertTrue(RolePermissions::shouldRegisterNavigation());
+    }
+
     public function test_tenant_owner_can_save_permissions_for_a_role_in_own_tenant(): void
     {
         $tenant = Tenant::factory()->create();
