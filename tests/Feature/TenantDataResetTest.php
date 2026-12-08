@@ -40,6 +40,16 @@ class TenantDataResetTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+        $statusLogId = DB::table('order_item_status_logs')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'order_id' => $order->id,
+            'order_item_id' => $item->id,
+            'user_id' => $owner->id,
+            'from_status' => null,
+            'to_status' => 'received',
+            'note' => 'Initial status',
+            'created_at' => now(),
+        ]);
         $photoPath = 'order-item-photos/'.$tenant->id.'/'.$order->id.'/'.$item->id.'/photo.webp';
         $thumbnailPath = 'order-item-photos/'.$tenant->id.'/'.$order->id.'/'.$item->id.'/photo.thumb.webp';
 
@@ -85,6 +95,7 @@ class TenantDataResetTest extends TestCase
         $this->assertDatabaseMissing('orders', ['tenant_id' => $tenant->id, 'id' => $order->id]);
         $this->assertDatabaseMissing('order_items', ['id' => $item->id]);
         $this->assertDatabaseMissing('order_item_progress', ['id' => $progressId]);
+        $this->assertDatabaseMissing('order_item_status_logs', ['id' => $statusLogId]);
         $this->assertDatabaseMissing('order_item_photos', ['id' => $photo->id]);
         Storage::disk('local')->assertMissing($photoPath);
         Storage::disk('local')->assertMissing($thumbnailPath);
