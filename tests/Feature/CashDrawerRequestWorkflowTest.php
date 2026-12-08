@@ -130,16 +130,20 @@ class CashDrawerRequestWorkflowTest extends TestCase
         $cashier->branches()->attach($branch);
         $this->grantRequestPermission($tenant, 'cashier');
 
-        $cashAccount = ChartOfAccount::withoutGlobalScope('tenant')->create([
-            'tenant_id' => $tenant->id,
-            'code' => '1000',
-            'name' => 'Kas Besar Tenant',
-            'account_type' => 'asset',
-            'is_group' => false,
-            'is_system' => true,
-            'is_active' => true,
-            'branch_id' => null,
-        ]);
+        $cashAccount = ChartOfAccount::withoutGlobalScope('tenant')->firstOrCreate(
+            [
+                'tenant_id' => $tenant->id,
+                'code' => '1000',
+            ],
+            [
+                'name' => 'Kas Besar Tenant',
+                'account_type' => 'asset',
+                'is_group' => false,
+                'is_system' => true,
+                'is_active' => true,
+                'branch_id' => null,
+            ],
+        );
 
         $this->actingAs($cashier);
         $request = app(SubmitCashDrawerRequest::class)->handle($tenant->id, $branch->id, '125000', 'Tambahan kas laci');
