@@ -277,6 +277,7 @@ class ResetTenantData
         $pendingWebhookEvents = $gatewayReferences === []
             ? 0
             : DB::table('order_gateway_webhook_events')
+                ->where('tenant_id', $tenantId)
                 ->whereIn('provider_reference', $gatewayReferences)
                 ->whereIn('status', ['received', 'processing'])
                 ->lockForUpdate()
@@ -429,6 +430,7 @@ class ResetTenantData
 
         if ($attemptReferences !== []) {
             $deleted['order_gateway_webhook_events'] = DB::table('order_gateway_webhook_events')
+                ->where('tenant_id', $tenantId)
                 ->whereIn('provider_reference', $attemptReferences)
                 ->delete();
         }
