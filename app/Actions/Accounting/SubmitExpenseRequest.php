@@ -30,8 +30,8 @@ class SubmitExpenseRequest
 
         if (! $actor instanceof User || ! $actor->is_active
             || (int) $actor->tenant_id !== $tenantId
-            || ! in_array($actor->role, ['cashier', 'branch_manager'], true)) {
-            throw new DomainException('Hanya kasir atau kepala cabang aktif yang dapat mengajukan pengeluaran.');
+            || $actor->role !== 'cashier') {
+            throw new DomainException('Hanya kasir aktif yang dapat mengajukan pengeluaran.');
         }
 
         if (! $actor->hasPermissionTo('expenses.create')) {
