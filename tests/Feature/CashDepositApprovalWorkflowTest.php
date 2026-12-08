@@ -32,15 +32,16 @@ class CashDepositApprovalWorkflowTest extends TestCase
         $cashier->branches()->attach($branch);
         $this->grantRequestPermission($tenant, 'cashier');
 
+        $bank = $this->makeBankAccount($tenant);
         $this->actingAs($cashier);
 
-        $request = app(SubmitCashDepositRequest::class)->handle($tenant->id, $branch->id, $this->makeBankAccount($tenant)->coa_id, '250000', 'Setoran akhir shift', 'DEP-REF-01');
+        $request = app(SubmitCashDepositRequest::class)->handle($tenant->id, $branch->id, $bank->coa_id, '250000', 'Setoran akhir shift', 'DEP-REF-01');
 
         $this->assertSame(CashDepositRequest::STATUS_PENDING, $request->status);
         $this->assertSame('250000.00', $request->amount);
 
         try {
-            app(SubmitCashDepositRequest::class)->handle($tenant->id, $otherBranch->id, $this->makeBankAccount($tenant)->coa_id, '100000', null);
+            app(SubmitCashDepositRequest::class)->handle($tenant->id, $otherBranch->id, $bank->coa_id, '100000', null);
             $this->fail('Cashier must not submit a deposit for an unassigned branch.');
         } catch (\DomainException $exception) {
             $this->assertStringContainsString('bukan cabang yang ditugaskan', $exception->getMessage());
