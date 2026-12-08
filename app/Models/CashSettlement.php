@@ -18,7 +18,7 @@ class CashSettlement extends Model
 
     protected $fillable = [
         'tenant_id', 'branch_id', 'source_type', 'amount', 'gross_amount', 'mdr_amount',
-        'net_amount', 'edc_machine_id', 'target_bank_id', 'reference_number', 'idempotency_key', 'payload_hash', 'settled_at', 'created_by',
+        'net_amount', 'edc_machine_id', 'target_bank_id', 'target_coa_id', 'reference_number', 'idempotency_key', 'payload_hash', 'settled_at', 'created_by',
     ];
 
     protected function casts(): array
@@ -45,6 +45,11 @@ class CashSettlement extends Model
     public function targetBank(): BelongsTo
     {
         return $this->belongsTo(BankAccount::class, 'target_bank_id');
+    }
+
+    public function targetAccount(): BelongsTo
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'target_coa_id');
     }
 
     public function creator(): BelongsTo
