@@ -10,6 +10,7 @@ use App\Models\ChartOfAccount;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\OrderItemPhoto;
 use App\Models\Payment;
 use App\Models\Service;
 use App\Models\Tenant;
@@ -18,6 +19,7 @@ use App\Models\User;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class TenantDataResetTest extends TestCase
@@ -26,8 +28,30 @@ class TenantDataResetTest extends TestCase
 
     public function test_transactions_only_purges_order_data_and_preserves_cash_book_balance(): void
     {
+        Storage::fake('local');
+
         [$tenant, $branch, $owner, $order, $payment, $cashAccount] = $this->makePaidOrderWithJournals();
         $item = $order->items()->firstOrFail();
+        $photoPath = 'order-item-photos/'.$tenant->id.'/'.$order->id.'/'.$item->id.'/photo.webp';
+        $thumbnailPath = 'order-item-photos/'.$tenant->id.'/'.$order->id.'/'.$item->id.'/photo.thumb.webp';
+
+        Storage::disk('local')->put($photoPath, 'photo');
+        Storage::disk('local')->put($thumbnailPath, 'thumbnail');
+
+        $photo = OrderItemPhoto::query()->create([
+            'tenant_id' => $tenant->id,
+            'order_id' => $order->id,
+            'order_item_id' => $item->id,
+            'uploaded_by' => $owner->id,
+            'disk' => 'local',
+            'path' => $photoPath,
+            'thumbnail_path' => $thumbnailPath,
+            'original_name' => 'photo.png',
+            'mime_type' => 'image/png',
+            'size_bytes' => 5,
+            'width' => 10,
+            'height' => 10,
+        ]);
 
         app(CreateJournal::class)->handle(
             tenantId: $tenant->id,
@@ -52,6 +76,9 @@ class TenantDataResetTest extends TestCase
 
         $this->assertDatabaseMissing('orders', ['tenant_id' => $tenant->id, 'id' => $order->id]);
         $this->assertDatabaseMissing('order_items', ['id' => $item->id]);
+        $this->assertDatabaseMissing('order_item_photos', ['id' => $photo->id]);
+        Storage::disk('local')->assertMissing($photoPath);
+        Storage::disk('local')->assertMissing($thumbnailPath);
         $this->assertDatabaseMissing('payments', ['id' => $payment->id]);
         $this->assertDatabaseHas('journals', [
             'tenant_id' => $tenant->id,
