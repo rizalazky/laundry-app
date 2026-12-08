@@ -32,6 +32,14 @@ class TenantDataResetTest extends TestCase
 
         [$tenant, $branch, $owner, $order, $payment, $cashAccount] = $this->makePaidOrderWithJournals();
         $item = $order->items()->firstOrFail();
+        $progressId = DB::table('order_item_progress')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'order_id' => $order->id,
+            'order_item_id' => $item->id,
+            'status' => 'received',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
         $photoPath = 'order-item-photos/'.$tenant->id.'/'.$order->id.'/'.$item->id.'/photo.webp';
         $thumbnailPath = 'order-item-photos/'.$tenant->id.'/'.$order->id.'/'.$item->id.'/photo.thumb.webp';
 
@@ -76,6 +84,7 @@ class TenantDataResetTest extends TestCase
 
         $this->assertDatabaseMissing('orders', ['tenant_id' => $tenant->id, 'id' => $order->id]);
         $this->assertDatabaseMissing('order_items', ['id' => $item->id]);
+        $this->assertDatabaseMissing('order_item_progress', ['id' => $progressId]);
         $this->assertDatabaseMissing('order_item_photos', ['id' => $photo->id]);
         Storage::disk('local')->assertMissing($photoPath);
         Storage::disk('local')->assertMissing($thumbnailPath);
