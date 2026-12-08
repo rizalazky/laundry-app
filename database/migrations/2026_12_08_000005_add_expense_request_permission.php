@@ -21,7 +21,7 @@ return new class extends Migration
 
         $assignments = DB::table('role_permissions')
             ->where('permission_id', $requestPermissionId)
-            ->whereIn('role', ['cashier', 'branch_manager'])
+            ->where('role', 'cashier')
             ->get(['tenant_id', 'role']);
 
         foreach ($assignments as $assignment) {
