@@ -19,7 +19,7 @@ class OrderInfolist
         return $schema
             ->components([
                 Section::make('Order')
-                    ->columns(3)
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->schema([
                         TextEntry::make('invoice_no')->label('No. Nota')->copyable(),
                         TextEntry::make('customer.name')->label('Pelanggan'),
@@ -39,7 +39,7 @@ class OrderInfolist
                     ->schema([
                         RepeatableEntry::make('items')
                             ->hiddenLabel()
-                            ->columns(4)
+                            ->columns(['default' => 1, 'md' => 2, 'xl' => 4])
                             ->schema([
                                 TextEntry::make('service_name')->label('Layanan'),
                                 TextEntry::make('quantity')
@@ -57,7 +57,7 @@ class OrderInfolist
                     ]),
 
                 Section::make('Tagihan')
-                    ->columns(3)
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->schema([
                         TextEntry::make('subtotal')->label('Subtotal')->money('IDR', locale: 'id'),
                         TextEntry::make('discount')->label('Total Diskon')->money('IDR', locale: 'id'),
