@@ -150,8 +150,8 @@ class CashDepositRequestResource extends Resource
                 TextColumn::make('requested_at')->label('Tanggal Pengajuan')->dateTime('d M Y H:i')->sortable(),
                 TextColumn::make('targetAccount.name')->label('Akun Tujuan')->placeholder('—'),
                 TextColumn::make('amount')->label('Diajukan')->money('IDR')->sortable(),
-                TextColumn::make('verified_amount')->label('Diverifikasi')->money('IDR')->placeholder('—'),
-                TextColumn::make('notes')->label('Catatan')->limit(50)->placeholder('—'),
+                TextColumn::make('verified_amount')->label('Diverifikasi')->money('IDR')->placeholder('—')->visibleFrom('md'),
+                TextColumn::make('notes')->label('Catatan')->limit(50)->placeholder('—')->visibleFrom('md'),
                 TextColumn::make('status')->label('Status')->badge()
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         CashDepositRequest::STATUS_PENDING => 'Menunggu Owner',
@@ -165,8 +165,8 @@ class CashDepositRequestResource extends Resource
                         CashDepositRequest::STATUS_REJECTED => 'danger',
                         default => 'gray',
                     }),
-                TextColumn::make('review_note')->label('Catatan Owner')->limit(45)->placeholder('—'),
-                TextColumn::make('reference_number')->label('Referensi Setoran')->placeholder('—'),
+                TextColumn::make('review_note')->label('Catatan Owner')->limit(45)->placeholder('—')->visibleFrom('md'),
+                TextColumn::make('reference_number')->label('Referensi Setoran')->placeholder('—')->visibleFrom('md'),
             ])
             ->filters([
                 SelectFilter::make('status')->label('Status')->options([
@@ -174,7 +174,8 @@ class CashDepositRequestResource extends Resource
                     CashDepositRequest::STATUS_POSTED => 'Disetujui & Dijurnal',
                     CashDepositRequest::STATUS_REJECTED => 'Ditolak',
                 ]),
-            ]);
+            ])
+            ->stackedOnMobile();
     }
 
     public static function getPages(): array

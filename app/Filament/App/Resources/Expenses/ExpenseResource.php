@@ -166,8 +166,8 @@ class ExpenseResource extends Resource
             ->defaultSort('spent_at', 'desc')
             ->columns([
                 TextColumn::make('spent_at')->label('Tanggal')->dateTime('d M Y H:i')->sortable(),
-                TextColumn::make('branch.name')->label('Lokasi')->sortable(),
-                TextColumn::make('expenseAccount.code')->label('Kode Beban'),
+                TextColumn::make('branch.name')->label('Lokasi')->sortable()->visibleFrom('md'),
+                TextColumn::make('expenseAccount.code')->label('Kode Beban')->visibleFrom('md'),
                 TextColumn::make('expenseAccount.name')->label('Kategori')->searchable(),
                 TextColumn::make('description')->label('Keterangan')->limit(50)->searchable(),
                 TextColumn::make('amount')->label('Nominal')->money('IDR')->sortable(),
@@ -184,13 +184,13 @@ class ExpenseResource extends Resource
                         Expense::STATUS_REJECTED => 'danger',
                         default => 'gray',
                     }),
-                TextColumn::make('reviewer.name')->label('Diproses Oleh')->placeholder('—'),
-                TextColumn::make('rejection_note')->label('Alasan Penolakan')->limit(40)->placeholder('—'),
+                TextColumn::make('reviewer.name')->label('Diproses Oleh')->placeholder('—')->visibleFrom('md'),
+                TextColumn::make('rejection_note')->label('Alasan Penolakan')->limit(40)->placeholder('—')->visibleFrom('md'),
                 TextColumn::make('payment_source_type')->label('Dibayar Dari')->badge()
                     ->formatStateUsing(fn (string $state): string => $state === Expense::SOURCE_BANK ? 'Rekening Bank' : 'Kas Laci')
                     ->color(fn (string $state): string => $state === Expense::SOURCE_BANK ? 'info' : 'success'),
-                TextColumn::make('bankAccount.bank_name')->label('Rekening')->placeholder('—'),
-                TextColumn::make('creator.name')->label('Dicatat Oleh')->placeholder('System'),
+                TextColumn::make('bankAccount.bank_name')->label('Rekening')->placeholder('—')->visibleFrom('md'),
+                TextColumn::make('creator.name')->label('Dicatat Oleh')->placeholder('System')->visibleFrom('md'),
             ])
             ->filters([
                 SelectFilter::make('status')->label('Status')->options([
@@ -202,7 +202,8 @@ class ExpenseResource extends Resource
                     Expense::SOURCE_CASH => 'Kas Laci Cabang',
                     Expense::SOURCE_BANK => 'Rekening Bank',
                 ]),
-            ]);
+            ])
+            ->stackedOnMobile();
     }
 
     public static function getPages(): array

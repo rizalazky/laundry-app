@@ -60,7 +60,7 @@ class OrderForm
                             ->minItems(1)
                             ->defaultItems(1)
                             ->addActionLabel('Tambah layanan')
-                            ->columns(2)
+                            ->columns(['default' => 1, 'md' => 2])
                             ->live()
                             ->afterStateUpdated(fn (Get $get, Set $set) => self::refreshTotals($get, $set))
                             ->schema([
@@ -117,7 +117,7 @@ class OrderForm
                     ]),
 
                 Section::make('Tagihan')
-                    ->columns(2)
+                    ->columns(['default' => 1, 'md' => 2])
                     ->schema([
                         TextInput::make('estimated_subtotal')
                             ->label('Subtotal')
@@ -150,7 +150,7 @@ class OrderForm
 
                 Section::make('Pembayaran Awal (DP)')
                     ->description('Opsional. Sisa tagihan bisa dibayar bertahap setelah order dibuat.')
-                    ->columns(3)
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->schema([
                         TextInput::make('down_payment')
                             ->label('Nominal DP')

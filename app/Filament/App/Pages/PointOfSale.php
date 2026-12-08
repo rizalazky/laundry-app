@@ -65,6 +65,8 @@ class PointOfSale extends Page implements HasForms
 
     public ?int $customerId = null;
 
+    public string $customerSearch = '';
+
     public array $cart = [];
 
     public bool $serviceSearchOpen = false;
@@ -238,6 +240,27 @@ class PointOfSale extends Page implements HasForms
     public function currentBranchName(): string
     {
         return $this->currentBranch()->name;
+    }
+
+    public function customerCatalog(): \Illuminate\Support\Collection
+    {
+        $branch = $this->currentBranch();
+
+        return Customer::query()
+            ->with(['memberships' => $this->activeMembershipsConstraint()])
+            ->where('tenant_id', $branch->tenant_id)
+            ->when(filled($this->customerSearch), function ($query): void {
+                $search = trim($this->customerSearch);
+
+                $query->where(function ($customerQuery) use ($search): void {
+                    $customerQuery
+                        ->where('name', 'like', "%{$search}%")
+                        ->orWhere('phone', 'like', "%{$search}%");
+                });
+            })
+            ->orderBy('name')
+            ->limit(50)
+            ->get();
     }
 
     public function serviceCatalog(): \Illuminate\Support\Collection
@@ -499,6 +522,7 @@ class PointOfSale extends Page implements HasForms
         $this->lastCreatedGatewayAmount = '0.00';
         $this->gatewayStartError = null;
         $this->customerId = null;
+        $this->customerSearch = '';
         $this->customerForm = ['customerId' => null];
         $this->cart = [];
         $this->cartPhotos = [];
