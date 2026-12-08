@@ -68,9 +68,9 @@ class CashDrawerRequestWorkflowTest extends TestCase
         $this->assertSame(CashDrawerRequest::STATUS_APPROVED, $approved->status);
         $this->assertSame(CashDrawerRequest::STATUS_REJECTED, $rejected->status);
 
-        [$bank] = $this->bankAccounts($tenant);
+        [$bankCoa] = $this->bankAccounts($tenant);
         try {
-            app(ReviewCashDrawerRequest::class)->fulfill($rejected->id, $bank->id, 'CASH-REJECT-001');
+            app(ReviewCashDrawerRequest::class)->fulfill($rejected->id, $bankCoa->id, 'CASH-REJECT-001');
             $this->fail('Rejected request must not be fulfilled.');
         } catch (\DomainException $exception) {
             $this->assertStringContainsString('telah disetujui', $exception->getMessage());
@@ -95,10 +95,10 @@ class CashDrawerRequestWorkflowTest extends TestCase
         $this->actingAs($owner);
         app(ReviewCashDrawerRequest::class)->approve($request->id);
 
-        $fulfilled = app(ReviewCashDrawerRequest::class)->fulfill($request->id, $bank->id, 'CASH-DRAWER-001');
+        $fulfilled = app(ReviewCashDrawerRequest::class)->fulfill($request->id, $bankCoa->id, 'CASH-DRAWER-001');
 
         $this->assertSame(CashDrawerRequest::STATUS_FULFILLED, $fulfilled->status);
-        $this->assertSame($bank->id, $fulfilled->source_bank_id);
+        $this->assertSame($bankCoa->id, $fulfilled->source_coa_id);\n        $this->assertNull($fulfilled->source_bank_id);
         $this->assertDatabaseHas('journals', [
             'tenant_id' => $tenant->id,
             'branch_id' => $branch->id,
@@ -201,7 +201,7 @@ class CashDrawerRequestWorkflowTest extends TestCase
             'is_active' => true,
         ]);
 
-        return [$bank];
+        return [$bankCoa];
     }
 
     private function makeRequest(Tenant $tenant, Branch $branch, User $requester): CashDrawerRequest
