@@ -2,7 +2,7 @@
     <div class="space-y-6">
         <x-filament::section heading="Peringatan: tindakan ini tidak dapat dibatalkan">
             <p class="text-sm text-gray-600 dark:text-gray-300">
-                Reset hanya tersedia untuk Owner. Pastikan tidak ada order aktif, pembayaran gateway yang sedang diproses,
+                Reset hanya tersedia untuk Owner. Pastikan tidak ada order aktif atau belum lunas, pembayaran gateway yang sedang diproses,
                 pengajuan refund/penyesuaian, atau permintaan kas yang masih menunggu persetujuan.
             </p>
             <p class="mt-3 text-sm text-gray-600 dark:text-gray-300">
