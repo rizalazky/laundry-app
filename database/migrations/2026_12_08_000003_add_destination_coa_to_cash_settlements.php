@@ -27,7 +27,6 @@ return new class extends Migration
         Schema::table('cash_settlements', function (Blueprint $table) {
             $table->dropForeign('cash_settlements_coa_tenant_foreign');
             $table->dropColumn('target_coa_id');
-            $table->unsignedBigInteger('target_bank_id')->nullable(false)->change();
         });
 
         Schema::table('cash_deposit_requests', function (Blueprint $table) {
