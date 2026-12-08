@@ -279,12 +279,19 @@ class ResetTenantData
             ->get();
 
         foreach ($usage as $row) {
-            DB::table('vouchers')
+            $voucher = DB::table('vouchers')
                 ->where('tenant_id', $tenantId)
                 ->where('id', $row->voucher_id)
-                ->update([
-                    'used_count' => DB::raw('GREATEST(0, used_count - '.(int) $row->usage_count.')'),
-                ]);
+                ->first(['used_count']);
+
+            if ($voucher !== null) {
+                DB::table('vouchers')
+                    ->where('tenant_id', $tenantId)
+                    ->where('id', $row->voucher_id)
+                    ->update([
+                        'used_count' => max(0, (int) $voucher->used_count - (int) $row->usage_count),
+                    ]);
+            }
         }
     }
 
@@ -313,7 +320,6 @@ class ResetTenantData
 
         if ($attemptReferences !== []) {
             $deleted['order_gateway_webhook_events'] = DB::table('order_gateway_webhook_events')
-                ->where('tenant_id', $tenantId)
                 ->whereIn('provider_reference', $attemptReferences)
                 ->delete();
         }
@@ -366,12 +372,17 @@ class ResetTenantData
             'bank_transfers',
             'expenses',
             'capital_movements',
+            'point_logs',
             'journals',
         ] as $table) {
             $deleted[$table] = DB::table($table)
                 ->where('tenant_id', $tenantId)
                 ->delete();
         }
+
+        DB::table('customers')
+            ->where('tenant_id', $tenantId)
+            ->update(['loyalty_points' => 0]);
     }
 
     private function deleteWhereIn(array &$deleted, string $table, string $column, array $ids, int $tenantId): void
@@ -402,9 +413,8 @@ class ResetTenantData
         $balances = [];
 
         foreach ($accountIds as $accountId) {
-            $balances[(string) $accountId] = (string) BigDecimal::of(
-                number_format((float) ($rows->get($accountId)->balance ?? 0), 2, '.', ''),
-            )->toScale(2);
+            $balance = $rows->get($accountId)?->balance ?? '0.00';
+            $balances[(string) $accountId] = (string) BigDecimal::of((string) $balance)->toScale(2);
         }
 
         return $balances;
