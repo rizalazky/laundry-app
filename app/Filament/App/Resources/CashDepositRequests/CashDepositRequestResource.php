@@ -137,7 +137,6 @@ class CashDepositRequestResource extends Resource
             ->columns([
                 TextColumn::make('requested_at')->label('Tanggal Pengajuan')->dateTime('d M Y H:i')->sortable(),
                 TextColumn::make('targetAccount.name')->label('Akun Tujuan')->placeholder('—'),
-                TextColumn::make('targetAccount.name')->label('Akun Tujuan')->placeholder('—'),
                 TextColumn::make('amount')->label('Diajukan')->money('IDR')->sortable(),
                 TextColumn::make('verified_amount')->label('Diverifikasi')->money('IDR')->placeholder('—'),
                 TextColumn::make('notes')->label('Catatan')->limit(50)->placeholder('—'),
