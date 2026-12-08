@@ -1,15 +1,15 @@
 <?php
 
-namespace App\\Filament\\App\\Pages;
+namespace App\Filament\App\Pages;
 
-use App\\Models\\Permission;
-use App\\Models\\User;
-use App\\Services\\ActivityLogger;
-use App\\Services\\RolePermissionService;
-use Filament\\Notifications\\Notification;
-use Filament\\Pages\\Page;
-use Illuminate\\Support\\Facades\\Auth;
-use Illuminate\\Validation\\ValidationException;
+use App\Models\Permission;
+use App\Models\User;
+use App\Services\ActivityLogger;
+use App\Services\RolePermissionService;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use BackedEnum;
 use UnitEnum;
 
