@@ -147,6 +147,36 @@ class TenantDataResetTest extends TestCase
         $this->assertSame(TenantResetLog::SCOPE_FULL_FINANCIALS, $log->reset_scope);
     }
 
+    public function test_reset_only_removes_records_belonging_to_the_owners_tenant(): void
+    {
+        [$tenant, , $owner, $order, $payment] = $this->makePaidOrderWithJournals();
+        [$foreignTenant, , , $foreignOrder, $foreignPayment] = $this->makePaidOrderWithJournals();
+
+        $this->actingAs($owner);
+
+        app(ResetTenantData::class)->handle(
+            actor: $owner,
+            scope: TenantResetLog::SCOPE_TRANSACTIONS_ONLY,
+        );
+
+        $this->assertDatabaseMissing('orders', [
+            'tenant_id' => $tenant->id,
+            'id' => $order->id,
+        ]);
+        $this->assertDatabaseMissing('payments', [
+            'tenant_id' => $tenant->id,
+            'id' => $payment->id,
+        ]);
+        $this->assertDatabaseHas('orders', [
+            'tenant_id' => $foreignTenant->id,
+            'id' => $foreignOrder->id,
+        ]);
+        $this->assertDatabaseHas('payments', [
+            'tenant_id' => $foreignTenant->id,
+            'id' => $foreignPayment->id,
+        ]);
+    }
+
     public function test_reset_is_blocked_while_an_order_is_active(): void
     {
         $tenant = Tenant::factory()->create();
