@@ -6,7 +6,11 @@
                 pengajuan refund/penyesuaian, atau permintaan kas yang masih menunggu persetujuan.
             </p>
             <p class="mt-3 text-sm text-gray-600 dark:text-gray-300">
-                Data master seperti tenant, cabang, pengguna, pelanggan, layanan, COA, rekening bank, dan konfigurasi tidak dihapus.
+                Reset seluruh keuangan juga mensyaratkan tidak ada deposit pelanggan atau pinjaman karyawan yang masih terutang.
+                Selesaikan kewajiban tersebut terlebih dahulu agar saldo pelanggan dan karyawan tidak hilang.
+            </p>
+            <p class="mt-3 text-sm text-gray-600 dark:text-gray-300">
+                Data master seperti tenant, cabang, pengguna, pelanggan, layanan, COA, rekening bank, investor, dan konfigurasi tidak dihapus.
                 Setiap eksekusi dicatat dalam audit log tenant.
             </p>
         </x-filament::section>
