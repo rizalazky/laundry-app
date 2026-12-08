@@ -2,15 +2,16 @@
 
 namespace App\Filament\App\Resources\CashDepositRequests;
 
+use App\Actions\Accounting\GetFinancialClearingBalance;
 use App\Filament\App\Resources\CashDepositRequests\Pages\CreateCashDepositRequest;
 use App\Filament\App\Resources\CashDepositRequests\Pages\ListCashDepositRequests;
 use App\Models\Branch;
 use App\Models\CashDepositRequest;
 use App\Models\CashSettlement;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Placeholder;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -20,6 +21,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use BackedEnum;
+use DomainException;
 use UnitEnum;
 
 class CashDepositRequestResource extends Resource
@@ -79,7 +81,7 @@ class CashDepositRequestResource extends Resource
                                     ? CashSettlement::SOURCE_WORKSHOP_CASH
                                     : CashSettlement::SOURCE_OUTLET_CASH;
 
-                                $balance = app(\\App\\Actions\\Accounting\\GetFinancialClearingBalance::class)->handle(
+                                $balance = app(GetFinancialClearingBalance::class)->handle(
                                     tenantId: (int) $branch->tenant_id,
                                     branchId: (int) $branch->getKey(),
                                     sourceType: $sourceType,
@@ -87,7 +89,7 @@ class CashDepositRequestResource extends Resource
 
                                 return 'Rp '.number_format((float) $balance, 2, ',', '.')
                                     .' — saldo buku, cocokkan dengan uang fisik sebelum mengajukan setoran.';
-                            } catch (\\DomainException $exception) {
+                            } catch (DomainException $exception) {
                                 return $exception->getMessage();
                             }
                         })
