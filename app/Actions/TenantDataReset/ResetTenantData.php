@@ -12,6 +12,7 @@ use App\Models\User;
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\NumberFormatException;
 use Brick\Math\Exception\RoundingNecessaryException;
+use Brick\Math\RoundingMode;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 
@@ -534,7 +535,7 @@ class ResetTenantData
 
         foreach ($accountIds as $accountId) {
             $balance = $rows->get($accountId)?->balance ?? '0.00';
-            $balances[(string) $accountId] = (string) BigDecimal::of((string) $balance)->toScale(2);
+            $balances[(string) $accountId] = (string) BigDecimal::of((string) $balance)->toScale(2, RoundingMode::HALF_UP);
         }
 
         return $balances;
