@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Auth;
 
 class SubmitCashDepositRequest
 {
-    public function handle(int $tenantId, int $branchId, string|int $amount, ?string $notes = null): CashDepositRequest
+    public function handle(int $tenantId, int $branchId, int $targetCoaId, string|int $amount, ?string $notes = null): CashDepositRequest
     {
         $actor = Auth::id() !== null ? User::query()->find(Auth::id()) : null;
 
@@ -44,6 +44,25 @@ class SubmitCashDepositRequest
             throw new DomainException('Cabang tidak ditemukan, nonaktif, atau bukan cabang yang ditugaskan kepada Anda.');
         }
 
+        $targetAccount = \App\Models\ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->where('is_active', true)
+            ->where('is_group', false)
+            ->where('account_type', 'asset')
+            ->whereNull('branch_id')
+            ->whereKey($targetCoaId)
+            ->where(function ($query) {
+                $query->where('code', '1000')
+                    ->orWhereHas('bankAccounts', fn ($bankQuery) => $bankQuery
+                        ->where('tenant_id', Auth::user()?->tenant_id)
+                        ->where('is_active', true));
+            })
+            ->first();
+
+        if ($targetAccount === null) {
+            throw new DomainException('Akun tujuan harus berupa Kas Besar Tenant atau COA rekening bank aktif milik tenant ini.');
+        }
+
         try {
             $normalizedAmount = BigDecimal::of((string) $amount)->toScale(2);
         } catch (NumberFormatException|RoundingNecessaryException) {
@@ -64,6 +83,7 @@ class SubmitCashDepositRequest
             'tenant_id' => $tenantId,
             'branch_id' => $branchId,
             'requested_by' => $actor->getKey(),
+            'target_coa_id' => $targetAccount->getKey(),
             'amount' => (string) $normalizedAmount,
             'notes' => $notes === '' ? null : $notes,
             'status' => CashDepositRequest::STATUS_PENDING,
