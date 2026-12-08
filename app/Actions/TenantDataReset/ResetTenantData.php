@@ -327,7 +327,9 @@ class ResetTenantData
         $this->deleteWhereIn($deleted, 'order_gateway_payment_attempts', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'order_packages', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'payments', 'order_id', $orderIds, $tenantId);
-        $this->deleteWhereIn($deleted, 'order_items', 'order_id', $orderIds, $tenantId);
+        $deleted['order_items'] = DB::table('order_items')
+            ->whereIn('order_id', $orderIds)
+            ->delete();
         $this->deleteWhereIn($deleted, 'orders', 'id', $orderIds, $tenantId);
     }
 
