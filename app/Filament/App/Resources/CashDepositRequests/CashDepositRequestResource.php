@@ -2,9 +2,14 @@
 
 namespace App\Filament\App\Resources\CashDepositRequests;
 
+use App\Actions\Accounting\GetFinancialClearingBalance;
 use App\Filament\App\Resources\CashDepositRequests\Pages\CreateCashDepositRequest;
 use App\Filament\App\Resources\CashDepositRequests\Pages\ListCashDepositRequests;
+use App\Models\Branch;
 use App\Models\CashDepositRequest;
+use App\Models\CashSettlement;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
@@ -16,6 +21,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use BackedEnum;
+use DomainException;
 use UnitEnum;
 
 class CashDepositRequestResource extends Resource
@@ -61,11 +67,40 @@ class CashDepositRequestResource extends Resource
                 ->description('Ajukan nominal setoran kas yang akan diserahkan ke rekening bank tenant. Jurnal dibuat setelah owner memverifikasi dan menyetujui pengajuan.')
                 ->columns(2)
                 ->schema([
+                    Placeholder::make('available_cash_balance')
+                        ->label('Saldo Kas Laci Menurut Pembukuan')
+                        ->content(function (): string {
+                            $branch = Filament::getTenant();
+
+                            if (! $branch instanceof Branch) {
+                                return 'Cabang aktif tidak ditemukan.';
+                            }
+
+                            try {
+                                $sourceType = $branch->is_workshop
+                                    ? CashSettlement::SOURCE_WORKSHOP_CASH
+                                    : CashSettlement::SOURCE_OUTLET_CASH;
+
+                                $balance = app(GetFinancialClearingBalance::class)->handle(
+                                    tenantId: (int) $branch->tenant_id,
+                                    branchId: (int) $branch->getKey(),
+                                    sourceType: $sourceType,
+                                );
+
+                                return 'Rp '.number_format((float) $balance, 2, ',', '.')
+                                    .' — saldo buku, cocokkan dengan uang fisik sebelum mengajukan setoran.';
+                            } catch (DomainException $exception) {
+                                return $exception->getMessage();
+                            }
+                        })
+                        ->columnSpanFull(),
                     TextInput::make('amount')
                         ->label('Nominal Setoran')
+                        ->helperText('Masukkan jumlah uang tunai yang benar-benar akan disetorkan. Owner akan memverifikasi nominal sebelum jurnal dibuat.')
                         ->numeric()->minValue(0.01)->step('0.01')->prefix('Rp')->required(),
                     Textarea::make('notes')
                         ->label('Catatan Setoran')
+                        ->placeholder('Contoh: Setoran kas akhir shift pagi')
                         ->rows(3)->maxLength(2000)->columnSpanFull(),
                 ]),
         ]);
