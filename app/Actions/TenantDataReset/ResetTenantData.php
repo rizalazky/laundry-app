@@ -29,9 +29,9 @@ class ResetTenantData
             ->where('account_type', 'asset')
             ->where('is_group', false)
             ->where(function ($query) use ($bankAccountIds): void {
-                $query->whereIn('code', ['1000', '1010'])
+                $query->whereIn('code', ['1000', '1010', '1020', '1030'])
                     ->orWhereIn('id', $bankAccountIds)
-                    ->orWhereHas('parent', fn ($parent) => $parent->where('code', 'G110'));
+                    ->orWhereHas('parent', fn ($parent) => $parent->whereIn('code', ['G110', 'G130']));
             })
             ->orderBy('branch_id')
             ->orderBy('code')
@@ -90,7 +90,7 @@ class ResetTenantData
 
             $accounts = $this->availableOpeningBalanceAccounts($tenantId);
             if ($accounts === []) {
-                throw new DomainException('Akun kas/bank aktif tidak ditemukan. Periksa COA sebelum menjalankan reset.');
+                throw new DomainException('Akun kas, bank, QRIS, atau clearing tidak ditemukan. Periksa COA sebelum menjalankan reset.');
             }
 
             $balancesToRestore = $scope === TenantResetLog::SCOPE_TRANSACTIONS_ONLY
