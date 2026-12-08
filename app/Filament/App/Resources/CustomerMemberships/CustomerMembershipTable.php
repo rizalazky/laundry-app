@@ -37,7 +37,8 @@ class CustomerMembershipTable
 
                 TextColumn::make('customer.phone')
                     ->label('WhatsApp')
-                    ->placeholder('—'),
+                    ->placeholder('—')
+                    ->visibleFrom('md'),
 
                 TextColumn::make('memberTier.name')
                     ->label('Jenis Member')
@@ -55,17 +56,20 @@ class CustomerMembershipTable
 
                 TextColumn::make('activatedBy.name')
                     ->label('Diaktifkan oleh')
-                    ->placeholder('—'),
+                    ->placeholder('—')
+                    ->visibleFrom('md'),
 
                 TextColumn::make('activatedAtBranch.name')
                     ->label('Outlet aktivasi')
-                    ->placeholder('—'),
+                    ->placeholder('—')
+                    ->visibleFrom('md'),
 
                 TextColumn::make('activated_at')
                     ->label('Waktu aktivasi')
                     ->dateTime('d M Y H:i')
                     ->placeholder('—')
-                    ->sortable(),
+                    ->sortable()
+                    ->visibleFrom('md'),
 
                 TextColumn::make('status')
                     ->label('Status')
@@ -114,6 +118,7 @@ class CustomerMembershipTable
                         default => $query,
                     }),
             ])
+            ->stackedOnMobile()
             ->headerActions([
                 Action::make('registerMembership')
                     ->label('Aktifkan Membership')
