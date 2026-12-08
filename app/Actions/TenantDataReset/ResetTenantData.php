@@ -35,6 +35,7 @@ class ResetTenantData
             })
             ->orderBy('branch_id')
             ->orderBy('code')
+            ->lockForUpdate()
             ->get()
             ->all();
     }
