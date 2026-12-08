@@ -31,6 +31,8 @@ class DashboardFinancialSummaryTest extends TestCase
             'customer_id' => $customer->id,
             'order_date' => now(),
             'status' => OrderStatus::Received,
+            'subtotal' => '50000.00',
+            'discount' => '0.00',
             'total' => '50000.00',
             'paid_amount' => '30000.00',
         ]);
@@ -65,6 +67,8 @@ class DashboardFinancialSummaryTest extends TestCase
 
         $summary = app(GetDashboardFinancialSummary::class)->handle($owner);
 
+        $this->assertSame('50000.00', $summary['monthly_gross_turnover']);
+        $this->assertSame('0.00', $summary['monthly_discount_total']);
         $this->assertSame('50000.00', $summary['monthly_turnover']);
         $this->assertSame('25000.00', $summary['monthly_net_payments']);
         $this->assertSame('20000.00', $summary['outstanding_balance']);
@@ -86,6 +90,8 @@ class DashboardFinancialSummaryTest extends TestCase
             'customer_id' => $customer->id,
             'order_date' => now(),
             'status' => OrderStatus::Received,
+            'subtotal' => '20000.00',
+            'discount' => '0.00',
             'total' => '20000.00',
             'paid_amount' => '0.00',
         ]);
@@ -96,12 +102,16 @@ class DashboardFinancialSummaryTest extends TestCase
             'customer_id' => $customer->id,
             'order_date' => now(),
             'status' => OrderStatus::Received,
+            'subtotal' => '90000.00',
+            'discount' => '0.00',
             'total' => '90000.00',
             'paid_amount' => '0.00',
         ]);
 
         $summary = app(GetDashboardFinancialSummary::class)->handle($manager);
 
+        $this->assertSame('20000.00', $summary['monthly_gross_turnover']);
+        $this->assertSame('0.00', $summary['monthly_discount_total']);
         $this->assertSame('20000.00', $summary['monthly_turnover']);
         $this->assertSame('0.00', $summary['monthly_net_payments']);
         $this->assertSame('20000.00', $summary['outstanding_balance']);
@@ -115,6 +125,8 @@ class DashboardFinancialSummaryTest extends TestCase
         $summary = app(GetDashboardFinancialSummary::class)->handle($cashier);
 
         $this->assertSame([
+            'monthly_gross_turnover' => '0.00',
+            'monthly_discount_total' => '0.00',
             'monthly_turnover' => '0.00',
             'monthly_net_payments' => '0.00',
             'outstanding_balance' => '0.00',
@@ -145,10 +157,38 @@ class DashboardFinancialSummaryTest extends TestCase
         $summary = app(GetDashboardFinancialSummary::class)->handle($owner);
 
         $this->assertSame([
+            'monthly_gross_turnover' => '0.00',
+            'monthly_discount_total' => '0.00',
             'monthly_turnover' => '0.00',
             'monthly_net_payments' => '0.00',
             'outstanding_balance' => '0.00',
         ], $summary);
+    }
+
+    public function test_dashboard_distinguishes_gross_turnover_discounts_and_net_turnover(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $customer = Customer::factory()->create(['tenant_id' => $tenant->id]);
+
+        Order::factory()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'customer_id' => $customer->id,
+            'order_date' => now(),
+            'status' => OrderStatus::Received,
+            'subtotal' => '30000.00',
+            'discount' => '1200.00',
+            'total' => '28800.00',
+            'paid_amount' => '28800.00',
+        ]);
+
+        $summary = app(GetDashboardFinancialSummary::class)->handle($owner);
+
+        $this->assertSame('30000.00', $summary['monthly_gross_turnover']);
+        $this->assertSame('1200.00', $summary['monthly_discount_total']);
+        $this->assertSame('28800.00', $summary['monthly_turnover']);
     }
 
     public function test_dashboard_summary_preserves_decimal_strings_for_large_financial_totals(): void
@@ -164,6 +204,8 @@ class DashboardFinancialSummaryTest extends TestCase
             'customer_id' => $customer->id,
             'order_date' => now(),
             'status' => OrderStatus::Received,
+            'subtotal' => '9999999999.99',
+            'discount' => '0.00',
             'total' => '9999999999.99',
             'paid_amount' => '0.01',
         ]);
@@ -179,6 +221,8 @@ class DashboardFinancialSummaryTest extends TestCase
 
         $summary = app(GetDashboardFinancialSummary::class)->handle($owner);
 
+        $this->assertSame('9999999999.99', $summary['monthly_gross_turnover']);
+        $this->assertSame('0.00', $summary['monthly_discount_total']);
         $this->assertSame('9999999999.99', $summary['monthly_turnover']);
         $this->assertSame('0.01', $summary['monthly_net_payments']);
         $this->assertSame('9999999999.98', $summary['outstanding_balance']);

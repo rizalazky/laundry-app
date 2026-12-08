@@ -4,24 +4,45 @@ namespace App\Actions\Accounting;
 
 use App\Models\Journal;
 use App\Models\Order;
-use Brick\Math\BigDecimal;
 use Carbon\CarbonInterface;
+use DomainException;
 
 class ReverseOrderRevenue
 {
     public function handle(Order $order, CarbonInterface $cancelledAt, ?int $createdBy = null): ?Journal
     {
-        app(EnsureDefaultChartOfAccounts::class)->handle((int) $order->tenant_id);
+        // Reverse the journal that was actually posted, rather than rebuilding
+        // entries from the current posting rules. This preserves correctness for
+        // legacy orders whose original journal did not yet separate discounts.
+        $originalJournal = Journal::withoutGlobalScope('tenant')
+            ->where('tenant_id', $order->tenant_id)
+            ->where('reference_type', 'order')
+            ->where('reference_id', $order->getKey())
+            ->with([
+                'entries' => fn ($query) => $query
+                    ->withoutGlobalScope('tenant')
+                    ->orderBy('id')
+                    ->with(['account' => fn ($accountQuery) => $accountQuery->withoutGlobalScope('tenant')]),
+            ])
+            ->first();
 
-        $amount = BigDecimal::of((string) $order->total)->toScale(2);
-
-        if ($amount->isLessThanOrEqualTo(0)) {
+        if ($originalJournal === null || $originalJournal->entries->isEmpty()) {
             return null;
         }
 
-        $resolver = app(AccountingAccountResolver::class);
-        $receivableAccount = $resolver->system((int) $order->tenant_id, 'trade_receivable');
-        $revenueAccount = $resolver->system((int) $order->tenant_id, 'laundry_service_revenue');
+        $entries = $originalJournal->entries->map(function ($entry) use ($order): array {
+            $account = $entry->account;
+
+            if ($account === null || (int) $account->tenant_id !== (int) $order->tenant_id) {
+                throw new DomainException('Akun jurnal pendapatan asli tidak tersedia atau bukan milik tenant order.');
+            }
+
+            return [
+                'account_code' => $account->code,
+                'debit' => (string) $entry->credit,
+                'credit' => (string) $entry->debit,
+            ];
+        })->all();
 
         return app(CreateJournal::class)->handle(
             tenantId: (int) $order->tenant_id,
@@ -30,10 +51,7 @@ class ReverseOrderRevenue
             referenceType: 'order_cancellation',
             referenceId: (int) $order->getKey(),
             description: 'Pembatalan pengakuan pendapatan order '.$order->invoice_no,
-            entries: [
-                ['account_code' => $revenueAccount->code, 'debit' => (string) $amount, 'credit' => '0.00'],
-                ['account_code' => $receivableAccount->code, 'debit' => '0.00', 'credit' => (string) $amount],
-            ],
+            entries: $entries,
             createdBy: $createdBy,
         );
     }

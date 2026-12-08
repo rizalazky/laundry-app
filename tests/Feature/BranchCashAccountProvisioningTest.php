@@ -69,7 +69,7 @@ class BranchCashAccountProvisioningTest extends TestCase
         $second = app(EnsureBranchCashAccount::class)->handle($branch);
 
         $this->assertSame($first->getKey(), $second->getKey());
-        $this->assertDatabaseCount('chart_of_accounts', 42);
+        $this->assertDatabaseCount('chart_of_accounts', 43);
     }
 
     public function test_each_tenant_and_branch_gets_an_isolated_cash_account(): void
@@ -140,7 +140,7 @@ class BranchCashAccountProvisioningTest extends TestCase
         }
 
         $this->assertDatabaseMissing('branches', ['tenant_id' => $tenant->id, 'code' => 'ROLLBACK']);
-        $this->assertDatabaseCount('chart_of_accounts', 41);
+        $this->assertDatabaseCount('chart_of_accounts', 42);
     }
 
     public function test_branch_cash_account_cannot_reference_another_tenants_branch(): void

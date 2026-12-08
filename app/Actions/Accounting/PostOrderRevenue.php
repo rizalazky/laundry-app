@@ -4,7 +4,6 @@ namespace App\Actions\Accounting;
 
 use App\Models\Journal;
 use App\Models\Order;
-use Brick\Math\BigDecimal;
 
 class PostOrderRevenue
 {
@@ -12,15 +11,29 @@ class PostOrderRevenue
     {
         app(EnsureDefaultChartOfAccounts::class)->handle((int) $order->tenant_id);
 
-        $amount = BigDecimal::of((string) $order->total)->toScale(2);
+        $amounts = app(ResolveOrderRevenueAmounts::class)->handle($order);
 
-        if ($amount->isLessThanOrEqualTo(0)) {
+        if ($amounts['net']->isLessThanOrEqualTo(0)) {
             return null;
         }
 
         $resolver = app(AccountingAccountResolver::class);
         $receivableAccount = $resolver->system((int) $order->tenant_id, 'trade_receivable');
         $revenueAccount = $resolver->system((int) $order->tenant_id, 'laundry_service_revenue');
+
+        $entries = [
+            ['account_code' => $receivableAccount->code, 'debit' => (string) $amounts['net'], 'credit' => '0.00'],
+            ['account_code' => $revenueAccount->code, 'debit' => '0.00', 'credit' => (string) $amounts['gross']],
+        ];
+
+        if ($amounts['discount']->isGreaterThan(0)) {
+            $discountAccount = $resolver->system((int) $order->tenant_id, 'sales_discount');
+            $entries[] = [
+                'account_code' => $discountAccount->code,
+                'debit' => (string) $amounts['discount'],
+                'credit' => '0.00',
+            ];
+        }
 
         return app(CreateJournal::class)->handle(
             tenantId: (int) $order->tenant_id,
@@ -29,10 +42,7 @@ class PostOrderRevenue
             referenceType: 'order',
             referenceId: (int) $order->getKey(),
             description: 'Pengakuan pendapatan order '.$order->invoice_no,
-            entries: [
-                ['account_code' => $receivableAccount->code, 'debit' => (string) $amount, 'credit' => '0.00'],
-                ['account_code' => $revenueAccount->code, 'debit' => '0.00', 'credit' => (string) $amount],
-            ],
+            entries: $entries,
             createdBy: $order->created_by !== null ? (int) $order->created_by : null,
         );
     }

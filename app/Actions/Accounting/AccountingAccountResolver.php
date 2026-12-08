@@ -80,6 +80,7 @@ class AccountingAccountResolver
             'edc_clearing' => ['1030', 'asset'],
             'trade_receivable' => ['1100', 'asset'],
             'laundry_service_revenue' => ['4000', 'revenue'],
+            'sales_discount' => ['4050', 'revenue'],
             'payment_mdr_expense' => ['5500', 'expense'],
         ];
 

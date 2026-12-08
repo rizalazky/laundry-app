@@ -23,10 +23,10 @@ class GetBusinessPerformanceAnalytics
      * @return array{
      *   from: string,
      *   to: string,
-     *   summary: array{orders: int, completed_orders: int, turnover: string, average_order_value: string, expenses_total: string, promo_discount_total: string},
-     *   daily_trend: array<int, array{date: string, revenue: string, expenses: string}>,
+     *   summary: array{orders: int, completed_orders: int, gross_turnover: string, discount_total: string, turnover: string, average_order_value: string, expenses_total: string, manual_discount_total: string, membership_discount_total: string, promo_discount_total: string},
+     *   daily_trend: array<int, array{date: string, gross_revenue: string, revenue: string, expenses: string}>,
      *   promo_impact: array<int, array{promo_name: string, orders: int, discount_total: string}>,
-     *   outlets: array<int, array{branch_id: int, branch_name: string, orders: int, completed_orders: int, turnover: string, average_order_value: string}>,
+     *   outlets: array<int, array{branch_id: int, branch_name: string, orders: int, completed_orders: int, gross_turnover: string, discount_total: string, turnover: string, average_order_value: string}>,
      *   services: array<int, array{service_id: int, service_name: string, orders: int, quantity: string, gross_value: string}>,
      *   employees: array<int, array{user_id: int, employee_name: string, assigned_orders: int, production_stages: int, completed_stages: int, attendance_records: int, commission_earned: string}>
      * }
@@ -53,15 +53,22 @@ class GetBusinessPerformanceAnalytics
 
         $summary = (clone $orders)
             ->selectRaw('COUNT(*) as order_count')
-            ->selectRaw('SUM(orders.total) as turnover')
+            ->selectRaw('SUM(orders.subtotal) as gross_turnover')
+            ->selectRaw('SUM(orders.discount) as discount_total')
+            ->selectRaw('SUM(orders.total) as net_turnover')
             ->selectRaw("SUM(CASE WHEN orders.status = 'completed' THEN 1 ELSE 0 END) as completed_orders")
             ->first();
 
         $orderCount = (int) ($summary->order_count ?? 0);
-        $turnover = BigDecimal::of((string) ($summary->turnover ?? '0'));
+        $grossTurnover = BigDecimal::of((string) ($summary->gross_turnover ?? '0'));
+        $discountTotal = BigDecimal::of((string) ($summary->discount_total ?? '0'));
+        $turnover = BigDecimal::of((string) ($summary->net_turnover ?? '0'));
+        $manualDiscountTotal = BigDecimal::of((string) ((clone $orders)->sum('orders.manual_discount') ?: '0'));
+        $membershipDiscountTotal = BigDecimal::of((string) ((clone $orders)->sum('orders.membership_discount') ?: '0'));
 
         $revenueByDate = (clone $orders)
             ->selectRaw('DATE(orders.order_date) as report_date')
+            ->selectRaw('SUM(orders.subtotal) as gross_amount')
             ->selectRaw('SUM(orders.total) as amount')
             ->groupBy('report_date')
             ->get()
@@ -92,6 +99,7 @@ class GetBusinessPerformanceAnalytics
             ->sort()
             ->map(fn (string $date): array => [
                 'date' => $date,
+                'gross_revenue' => $this->money((string) ($revenueByDate->get($date)->gross_amount ?? '0')),
                 'revenue' => $this->money((string) ($revenueByDate->get($date)->amount ?? '0')),
                 'expenses' => $this->money((string) ($expensesByDate->get($date)->amount ?? '0')),
             ])
@@ -122,6 +130,8 @@ class GetBusinessPerformanceAnalytics
             ->where('branches.tenant_id', $tenantId)
             ->select('branches.id as branch_id', 'branches.name as branch_name')
             ->selectRaw('COUNT(orders.id) as order_count')
+            ->selectRaw('SUM(orders.subtotal) as gross_turnover')
+            ->selectRaw('SUM(orders.discount) as discount_total')
             ->selectRaw('SUM(orders.total) as turnover')
             ->selectRaw("SUM(CASE WHEN orders.status = 'completed' THEN 1 ELSE 0 END) as completed_orders")
             ->groupBy('branches.id', 'branches.name')
@@ -130,12 +140,16 @@ class GetBusinessPerformanceAnalytics
             ->map(function (object $row): array {
                 $count = (int) $row->order_count;
                 $amount = BigDecimal::of((string) $row->turnover);
+                $grossAmount = BigDecimal::of((string) $row->gross_turnover);
+                $discountAmount = BigDecimal::of((string) $row->discount_total);
 
                 return [
                     'branch_id' => (int) $row->branch_id,
                     'branch_name' => $row->branch_name,
                     'orders' => $count,
                     'completed_orders' => (int) $row->completed_orders,
+                    'gross_turnover' => $this->money((string) $grossAmount),
+                    'discount_total' => $this->money((string) $discountAmount),
                     'turnover' => $this->money((string) $amount),
                     'average_order_value' => $this->average((string) $amount, $count),
                 ];
@@ -243,9 +257,13 @@ class GetBusinessPerformanceAnalytics
             'summary' => [
                 'orders' => $orderCount,
                 'completed_orders' => (int) ($summary->completed_orders ?? 0),
+                'gross_turnover' => $this->money((string) $grossTurnover),
+                'discount_total' => $this->money((string) $discountTotal),
                 'turnover' => $this->money((string) $turnover),
                 'average_order_value' => $this->average((string) $turnover, $orderCount),
                 'expenses_total' => $this->money((string) $expensesTotal),
+                'manual_discount_total' => $this->money((string) $manualDiscountTotal),
+                'membership_discount_total' => $this->money((string) $membershipDiscountTotal),
                 'promo_discount_total' => $this->money((string) $promoDiscountTotal),
             ],
             'daily_trend' => $dailyTrend,
