@@ -53,6 +53,7 @@ class PermissionSeeder extends Seeder
             ['name' => 'Lihat Keuangan', 'slug' => 'finance.view', 'group' => 'Keuangan'],
             ['name' => 'Kelola Keuangan', 'slug' => 'finance.manage', 'group' => 'Keuangan'],
             ['name' => 'Ajukan Permintaan Kas Laci', 'slug' => 'cash_drawer_requests.create', 'group' => 'Keuangan'],
+            ['name' => 'Ajukan Setoran Kas', 'slug' => 'cash_settlements.request', 'group' => 'Keuangan'],
             ['name' => 'Lihat Investor', 'slug' => 'investors.view', 'group' => 'Keuangan'],
             ['name' => 'Kelola Investor dan Bagi Hasil', 'slug' => 'investors.manage', 'group' => 'Keuangan'],
         ];
