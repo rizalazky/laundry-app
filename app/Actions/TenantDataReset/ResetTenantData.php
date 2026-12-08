@@ -349,6 +349,13 @@ class ResetTenantData
 
     private function purgeOrderRecords(int $tenantId, array $orderIds, array &$deleted): void
     {
+        $deleted['mass_invoice_items'] = DB::table('mass_invoice_items')
+            ->where('tenant_id', $tenantId)
+            ->delete();
+        $deleted['mass_invoices'] = DB::table('mass_invoices')
+            ->where('tenant_id', $tenantId)
+            ->delete();
+
         if ($orderIds === []) {
             return;
         }
@@ -357,14 +364,6 @@ class ResetTenantData
             ->where('tenant_id', $tenantId)
             ->whereIn('order_id', $orderIds)
             ->pluck('provider_reference')
-            ->all();
-
-        $massInvoiceIds = DB::table('mass_invoice_items')
-            ->where('tenant_id', $tenantId)
-            ->whereIn('order_id', $orderIds)
-            ->pluck('mass_invoice_id')
-            ->unique()
-            ->values()
             ->all();
 
         $this->deleteWhereIn($deleted, 'order_package_items', 'order_id', $orderIds, $tenantId);
@@ -387,15 +386,6 @@ class ResetTenantData
         }
 
         $this->deleteWhereIn($deleted, 'order_gateway_payment_attempts', 'order_id', $orderIds, $tenantId);
-        $this->deleteWhereIn($deleted, 'mass_invoice_items', 'order_id', $orderIds, $tenantId);
-
-        if ($massInvoiceIds !== []) {
-            $deleted['mass_invoices'] = DB::table('mass_invoices')
-                ->where('tenant_id', $tenantId)
-                ->whereIn('id', $massInvoiceIds)
-                ->delete();
-        }
-
         $this->deleteWhereIn($deleted, 'order_packages', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'payments', 'order_id', $orderIds, $tenantId);
         $deleted['order_items'] = DB::table('order_items')
