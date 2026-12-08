@@ -535,7 +535,7 @@ class ResetTenantData
 
         foreach ($accountIds as $accountId) {
             $balance = $rows->get($accountId)?->balance ?? '0.00';
-            $balances[(string) $accountId] = (string) BigDecimal::of((string) $balance)->toScale(2, RoundingMode::HALF_UP);
+            $balances[(string) $accountId] = (string) BigDecimal::of((string) $balance)->toScale(2, RoundingMode::HalfUp);
         }
 
         return $balances;
