@@ -34,6 +34,7 @@ class CreateCashDepositRequest extends CreateRecord
                 targetCoaId: (int) $data['target_coa_id'],
                 amount: (string) $data['amount'],
                 referenceNumber: isset($data['reference_number']) ? (string) $data['reference_number'] : null,
+                referenceNumber: isset($data['reference_number']) ? (string) $data['reference_number'] : null,
                 notes: isset($data['notes']) ? (string) $data['notes'] : null,
             );
         } catch (DomainException $exception) {
