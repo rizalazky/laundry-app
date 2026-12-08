@@ -15,7 +15,7 @@ class CashDepositRequest extends Model
     public const STATUS_REJECTED = 'rejected';
 
     protected $fillable = [
-        'tenant_id', 'branch_id', 'requested_by', 'reviewed_by', 'target_bank_id', 'target_coa_id',
+        'tenant_id', 'branch_id', 'requested_by', 'reviewed_by', 'target_bank_id', 'target_coa_id', 'target_coa_id',
         'settlement_id', 'amount', 'verified_amount', 'notes', 'status',
         'review_note', 'reference_number', 'requested_at', 'reviewed_at',
     ];
@@ -48,6 +48,11 @@ class CashDepositRequest extends Model
     public function targetBank(): BelongsTo
     {
         return $this->belongsTo(BankAccount::class, 'target_bank_id');
+    }
+
+    public function targetAccount(): BelongsTo
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'target_coa_id');
     }
 
     public function targetAccount(): BelongsTo
