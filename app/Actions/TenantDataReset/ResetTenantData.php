@@ -15,6 +15,9 @@ use Brick\Math\Exception\RoundingNecessaryException;
 use Brick\Math\RoundingMode;
 use DomainException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 class ResetTenantData
 {
@@ -61,7 +64,10 @@ class ResetTenantData
             throw new DomainException('Hanya Owner aktif dengan izin finance.manage yang dapat menjalankan reset.');
         }
 
-        return DB::transaction(function () use ($actor, $tenantId, $scope, $openingBalances): TenantResetLog {
+        $photoFilesToDelete = [];
+
+        $resetLog = DB::transaction(function () use ($actor, $tenantId, $scope, $openingBalances, &$photoFilesToDelete): TenantResetLog {
+            $photoFilesToDelete = [];
             Tenant::withoutGlobalScope('tenant')
                 ->whereKey($tenantId)
                 ->lockForUpdate()
@@ -128,7 +134,7 @@ class ResetTenantData
             $this->reverseOrderLoyaltyPoints($tenantId, $orderIds, $scope);
             $this->releaseVoucherUsage($tenantId, $orderIds);
 
-            $this->purgeOrderRecords($tenantId, $orderIds, $deleted);
+            $this->purgeOrderRecords($tenantId, $orderIds, $deleted, $photoFilesToDelete);
 
             if ($scope === TenantResetLog::SCOPE_FULL_FINANCIALS) {
                 $this->purgeFinancialRecords($tenantId, $deleted);
@@ -170,6 +176,10 @@ class ResetTenantData
 
             return $resetLog->refresh();
         }, attempts: 3);
+
+        $this->deleteOrderItemPhotoFiles($photoFilesToDelete);
+
+        return $resetLog;
     }
 
     private function assertNoPendingOperations(int $tenantId, string $scope): void
@@ -372,7 +382,7 @@ class ResetTenantData
         }
     }
 
-    private function purgeOrderRecords(int $tenantId, array $orderIds, array &$deleted): void
+    private function purgeOrderRecords(int $tenantId, array $orderIds, array &$deleted, array &$photoFilesToDelete): void
     {
         $deleted['mass_invoice_items'] = DB::table('mass_invoice_items')
             ->where('tenant_id', $tenantId)
@@ -393,7 +403,20 @@ class ResetTenantData
 
         $this->deleteWhereIn($deleted, 'order_package_items', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'order_item_stage_assignments', 'order_id', $orderIds, $tenantId);
-        $this->deleteWhereIn($deleted, 'order_item_photos', 'order_id', $orderIds, $tenantId);
+        $photoFilesToDelete = DB::table('order_item_photos')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('order_id', $orderIds)
+            ->get(['disk', 'path', 'thumbnail_path'])
+            ->map(fn ($photo): array => [
+                'disk' => (string) $photo->disk,
+                'path' => (string) $photo->path,
+                'thumbnail_path' => $photo->thumbnail_path === null ? null : (string) $photo->thumbnail_path,
+            ])
+            ->all();
+        $deleted['order_item_photos'] = DB::table('order_item_photos')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('order_id', $orderIds)
+            ->delete();
         $this->deleteWhereIn($deleted, 'production_logs', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'commission_logs', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'courier_tasks', 'order_id', $orderIds, $tenantId);
@@ -417,6 +440,35 @@ class ResetTenantData
             ->whereIn('order_id', $orderIds)
             ->delete();
         $this->deleteWhereIn($deleted, 'orders', 'id', $orderIds, $tenantId);
+    }
+
+    /**
+     * Remove private order-item media only after the database reset commits.
+     *
+     * @param  list<array{disk: string, path: string, thumbnail_path: ?string}>  $files
+     */
+    private function deleteOrderItemPhotoFiles(array $files): void
+    {
+        foreach ($files as $file) {
+            try {
+                $disk = Storage::disk($file['disk']);
+
+                foreach ([$file['path'], $file['thumbnail_path']] as $path) {
+                    if ($path !== null && $path !== '' && $disk->exists($path) && ! $disk->delete($path)) {
+                        Log::warning('Tenant reset could not delete an order-item photo file.', [
+                            'disk' => $file['disk'],
+                            'path' => $path,
+                        ]);
+                    }
+                }
+            } catch (Throwable $exception) {
+                Log::warning('Tenant reset failed to clean up an order-item photo file.', [
+                    'disk' => $file['disk'],
+                    'path' => $file['path'],
+                    'exception' => $exception->getMessage(),
+                ]);
+            }
+        }
     }
 
     private function purgeOrderAdjustmentExpenses(int $tenantId, array $expenseIds, array &$deleted): void
