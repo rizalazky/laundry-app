@@ -34,10 +34,8 @@ return new class extends Migration
                 CREATE TRIGGER payments_prevent_delete
                 BEFORE DELETE ON payments
                 WHEN NOT EXISTS (
-                    SELECT 1
-                    FROM tenant_reset_authorizations AS authorizations
-                    JOIN orders ON orders.tenant_id = authorizations.tenant_id
-                    WHERE orders.id = OLD.order_id
+                    SELECT 1 FROM tenant_reset_authorizations
+                    WHERE tenant_id = OLD.tenant_id
                 )
                 BEGIN
                     SELECT RAISE(ABORT, 'Payment ledger entries cannot be deleted outside an authorized tenant reset.');
@@ -60,8 +58,10 @@ return new class extends Migration
                 CREATE TRIGGER order_items_prevent_delete
                 BEFORE DELETE ON order_items
                 WHEN NOT EXISTS (
-                    SELECT 1 FROM tenant_reset_authorizations
-                    WHERE tenant_id = OLD.tenant_id
+                    SELECT 1
+                    FROM tenant_reset_authorizations AS authorizations
+                    JOIN orders ON orders.tenant_id = authorizations.tenant_id
+                    WHERE orders.id = OLD.order_id
                 )
                 BEGIN
                     SELECT RAISE(ABORT, 'Order items cannot be deleted outside an authorized tenant reset.');
@@ -82,10 +82,8 @@ return new class extends Migration
                 FOR EACH ROW
                 BEGIN
                     IF NOT EXISTS (
-                        SELECT 1
-                        FROM tenant_reset_authorizations AS authorizations
-                        INNER JOIN orders ON orders.tenant_id = authorizations.tenant_id
-                        WHERE orders.id = OLD.order_id
+                        SELECT 1 FROM tenant_reset_authorizations
+                        WHERE tenant_id = OLD.tenant_id
                     ) THEN
                         SIGNAL SQLSTATE '45000'
                             SET MESSAGE_TEXT = 'Payment ledger entries cannot be deleted outside an authorized tenant reset.';
@@ -114,8 +112,10 @@ return new class extends Migration
                 FOR EACH ROW
                 BEGIN
                     IF NOT EXISTS (
-                        SELECT 1 FROM tenant_reset_authorizations
-                        WHERE tenant_id = OLD.tenant_id
+                        SELECT 1
+                        FROM tenant_reset_authorizations AS authorizations
+                        INNER JOIN orders ON orders.tenant_id = authorizations.tenant_id
+                        WHERE orders.id = OLD.order_id
                     ) THEN
                         SIGNAL SQLSTATE '45000'
                             SET MESSAGE_TEXT = 'Order items cannot be deleted outside an authorized tenant reset.';
