@@ -48,12 +48,16 @@ class ExpenseResource extends Resource
         $user = Auth::user();
 
         return $user !== null && $user->is_active && $user->tenant_id !== null
-            && $user->hasPermissionTo('finance.view');
+            && ($user->hasPermissionTo('finance.view') || $user->hasPermissionTo('expenses.create'));
     }
 
     public static function canCreate(): bool
     {
-        return Auth::user()?->hasPermissionTo('finance.manage') ?? false;
+        $user = Auth::user();
+
+        return $user !== null && ($user->role === 'tenant_owner'
+            ? $user->hasPermissionTo('finance.manage')
+            : $user->hasPermissionTo('expenses.create'));
     }
 
     public static function getEloquentQuery(): Builder
@@ -61,7 +65,7 @@ class ExpenseResource extends Resource
         $user = Auth::user();
         $query = parent::getEloquentQuery()
             ->where('tenant_id', $user?->tenant_id)
-            ->with(['branch', 'expenseAccount', 'bankAccount', 'creator']);
+            ->with(['branch', 'expenseAccount', 'bankAccount', 'creator', 'reviewer']);
 
         if ($user?->role !== 'tenant_owner') {
             $query->where('location_id', Filament::getTenant()?->getKey());
@@ -90,6 +94,11 @@ class ExpenseResource extends Resource
                             ->mapWithKeys(fn (Branch $branch): array => [
                                 $branch->getKey() => $branch->name.($branch->is_workshop ? ' (Workshop)' : ' (Outlet)'),
                             ])->all())
+                        ->default(fn (): ?int => Auth::user()?->role === 'tenant_owner'
+                            ? null
+                            : (int) Filament::getTenant()?->getKey())
+                        ->disabled(fn (): bool => Auth::user()?->role !== 'tenant_owner')
+                        ->dehydrated()
                         ->searchable()
                         ->required(),
                     Select::make('coa_id')
@@ -112,6 +121,8 @@ class ExpenseResource extends Resource
                             Expense::SOURCE_BANK => 'Rekening Bank',
                         ])
                         ->default(Expense::SOURCE_CASH)
+                        ->disabled(fn (): bool => Auth::user()?->role !== 'tenant_owner')
+                        ->dehydrated()
                         ->live()
                         ->required(),
                     Select::make('bank_account_id')
@@ -160,6 +171,21 @@ class ExpenseResource extends Resource
                 TextColumn::make('expenseAccount.name')->label('Kategori')->searchable(),
                 TextColumn::make('description')->label('Keterangan')->limit(50)->searchable(),
                 TextColumn::make('amount')->label('Nominal')->money('IDR')->sortable(),
+                TextColumn::make('status')->label('Status')->badge()
+                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                        Expense::STATUS_PENDING => 'Menunggu Persetujuan',
+                        Expense::STATUS_APPROVED => 'Disetujui',
+                        Expense::STATUS_REJECTED => 'Ditolak',
+                        default => $state,
+                    })
+                    ->color(fn (string $state): string => match ($state) {
+                        Expense::STATUS_PENDING => 'warning',
+                        Expense::STATUS_APPROVED => 'success',
+                        Expense::STATUS_REJECTED => 'danger',
+                        default => 'gray',
+                    }),
+                TextColumn::make('reviewer.name')->label('Diproses Oleh')->placeholder('—'),
+                TextColumn::make('rejection_note')->label('Alasan Penolakan')->limit(40)->placeholder('—'),
                 TextColumn::make('payment_source_type')->label('Dibayar Dari')->badge()
                     ->formatStateUsing(fn (string $state): string => $state === Expense::SOURCE_BANK ? 'Rekening Bank' : 'Kas Laci')
                     ->color(fn (string $state): string => $state === Expense::SOURCE_BANK ? 'info' : 'success'),
@@ -167,6 +193,11 @@ class ExpenseResource extends Resource
                 TextColumn::make('creator.name')->label('Dicatat Oleh')->placeholder('System'),
             ])
             ->filters([
+                SelectFilter::make('status')->label('Status')->options([
+                    Expense::STATUS_PENDING => 'Menunggu Persetujuan',
+                    Expense::STATUS_APPROVED => 'Disetujui',
+                    Expense::STATUS_REJECTED => 'Ditolak',
+                ]),
                 SelectFilter::make('payment_source_type')->label('Sumber Pembayaran')->options([
                     Expense::SOURCE_CASH => 'Kas Laci Cabang',
                     Expense::SOURCE_BANK => 'Rekening Bank',
