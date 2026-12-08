@@ -489,4 +489,40 @@ class BusinessPerformanceAnalyticsTest extends TestCase
         $this->assertSame('5000.00', $branchAAnalytics['promo_impact'][0]['discount_total']);
     }
 
+    public function test_membership_manual_and_promo_discounts_are_reported_separately(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $customer = Customer::factory()->for($tenant)->create();
+
+        Order::factory()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'customer_id' => $customer->id,
+            'order_date' => '2026-11-10 09:00:00',
+            'subtotal' => '30000.00',
+            'discount' => '3000.00',
+            'manual_discount' => '800.00',
+            'membership_discount' => '1200.00',
+            'promo_discount' => '1000.00',
+            'total' => '27000.00',
+        ]);
+
+        $this->actingAs($owner);
+
+        $analytics = app(GetBusinessPerformanceAnalytics::class)->handle(
+            $tenant->id,
+            CarbonImmutable::parse('2026-11-01 00:00:00'),
+            CarbonImmutable::parse('2026-11-30 23:59:59'),
+        );
+
+        $this->assertSame('30000.00', $analytics['summary']['gross_turnover']);
+        $this->assertSame('3000.00', $analytics['summary']['discount_total']);
+        $this->assertSame('1200.00', $analytics['summary']['membership_discount_total']);
+        $this->assertSame('1000.00', $analytics['summary']['promo_discount_total']);
+        $this->assertSame('800.00', $analytics['summary']['manual_discount_total']);
+        $this->assertSame('27000.00', $analytics['summary']['turnover']);
+    }
+
 }
