@@ -201,9 +201,16 @@ class OrderAdjustmentResource extends Resource
                     ->schema([
                         Select::make('expense_account_id')->label('Akun Beban Kompensasi')
                             ->options(fn (): array => ChartOfAccount::query()
-                                ->where('account_type', 'expense')->where('is_active', true)->orderBy('code')->get()
+                                ->with('parent:id,code,name')
+                                ->where('account_type', 'expense')
+                                ->where('is_active', true)
+                                ->where('is_group', false)
+                                ->orderBy('code')
+                                ->get()
                                 ->mapWithKeys(fn (ChartOfAccount $account): array => [
-                                    $account->id => $account->code.' — '.$account->name,
+                                    $account->id => ($account->parent
+                                        ? $account->parent->code.' — '.$account->parent->name.' / '
+                                        : '').$account->code.' — '.$account->name,
                                 ])->all())
                             ->searchable()->native(false)->required(),
                         Select::make('payment_source_type')->label('Sumber Dana')
