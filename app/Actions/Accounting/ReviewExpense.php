@@ -134,7 +134,7 @@ class ReviewExpense
                 'rejection_note' => $note,
             ])->save();
 
-            return $expense->refresh()->load(['branch', 'expenseAccount', 'creator', 'approver']);
+            return $expense->refresh()->load(['branch', 'expenseAccount', 'creator', 'reviewer']);
         });
     }
 
