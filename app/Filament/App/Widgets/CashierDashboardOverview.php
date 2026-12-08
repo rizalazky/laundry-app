@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Filament\App\Pages\PointOfSale;
 use App\Filament\App\Resources\Attendances\AttendanceResource;
 use App\Filament\App\Resources\CashDrawerRequests\CashDrawerRequestResource;
+use App\Filament\App\Resources\CashDepositRequests\CashDepositRequestResource;
 use App\Filament\App\Resources\Customers\CustomerResource;
 use App\Filament\App\Resources\Orders\OrderResource;
 use App\Models\Attendance;
@@ -109,10 +110,20 @@ class CashierDashboardOverview extends Widget
 
         if (CashDrawerRequestResource::canAccess()) {
             $shortcuts[] = [
-                'label' => 'Permintaan Kas',
-                'description' => 'Ajukan dana kas laci',
+                'label' => 'Permintaan Kas Laci',
+                'description' => 'Ajukan tambahan dana ke laci',
                 'url' => CashDrawerRequestResource::getUrl('index'),
-                'icon' => 'heroicon-o-banknotes',
+                'icon' => 'heroicon-o-wallet',
+                'primary' => false,
+            ];
+        }
+
+        if (CashDepositRequestResource::canAccess()) {
+            $shortcuts[] = [
+                'label' => 'Setoran Kas Laci',
+                'description' => 'Ajukan setoran uang tunai ke bank',
+                'url' => CashDepositRequestResource::getUrl('index'),
+                'icon' => 'heroicon-o-building-library',
                 'primary' => false,
             ];
         }
