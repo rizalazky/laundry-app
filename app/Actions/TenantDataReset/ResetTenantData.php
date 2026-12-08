@@ -442,6 +442,10 @@ class ResetTenantData
             ->delete();
         $this->deleteWhereIn($deleted, 'order_cancellation_requests', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'order_adjustments', 'order_id', $orderIds, $tenantId);
+        $deleted['loyalty_point_lots'] = DB::table('loyalty_point_lots')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('transaction_id', $orderIds)
+            ->delete();
         $this->deleteWhereIn($deleted, 'point_logs', 'transaction_id', $orderIds, $tenantId);
 
         if ($attemptReferences !== []) {
