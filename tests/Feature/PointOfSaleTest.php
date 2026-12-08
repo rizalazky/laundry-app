@@ -130,7 +130,7 @@ class PointOfSaleTest extends TestCase
         $this->assertNotNull($page->get('lastCreatedOrderId'));
     }
 
-    public function test_pos_requires_a_customer_and_keeps_service_catalog_hidden_until_search_is_opened(): void
+    public function test_pos_requires_a_customer_and_shows_service_catalog_immediately_after_customer_selection(): void
     {
         $this->actAsCashier();
 
@@ -143,9 +143,8 @@ class PointOfSaleTest extends TestCase
             ->assertDontSee('Tahapan checkout')
             ->assertDontSee('Cuci Kiloan')
             ->call('selectCustomer', $this->customer->id)
-            ->assertSee('Cari layanan...')
-            ->assertDontSee('Cuci Kiloan')
-            ->set('serviceSearchOpen', true)
+            ->assertSee('Filter nama layanan...')
+            ->assertSee('Cuci Kiloan')
             ->set('serviceSearch', 'Cuci')
             ->assertSee('Cuci Kiloan')
             ->call('beginAddService', $this->service->id)
@@ -175,8 +174,8 @@ class PointOfSaleTest extends TestCase
         $page = Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->assertSee('data-pos-cart-summary', false)
-            ->assertSee('fixed inset-x-0 bottom-0', false)
-            ->assertSee('class="w-full px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6"', false)
+            ->assertSee('sticky bottom-3 z-20', false)
+            ->assertDontSee('fixed inset-x-0 bottom-0', false)
             ->assertDontSee('aria-label="Hapus ', false)
             ->call('addToCart', $this->service->id);
 
@@ -404,11 +403,8 @@ class PointOfSaleTest extends TestCase
             ])
             ->assertHasNoErrors()
             ->assertSet('customerId', Customer::query()->where('name', 'Pelanggan Walk In')->value('id'))
-            ->assertSee('Cari layanan...')
-            ->assertDontSee('Cuci Kiloan')
-            ->set('serviceSearchOpen', true)
-            ->set('serviceSearch', 'Cuci')
-            ->assertSee('Cuci Kiloan');
+            ->assertSee('Filter nama layanan...')
+            ->assertSee($this->service->name);
 
         $this->assertDatabaseHas('customers', [
             'tenant_id' => $this->tenant->id,
@@ -506,9 +502,6 @@ class PointOfSaleTest extends TestCase
 
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
-            ->assertDontSee($this->service->name)
-            ->set('serviceSearchOpen', true)
-            ->set('serviceSearch', 'Cuci')
             ->assertSee($this->service->name)
             ->assertDontSee($inactive->name)
             ->assertDontSee($foreign->name);
