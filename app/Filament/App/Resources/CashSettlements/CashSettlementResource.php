@@ -53,7 +53,7 @@ class CashSettlementResource extends Resource
         $user = Auth::user();
         $query = parent::getEloquentQuery()
             ->where('tenant_id', $user?->tenant_id)
-            ->with(['branch', 'targetBank', 'edcMachine', 'creator']);
+            ->with(['branch', 'targetBank', 'targetAccount', 'edcMachine', 'creator']);
 
         if ($user?->role !== 'tenant_owner') {
             $query->where('branch_id', \Filament\Facades\Filament::getTenant()?->getKey());
@@ -197,7 +197,8 @@ class CashSettlementResource extends Resource
                 TextColumn::make('gross_amount')->label('Gross')->money('IDR'),
                 TextColumn::make('mdr_amount')->label('MDR')->money('IDR'),
                 TextColumn::make('net_amount')->label('Net Diterima')->money('IDR'),
-                TextColumn::make('targetBank.bank_name')->label('Bank Tujuan'),
+                TextColumn::make('targetAccount.name')->label('Akun Tujuan')->placeholder('—'),
+                TextColumn::make('targetBank.bank_name')->label('Rekening Bank')->placeholder('—'),
                 TextColumn::make('edcMachine.terminal_name')->label('Terminal')->placeholder('—'),
                 TextColumn::make('reference_number')->label('Referensi')->searchable(),
                 TextColumn::make('creator.name')->label('Dicatat Oleh')->placeholder('System'),
