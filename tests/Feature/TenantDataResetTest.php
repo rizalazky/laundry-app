@@ -50,6 +50,32 @@ class TenantDataResetTest extends TestCase
             'note' => 'Initial status',
             'created_at' => now(),
         ]);
+        $loyaltyRuleId = DB::table('loyalty_point_rules')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'name' => 'Test loyalty rule',
+            'target_type' => 'transaction',
+            'member_tier_id' => null,
+            'amount_step' => '10000.00',
+            'points_per_step' => 1,
+            'starts_at' => now()->subDay(),
+            'ends_at' => now()->addDay(),
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $loyaltyLotId = DB::table('loyalty_point_lots')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'customer_id' => $order->customer_id,
+            'loyalty_point_rule_id' => $loyaltyRuleId,
+            'transaction_id' => $order->id,
+            'points_awarded' => 5,
+            'points_remaining' => 5,
+            'expires_at' => now()->addYear(),
+            'expired_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
         $photoPath = 'order-item-photos/'.$tenant->id.'/'.$order->id.'/'.$item->id.'/photo.webp';
         $thumbnailPath = 'order-item-photos/'.$tenant->id.'/'.$order->id.'/'.$item->id.'/photo.thumb.webp';
 
@@ -96,6 +122,7 @@ class TenantDataResetTest extends TestCase
         $this->assertDatabaseMissing('order_items', ['id' => $item->id]);
         $this->assertDatabaseMissing('order_item_progress', ['id' => $progressId]);
         $this->assertDatabaseMissing('order_item_status_logs', ['id' => $statusLogId]);
+        $this->assertDatabaseMissing('loyalty_point_lots', ['id' => $loyaltyLotId]);
         $this->assertDatabaseMissing('order_item_photos', ['id' => $photo->id]);
         Storage::disk('local')->assertMissing($photoPath);
         Storage::disk('local')->assertMissing($thumbnailPath);
