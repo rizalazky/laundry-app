@@ -110,10 +110,10 @@ class TenantDataReset extends Page implements HasSchemas
                     ->columns(2),
 
                 Section::make('Saldo awal kas, bank & clearing')
-                    ->description('Isi saldo aktual yang benar-benar masih tersedia setelah seluruh transaksi dan jurnal direset. Saldo akan dicatat sebagai jurnal pembukaan yang seimbang.')
+                    ->description('Isi saldo aktual kas, bank, QRIS, dan akun clearing yang benar-benar masih tersedia setelah transaksi dan jurnal direset. Saldo dicatat sebagai jurnal pembukaan yang seimbang.')
                     ->schema([
                         Repeater::make('openingBalances')
-                            ->label('Saldo aktual per akun')
+                            ->label('Saldo aktual per akun kas/bank/clearing')
                             ->schema([
                                 Select::make('coa_id')
                                     ->label('Akun kas/bank/clearing')
