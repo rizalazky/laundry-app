@@ -2,6 +2,7 @@
 
 namespace App\Filament\Owner\Pages;
 
+use App\Actions\Accounting\EnsureDefaultChartOfAccounts;
 use App\Actions\TenantDataReset\ResetTenantData;
 use App\Models\TenantResetLog;
 use App\Models\User;
@@ -69,6 +70,11 @@ class TenantDataReset extends Page implements HasSchemas
     public function mount(): void
     {
         abort_unless(static::canAccess(), 403);
+
+        $actor = static::authenticatedActor();
+        abort_unless($actor !== null && $actor->tenant_id !== null, 403);
+
+        app(EnsureDefaultChartOfAccounts::class)->handle((int) $actor->tenant_id);
 
         $this->form->fill([
             'scope' => TenantResetLog::SCOPE_TRANSACTIONS_ONLY,
