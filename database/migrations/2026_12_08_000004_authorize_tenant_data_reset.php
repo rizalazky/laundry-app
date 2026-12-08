@@ -12,7 +12,11 @@ return new class extends Migration
         Schema::create('tenant_reset_authorizations', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('tenant_id')->constrained()->restrictOnDelete();
-            $table->foreignId('executed_by')->constrained('users')->restrictOnDelete();
+            $table->unsignedBigInteger('executed_by');
+            $table->foreign(['executed_by', 'tenant_id'], 'tenant_reset_authorizations_actor_tenant_fk')
+                ->references(['id', 'tenant_id'])
+                ->on('users')
+                ->restrictOnDelete();
             $table->string('reset_scope', 32);
             $table->timestamp('created_at');
 
