@@ -133,7 +133,7 @@ class ExpenseApprovalWorkflowTest extends TestCase
             ['name' => 'Ajukan Pengeluaran Biaya', 'group' => 'Keuangan'],
         );
 
-        RolePermission::query()->create([
+        RolePermission::query()->firstOrCreate([
             'tenant_id' => $tenant->getKey(),
             'role' => 'cashier',
             'permission_id' => $permission->getKey(),
