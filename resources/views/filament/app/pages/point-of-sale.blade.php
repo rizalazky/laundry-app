@@ -110,8 +110,6 @@
                     </x-filament::section>
                 </div>
 
-                </div>
-
                 @if ($selectedServiceId !== null)
                     @php($editingService = $this->serviceForEditor())
                     @if ($editingService)
