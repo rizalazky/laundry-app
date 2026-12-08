@@ -2,13 +2,13 @@
     @php
         $analytics = $this->getAnalytics();
         $hasError = isset($analytics['error']);
-        $summary = $analytics['summary'] ?? ['orders' => 0, 'completed_orders' => 0, 'turnover' => '0.00', 'average_order_value' => '0.00', 'expenses_total' => '0.00', 'promo_discount_total' => '0.00'];
+        $summary = $analytics['summary'] ?? ['orders' => 0, 'completed_orders' => 0, 'gross_turnover' => '0.00', 'discount_total' => '0.00', 'turnover' => '0.00', 'average_order_value' => '0.00', 'expenses_total' => '0.00', 'manual_discount_total' => '0.00', 'membership_discount_total' => '0.00', 'promo_discount_total' => '0.00'];
         $outlets = $analytics['outlets'] ?? [];
         $services = $analytics['services'] ?? [];
         $employees = $analytics['employees'] ?? [];
         $dailyTrend = $analytics['daily_trend'] ?? [];
         $promoImpact = $analytics['promo_impact'] ?? [];
-        $maxDailyAmount = max(1, (float) collect($dailyTrend)->max(fn ($row) => max((float) $row['revenue'], (float) $row['expenses'])));
+        $maxDailyAmount = max(1, (float) collect($dailyTrend)->max(fn ($row) => max((float) $row['gross_revenue'], (float) $row['expenses'])));
         $maxPromoDiscount = max(1, (float) collect($promoImpact)->max(fn ($row) => (float) $row['discount_total']));
         $maxOutletTurnover = max(1, (float) collect($outlets)->max(fn ($row) => (float) $row['turnover']));
         $maxServiceValue = max(1, (float) collect($services)->max(fn ($row) => (float) $row['gross_value']));
@@ -100,9 +100,19 @@
         @else
             <div class="business-performance__metrics">
                 <div class="business-performance__metric">
-                    <span>Total omzet pesanan</span>
+                    <span>Omzet kotor</span>
+                    <strong>{{ $this->formatMoney($summary['gross_turnover']) }}</strong>
+                    <small>Subtotal sebelum diskon</small>
+                </div>
+                <div class="business-performance__metric">
+                    <span>Total diskon</span>
+                    <strong>{{ $this->formatMoney($summary['discount_total']) }}</strong>
+                    <small>Member {{ $this->formatMoney($summary['membership_discount_total']) }} · Promo {{ $this->formatMoney($summary['promo_discount_total']) }} · Manual {{ $this->formatMoney($summary['manual_discount_total']) }}</small>
+                </div>
+                <div class="business-performance__metric">
+                    <span>Omzet bersih</span>
                     <strong>{{ $this->formatMoney($summary['turnover']) }}</strong>
-                    <small>Bukan jumlah pembayaran yang diterima</small>
+                    <small>Omzet kotor dikurangi diskon</small>
                 </div>
                 <div class="business-performance__metric">
                     <span>Total pesanan</span>
@@ -134,13 +144,17 @@
             <div class="business-performance__grid">
                 <x-filament::section>
                     <h3 class="business-performance__section-title">Tren omzet & pengeluaran</h3>
-                    <p class="business-performance__section-note">Perbandingan omzet order non-batal dan pengeluaran berdasarkan tanggal pencatatan.</p>
+                    <p class="business-performance__section-note">Perbandingan omzet kotor, omzet bersih, dan pengeluaran berdasarkan tanggal order/pencatatan.</p>
                     @forelse ($dailyTrend as $day)
                         <div class="business-performance__chart-row">
                             <span class="business-performance__chart-label">{{ \Illuminate\Support\Carbon::parse($day['date'])->format('d M') }}</span>
                             <div class="business-performance__chart-bars">
                                 <div class="business-performance__chart-value">
-                                    <span class="business-performance__track"><span class="business-performance__fill" style="display:block;width: {{ min(100, ((float) $day['revenue'] / $maxDailyAmount) * 100) }}%"></span></span>
+                                    <span class="business-performance__track"><span class="business-performance__fill" style="display:block;width: {{ min(100, ((float) $day['gross_revenue'] / $maxDailyAmount) * 100) }}%"></span></span>
+                                    <strong>{{ $this->formatMoney($day['gross_revenue']) }}</strong>
+                                </div>
+                                <div class="business-performance__chart-value">
+                                    <span class="business-performance__track"><span class="business-performance__fill" style="display:block;width: {{ min(100, ((float) $day['revenue'] / $maxDailyAmount) * 100) }}%;opacity:.55"></span></span>
                                     <strong>{{ $this->formatMoney($day['revenue']) }}</strong>
                                 </div>
                                 <div class="business-performance__chart-value">
@@ -153,7 +167,8 @@
                         <div class="business-performance__empty">Belum ada omzet atau pengeluaran pada periode ini.</div>
                     @endforelse
                     <div class="business-performance__legend">
-                        <span>Omzet pesanan</span>
+                        <span>Omzet kotor</span>
+                        <span>Omzet bersih</span>
                         <span>Pengeluaran</span>
                     </div>
                 </x-filament::section>
@@ -191,7 +206,7 @@
                             <div>
                                 <div class="business-performance__bar-head">
                                     <span>{{ $outlet['branch_name'] }}</span>
-                                    <strong>{{ $this->formatMoney($outlet['turnover']) }}</strong>
+                                    <strong>{{ $this->formatMoney($outlet['gross_turnover']) }}</strong>
                                 </div>
                                 <div class="business-performance__track">
                                     <div class="business-performance__fill" style="width: {{ min(100, ((float) $outlet['turnover'] / $maxOutletTurnover) * 100) }}%"></div>
@@ -199,7 +214,9 @@
                                 <div class="business-performance__legend">
                                     <span>{{ number_format($outlet['orders'], 0, ',', '.') }} pesanan</span>
                                     <span>{{ number_format($outlet['completed_orders'], 0, ',', '.') }} selesai</span>
-                                    <span>Rata-rata {{ $this->formatMoney($outlet['average_order_value']) }}</span>
+                                    <span>Diskon {{ $this->formatMoney($outlet['discount_total']) }}</span>
+                                    <span>Net {{ $this->formatMoney($outlet['turnover']) }}</span>
+                                    <span>Rata-rata net {{ $this->formatMoney($outlet['average_order_value']) }}</span>
                                 </div>
                             </div>
                         </div>
