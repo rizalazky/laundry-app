@@ -42,6 +42,7 @@ class DefaultRolePermissionService
             'reports.view',
             'cash_drawer_requests.create',
             'expenses.create',
+            'expenses.create',
             'cash_settlements.request',
         ],
         'cashier' => [
@@ -57,6 +58,7 @@ class DefaultRolePermissionService
             'loyalty.view',
             'services.view',
             'cash_drawer_requests.create',
+            'expenses.create',
             'cash_settlements.request',
         ],
         'operator' => [
