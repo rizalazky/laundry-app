@@ -11,8 +11,8 @@ return new class extends Migration
         Schema::table('expenses', function (Blueprint $table): void {
             $table->string('status', 20)->default('approved')->after('amount');
             $table->foreignId('reviewed_by')->nullable()->after('created_by')->constrained('users')->nullOnDelete();
-            $table->timestamp('reviewed_at')->nullable()->after('approved_by');
-            $table->text('rejection_note')->nullable()->after('approved_at');
+            $table->timestamp('reviewed_at')->nullable()->after('reviewed_by');
+            $table->text('rejection_note')->nullable()->after('reviewed_at');
             $table->index(['tenant_id', 'status', 'spent_at'], 'expenses_tenant_status_date_index');
         });
     }
@@ -21,8 +21,8 @@ return new class extends Migration
     {
         Schema::table('expenses', function (Blueprint $table): void {
             $table->dropIndex('expenses_tenant_status_date_index');
-            $table->dropConstrainedForeignId('approved_by');
-            $table->dropColumn(['status', 'approved_at', 'rejection_note']);
+            $table->dropConstrainedForeignId('reviewed_by');
+            $table->dropColumn(['status', 'reviewed_at', 'rejection_note']);
         });
     }
 };
