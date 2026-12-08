@@ -270,6 +270,10 @@ class RecordFinancialSettlement
                 if ($targetAccount === null
                     || $targetAccount->account_type !== 'asset'
                     || $targetAccount->getKey() === $clearingAccount->getKey()) {
+                    if ($targetCoaId === null) {
+                        throw new DomainException('Akun Kas/EDC Clearing dan rekening bank harus tersedia, aktif, serta bertipe aset.');
+                    }
+
                     throw new DomainException('Akun tujuan harus berupa akun aset aktif milik tenant, berupa Kas Besar Tenant atau COA rekening bank aktif.');
                 }
 
