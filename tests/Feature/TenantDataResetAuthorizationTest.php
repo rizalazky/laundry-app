@@ -67,9 +67,19 @@ class TenantDataResetAuthorizationTest extends TestCase
         [$tenant, $order] = $this->makeCompletedOrder();
         [$foreignTenant, $foreignOrder] = $this->makeCompletedOrder();
 
+        $service = Service::factory()->for($tenant)->create();
+        $item = OrderItem::factory()->for($order)->for($service)->create([
+            'order_id' => $order->id,
+            'service_id' => $service->id,
+        ]);
+        $payment = Payment::factory()->for($order)->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $order->branch_id,
+            'order_id' => $order->id,
+        ]);
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 
-        DB::transaction(function () use ($tenant, $owner, $order): void {
+        DB::transaction(function () use ($tenant, $owner, $order, $item, $payment): void {
             DB::table('tenant_reset_authorizations')->insert([
                 'tenant_id' => $tenant->id,
                 'executed_by' => $owner->id,
@@ -77,12 +87,21 @@ class TenantDataResetAuthorizationTest extends TestCase
                 'created_at' => now(),
             ]);
 
+            DB::table('payments')->where('id', $payment->id)->delete();
+            DB::table('order_items')->where('id', $item->id)->delete();
             DB::table('orders')
                 ->where('tenant_id', $tenant->id)
                 ->where('id', $order->id)
                 ->delete();
+
+            DB::table('tenant_reset_authorizations')
+                ->where('tenant_id', $tenant->id)
+                ->where('executed_by', $owner->id)
+                ->delete();
         });
 
+        $this->assertDatabaseMissing('payments', ['id' => $payment->id]);
+        $this->assertDatabaseMissing('order_items', ['id' => $item->id]);
         $this->assertDatabaseMissing('orders', ['tenant_id' => $tenant->id, 'id' => $order->id]);
 
         DB::table('tenant_reset_authorizations')->insert([
