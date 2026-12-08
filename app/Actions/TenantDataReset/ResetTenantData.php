@@ -483,7 +483,7 @@ class ResetTenantData
         }
 
         sort($allowedIds);
-        $providedIds = array_keys($normalized);
+        $providedIds = array_map('strval', array_keys($normalized));
         sort($providedIds);
 
         if ($allowedIds !== $providedIds) {
