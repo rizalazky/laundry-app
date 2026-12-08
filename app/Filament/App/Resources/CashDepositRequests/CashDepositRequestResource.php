@@ -6,6 +6,7 @@ use App\Actions\Accounting\GetFinancialClearingBalance;
 use App\Filament\App\Resources\CashDepositRequests\Pages\CreateCashDepositRequest;
 use App\Filament\App\Resources\CashDepositRequests\Pages\ListCashDepositRequests;
 use App\Models\Branch;
+use App\Models\ChartOfAccount;
 use App\Models\CashDepositRequest;
 use App\Models\CashSettlement;
 use Filament\Facades\Filament;
@@ -56,7 +57,7 @@ class CashDepositRequestResource extends Resource
         return parent::getEloquentQuery()
             ->where('tenant_id', $user?->tenant_id)
             ->where('branch_id', \Filament\Facades\Filament::getTenant()?->getKey())
-            ->with(['branch', 'requester', 'reviewer', 'targetBank', 'settlement'])
+            ->with(['branch', 'requester', 'reviewer', 'targetAccount', 'settlement'])
             ->latest('requested_at');
     }
 
@@ -64,7 +65,7 @@ class CashDepositRequestResource extends Resource
     {
         return $schema->components([
             Section::make('Setoran Kas Laci')
-                ->description('Ajukan nominal setoran kas yang akan diserahkan ke rekening bank tenant. Jurnal dibuat setelah owner memverifikasi dan menyetujui pengajuan.')
+                ->description('Pilih akun tempat uang sudah disetorkan atau diserahkan. Owner akan memverifikasi pengajuan sebelum settlement dan jurnal dibuat.')
                 ->columns(2)
                 ->schema([
                     Placeholder::make('available_cash_balance')
@@ -94,6 +95,26 @@ class CashDepositRequestResource extends Resource
                             }
                         })
                         ->columnSpanFull(),
+                    Select::make('target_coa_id')
+                        ->label('Akun Tujuan')
+                        ->helperText('Pilih rekening bank yang menerima setoran atau Kas Besar Tenant (COA 1000).')
+                        ->options(fn (): array => ChartOfAccount::query()
+                            ->where('tenant_id', Auth::user()?->tenant_id)
+                            ->where('is_active', true)
+                            ->where('is_group', false)
+                            ->where('account_type', 'asset')
+                            ->whereNull('branch_id')
+                            ->where(function (Builder $query): void {
+                                $query->where('code', '1000')
+                                    ->orWhereHas('bankAccounts', fn (Builder $bankQuery) => $bankQuery->where('is_active', true));
+                            })
+                            ->with('bankAccounts')
+                            ->orderBy('code')
+                            ->get()
+                            ->mapWithKeys(fn (ChartOfAccount $account): array => [
+                                $account->getKey() => $account->code.' — '.$account->name.($account->code === '1000' ? ' (Kas Besar Tenant)' : ''),
+                            ])->all())
+                        ->searchable()->native(false)->required(),
                     TextInput::make('amount')
                         ->label('Nominal Setoran')
                         ->helperText('Masukkan jumlah uang tunai yang benar-benar akan disetorkan. Owner akan memverifikasi nominal sebelum jurnal dibuat.')
@@ -111,6 +132,7 @@ class CashDepositRequestResource extends Resource
         return $table
             ->columns([
                 TextColumn::make('requested_at')->label('Tanggal Pengajuan')->dateTime('d M Y H:i')->sortable(),
+                TextColumn::make('targetAccount.name')->label('Akun Tujuan')->placeholder('—'),
                 TextColumn::make('amount')->label('Diajukan')->money('IDR')->sortable(),
                 TextColumn::make('verified_amount')->label('Diverifikasi')->money('IDR')->placeholder('—'),
                 TextColumn::make('notes')->label('Catatan')->limit(50)->placeholder('—'),
