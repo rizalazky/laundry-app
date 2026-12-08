@@ -98,12 +98,12 @@ class ReviewExpense
 
             $expense->forceFill([
                 'status' => Expense::STATUS_APPROVED,
-                'approved_by' => $actor->getKey(),
-                'approved_at' => now(),
+                'reviewed_by' => $actor->getKey(),
+                'reviewed_at' => now(),
                 'rejection_note' => null,
             ])->save();
 
-            return $expense->refresh()->load(['branch', 'expenseAccount', 'creator', 'approver']);
+            return $expense->refresh()->load(['branch', 'expenseAccount', 'creator', 'reviewer']);
         });
     }
 
@@ -129,8 +129,8 @@ class ReviewExpense
 
             $expense->forceFill([
                 'status' => Expense::STATUS_REJECTED,
-                'approved_by' => $actor->getKey(),
-                'approved_at' => now(),
+                'reviewed_by' => $actor->getKey(),
+                'reviewed_at' => now(),
                 'rejection_note' => $note,
             ])->save();
 
