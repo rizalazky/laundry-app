@@ -51,7 +51,6 @@ class TenantDataResetAuthorizationTest extends TestCase
         [$tenant, $order] = $this->makeCompletedOrder();
         $service = Service::factory()->for($tenant)->create();
         $item = OrderItem::factory()->for($order)->for($service)->create([
-            'tenant_id' => $tenant->id,
             'order_id' => $order->id,
             'service_id' => $service->id,
         ]);
@@ -59,7 +58,6 @@ class TenantDataResetAuthorizationTest extends TestCase
         $this->expectException(QueryException::class);
 
         DB::table('order_items')
-            ->where('tenant_id', $tenant->id)
             ->where('id', $item->id)
             ->delete();
     }
