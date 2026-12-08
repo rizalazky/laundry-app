@@ -90,6 +90,8 @@ class DashboardFinancialSummaryTest extends TestCase
             'customer_id' => $customer->id,
             'order_date' => now(),
             'status' => OrderStatus::Received,
+            'subtotal' => '20000.00',
+            'discount' => '0.00',
             'total' => '20000.00',
             'paid_amount' => '0.00',
         ]);
@@ -100,6 +102,8 @@ class DashboardFinancialSummaryTest extends TestCase
             'customer_id' => $customer->id,
             'order_date' => now(),
             'status' => OrderStatus::Received,
+            'subtotal' => '90000.00',
+            'discount' => '0.00',
             'total' => '90000.00',
             'paid_amount' => '0.00',
         ]);
