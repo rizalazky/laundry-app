@@ -96,8 +96,8 @@ class CashDrawerRequestResource extends Resource
                         CashDrawerRequest::STATUS_FULFILLED => 'success',
                         default => 'gray',
                     }),
-                TextColumn::make('review_note')->label('Catatan Owner')->limit(40)->placeholder('—'),
-                TextColumn::make('reference_number')->label('Bukti Realisasi')->placeholder('—'),
+                TextColumn::make('review_note')->label('Catatan Owner')->limit(40)->placeholder('—')->visibleFrom('md'),
+                TextColumn::make('reference_number')->label('Bukti Realisasi')->placeholder('—')->visibleFrom('md'),
             ])
             ->filters([
                 SelectFilter::make('status')->options([
@@ -106,7 +106,8 @@ class CashDrawerRequestResource extends Resource
                     CashDrawerRequest::STATUS_REJECTED => 'Ditolak',
                     CashDrawerRequest::STATUS_FULFILLED => 'Direalisasikan',
                 ]),
-            ]);
+            ])
+            ->stackedOnMobile();
     }
 
     public static function getPages(): array
