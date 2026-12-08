@@ -31,7 +31,7 @@ class RecordFinancialSettlement
         int $tenantId,
         int $branchId,
         string $sourceType,
-        int $targetBankId,
+        ?int $targetBankId,
         string|int $grossAmount,
         string|int $mdrAmount,
         string|int $netAmount,
