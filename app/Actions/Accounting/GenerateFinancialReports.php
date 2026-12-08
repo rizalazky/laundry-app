@@ -137,6 +137,8 @@ class GenerateFinancialReports
      *   to: string,
      *   revenue_accounts: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
      *   expense_accounts: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
+     *   gross_revenue: string,
+     *   sales_discount_total: string,
      *   total_revenue: string,
      *   total_expenses: string,
      *   net_income: string
@@ -169,11 +171,38 @@ class GenerateFinancialReports
         $totalRevenue = $revenueData['total'];
         $totalExpenses = $expenseData['total'];
 
+        // Account 4050 is a contra-revenue account. Its debit-normal balance is
+        // negative under the revenue sign convention, so add it back to net
+        // revenue to derive gross revenue.
+        $discountAccount = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->where('code', '4050')
+            ->where('account_type', 'revenue')
+            ->where('is_group', false)
+            ->first();
+
+        $discountAmounts = $discountAccount === null
+            ? ['debit' => BigDecimal::zero(), 'credit' => BigDecimal::zero()]
+            : $totals->get($discountAccount->getKey(), [
+                'debit' => BigDecimal::zero(),
+                'credit' => BigDecimal::zero(),
+            ]);
+
+        $discountBalance = $this->accountBalanceFromTotals(
+            'revenue',
+            $discountAmounts['debit'],
+            $discountAmounts['credit'],
+        );
+        $salesDiscountTotal = BigDecimal::zero()->minus($discountBalance);
+        $grossRevenue = $totalRevenue->plus($salesDiscountTotal);
+
         return [
             'from' => $from->toDateTimeString(),
             'to' => $to->toDateTimeString(),
             'revenue_accounts' => $revenueAccounts,
             'expense_accounts' => $expenseAccounts,
+            'gross_revenue' => $this->money($grossRevenue),
+            'sales_discount_total' => $this->money($salesDiscountTotal),
             'total_revenue' => $this->money($totalRevenue),
             'total_expenses' => $this->money($totalExpenses),
             'net_income' => $this->money($totalRevenue->minus($totalExpenses)),
