@@ -359,6 +359,14 @@ class ResetTenantData
             ->pluck('provider_reference')
             ->all();
 
+        $massInvoiceIds = DB::table('mass_invoice_items')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('order_id', $orderIds)
+            ->pluck('mass_invoice_id')
+            ->unique()
+            ->values()
+            ->all();
+
         $this->deleteWhereIn($deleted, 'order_package_items', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'order_item_stage_assignments', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'order_item_photos', 'order_id', $orderIds, $tenantId);
@@ -380,11 +388,14 @@ class ResetTenantData
 
         $this->deleteWhereIn($deleted, 'order_gateway_payment_attempts', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'mass_invoice_items', 'order_id', $orderIds, $tenantId);
-        $this->deleteWhereIn($deleted, 'mass_invoices', 'id', DB::table('mass_invoice_items')
-            ->where('tenant_id', $tenantId)
-            ->whereIn('order_id', $orderIds)
-            ->pluck('mass_invoice_id')
-            ->all(), $tenantId);
+
+        if ($massInvoiceIds !== []) {
+            $deleted['mass_invoices'] = DB::table('mass_invoices')
+                ->where('tenant_id', $tenantId)
+                ->whereIn('id', $massInvoiceIds)
+                ->delete();
+        }
+
         $this->deleteWhereIn($deleted, 'order_packages', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'payments', 'order_id', $orderIds, $tenantId);
         $deleted['order_items'] = DB::table('order_items')
