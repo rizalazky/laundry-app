@@ -4,7 +4,6 @@ namespace App\Actions\Accounting;
 
 use App\Models\Journal;
 use App\Models\Order;
-use Brick\Math\BigDecimal;
 use Carbon\CarbonInterface;
 
 class ReverseOrderRevenue
@@ -13,15 +12,29 @@ class ReverseOrderRevenue
     {
         app(EnsureDefaultChartOfAccounts::class)->handle((int) $order->tenant_id);
 
-        $amount = BigDecimal::of((string) $order->total)->toScale(2);
+        $amounts = app(ResolveOrderRevenueAmounts::class)->handle($order);
 
-        if ($amount->isLessThanOrEqualTo(0)) {
+        if ($amounts['net']->isLessThanOrEqualTo(0)) {
             return null;
         }
 
         $resolver = app(AccountingAccountResolver::class);
         $receivableAccount = $resolver->system((int) $order->tenant_id, 'trade_receivable');
         $revenueAccount = $resolver->system((int) $order->tenant_id, 'laundry_service_revenue');
+
+        $entries = [
+            ['account_code' => $revenueAccount->code, 'debit' => (string) $amounts['gross'], 'credit' => '0.00'],
+            ['account_code' => $receivableAccount->code, 'debit' => '0.00', 'credit' => (string) $amounts['net']],
+        ];
+
+        if ($amounts['discount']->isGreaterThan(0)) {
+            $discountAccount = $resolver->system((int) $order->tenant_id, 'sales_discount');
+            $entries[] = [
+                'account_code' => $discountAccount->code,
+                'debit' => '0.00',
+                'credit' => (string) $amounts['discount'],
+            ];
+        }
 
         return app(CreateJournal::class)->handle(
             tenantId: (int) $order->tenant_id,
@@ -30,10 +43,7 @@ class ReverseOrderRevenue
             referenceType: 'order_cancellation',
             referenceId: (int) $order->getKey(),
             description: 'Pembatalan pengakuan pendapatan order '.$order->invoice_no,
-            entries: [
-                ['account_code' => $revenueAccount->code, 'debit' => (string) $amount, 'credit' => '0.00'],
-                ['account_code' => $receivableAccount->code, 'debit' => '0.00', 'credit' => (string) $amount],
-            ],
+            entries: $entries,
             createdBy: $createdBy,
         );
     }
