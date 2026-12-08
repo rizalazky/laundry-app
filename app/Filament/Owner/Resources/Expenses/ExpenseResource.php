@@ -29,7 +29,7 @@ class ExpenseResource extends \App\Filament\App\Resources\Expenses\ExpenseResour
     {
         return parent::getEloquentQuery()
             ->where('tenant_id', Auth::user()?->tenant_id)
-            ->with(['approver']);
+            ->with(['reviewer']);
     }
 
     public static function table(Table $table): Table
