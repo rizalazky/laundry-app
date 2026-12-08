@@ -341,7 +341,9 @@ class ResetTenantData
         $this->deleteWhereIn($deleted, 'production_logs', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'commission_logs', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'courier_tasks', 'order_id', $orderIds, $tenantId);
-        $this->deleteWhereIn($deleted, 'order_status_logs', 'order_id', $orderIds, $tenantId);
+        $deleted['order_status_logs'] = DB::table('order_status_logs')
+            ->whereIn('order_id', $orderIds)
+            ->delete();
         $this->deleteWhereIn($deleted, 'order_cancellation_requests', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'order_adjustments', 'order_id', $orderIds, $tenantId);
         $this->deleteWhereIn($deleted, 'point_logs', 'transaction_id', $orderIds, $tenantId);
@@ -405,7 +407,7 @@ class ResetTenantData
             'point_logs',
             'journals',
         ] as $table) {
-            $deleted[$table] = DB::table($table)
+            $deleted[$table] = ($deleted[$table] ?? 0) + DB::table($table)
                 ->where('tenant_id', $tenantId)
                 ->delete();
         }
