@@ -18,7 +18,6 @@ use App\Models\User;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Spatie\Permission\Models\Permission;
 use Tests\TestCase;
 
 class TenantDataResetTest extends TestCase
@@ -246,10 +245,6 @@ class TenantDataResetTest extends TestCase
 
     private function makeOwner(Tenant $tenant): User
     {
-        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
-        $permission = Permission::findOrCreate('finance.manage', 'web');
-        $owner->givePermissionTo($permission);
-
-        return $owner;
+        return User::factory()->for($tenant)->withRole('tenant_owner')->create();
     }
 }
