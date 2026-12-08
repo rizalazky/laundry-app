@@ -121,6 +121,46 @@ class CashDrawerRequestWorkflowTest extends TestCase
         $this->assertDatabaseCount('journals', 1);
     }
 
+    public function test_owner_can_fulfill_request_from_tenant_cash_account(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($branch);
+        $this->grantRequestPermission($tenant, 'cashier');
+
+        $cashAccount = ChartOfAccount::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $tenant->id,
+            'code' => '1000',
+            'name' => 'Kas Besar Tenant',
+            'account_type' => 'asset',
+            'is_group' => false,
+            'is_system' => true,
+            'is_active' => true,
+            'branch_id' => null,
+        ]);
+
+        $this->actingAs($cashier);
+        $request = app(SubmitCashDrawerRequest::class)->handle($tenant->id, $branch->id, '125000', 'Tambahan kas laci');
+
+        $this->actingAs($owner);
+        app(ReviewCashDrawerRequest::class)->approve($request->id);
+        $fulfilled = app(ReviewCashDrawerRequest::class)->fulfill($request->id, $cashAccount->id, 'CASH-BESAR-001');
+
+        $this->assertSame(CashDrawerRequest::STATUS_FULFILLED, $fulfilled->status);
+        $this->assertSame($cashAccount->id, $fulfilled->source_coa_id);
+
+        $journal = Journal::query()
+            ->where('reference_type', 'cash_drawer_request')
+            ->where('reference_id', $request->id)
+            ->firstOrFail();
+
+        $creditEntry = $journal->entries()->where('credit', '>', 0)->firstOrFail();
+        $this->assertSame('1000', $creditEntry->account_code);
+        $this->assertSame('125000.00', number_format((float) $creditEntry->credit, 2, '.', ''));
+    }
+
     public function test_owner_resource_is_tenant_scoped_and_not_available_to_staff(): void
     {
         $tenant = Tenant::factory()->create();
