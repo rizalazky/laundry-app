@@ -1,22 +1,22 @@
 <?php
 
-namespace App\\Filament\\Owner\\Resources\\CashDrawerRequests;
+namespace App\Filament\Owner\Resources\CashDrawerRequests;
 
-use App\\Actions\\Accounting\\ReviewCashDrawerRequest;
-use App\\Filament\\Owner\\Resources\\CashDrawerRequests\\Pages\\ListCashDrawerRequests;
-use App\\Models\\CashDrawerRequest;
-use App\\Models\\ChartOfAccount;
-use Filament\\Actions\\Action;
-use Filament\\Forms\\Components\\Select;
-use Filament\\Forms\\Components\\Textarea;
-use Filament\\Forms\\Components\\TextInput;
-use Filament\\Tables\\Columns\\TextColumn;
-use Filament\\Tables\\Filters\\SelectFilter;
-use Filament\\Tables\\Table;
-use Illuminate\\Database\\Eloquent\\Builder;
-use Illuminate\\Support\\Facades\\Auth;
+use App\Actions\Accounting\ReviewCashDrawerRequest;
+use App\Filament\Owner\Resources\CashDrawerRequests\Pages\ListCashDrawerRequests;
+use App\Models\CashDrawerRequest;
+use App\Models\ChartOfAccount;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 
-class CashDrawerRequestResource extends \\App\\Filament\\App\\Resources\\CashDrawerRequests\\CashDrawerRequestResource
+class CashDrawerRequestResource extends \App\Filament\App\Resources\CashDrawerRequests\CashDrawerRequestResource
 {
     public static function canAccess(): bool
     {
@@ -33,7 +33,7 @@ class CashDrawerRequestResource extends \\App\\Filament\\App\\Resources\\CashDra
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('tenant_id', Auth::user()?->tenant_id);
+        return parent::getEloquentQuery()\n            ->with('sourceAccount')\n            ->where('tenant_id', Auth::user()?->tenant_id);
     }
 
     public static function table(Table $table): Table
