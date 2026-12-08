@@ -15,6 +15,10 @@ class Expense extends Model
 
     public const SOURCE_BANK = 'bank';
 
+    public const STATUS_PENDING = 'pending';
+    public const STATUS_APPROVED = 'approved';
+    public const STATUS_REJECTED = 'rejected';
+
     protected $fillable = [
         'tenant_id',
         'location_type',
@@ -23,6 +27,10 @@ class Expense extends Model
         'payment_source_type',
         'bank_account_id',
         'amount',
+        'status',
+        'approved_by',
+        'approved_at',
+        'rejection_note',
         'description',
         'spent_at',
         'created_by',
@@ -33,6 +41,7 @@ class Expense extends Model
         return [
             'amount' => 'decimal:2',
             'spent_at' => 'datetime',
+            'approved_at' => 'datetime',
         ];
     }
 
@@ -54,5 +63,10 @@ class Expense extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
     }
 }
