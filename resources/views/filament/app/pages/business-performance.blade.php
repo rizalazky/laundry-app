@@ -107,7 +107,17 @@
                 <div class="business-performance__metric">
                     <span>Total diskon</span>
                     <strong>{{ $this->formatMoney($summary['discount_total']) }}</strong>
-                    <small>Member {{ $this->formatMoney($summary['membership_discount_total']) }} · Promo {{ $this->formatMoney($summary['promo_discount_total']) }} · Manual {{ $this->formatMoney($summary['manual_discount_total']) }}</small>
+                    <small>Gabungan diskon membership, promosi, dan manual</small>
+                </div>
+                <div class="business-performance__metric">
+                    <span>Diskon membership</span>
+                    <strong>{{ $this->formatMoney($summary['membership_discount_total']) }}</strong>
+                    <small>Potongan berdasarkan tingkat membership pelanggan</small>
+                </div>
+                <div class="business-performance__metric">
+                    <span>Diskon manual</span>
+                    <strong>{{ $this->formatMoney($summary['manual_discount_total']) }}</strong>
+                    <small>Potongan manual oleh petugas</small>
                 </div>
                 <div class="business-performance__metric">
                     <span>Omzet bersih</span>
