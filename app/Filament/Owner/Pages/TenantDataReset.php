@@ -206,7 +206,7 @@ class TenantDataReset extends Page implements HasSchemas
         return array_map(
             fn ($account): array => [
                 'coa_id' => (string) $account->getKey(),
-                'amount' => '0.00',
+                'amount' => '',
             ],
             app(ResetTenantData::class)->availableOpeningBalanceAccounts((int) $actor->tenant_id),
         );
