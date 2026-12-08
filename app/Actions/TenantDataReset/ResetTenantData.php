@@ -223,10 +223,17 @@ class ResetTenantData
             throw new DomainException("Reset diblokir: masih ada {$pendingDrawerRequests} permintaan kas yang menunggu persetujuan.");
         }
 
-        $pendingWebhookEvents = DB::table('order_gateway_webhook_events')
+        $gatewayReferences = DB::table('order_gateway_payment_attempts')
             ->where('tenant_id', $tenantId)
-            ->whereIn('status', ['received', 'processing'])
-            ->count();
+            ->pluck('provider_reference')
+            ->all();
+
+        $pendingWebhookEvents = $gatewayReferences === []
+            ? 0
+            : DB::table('order_gateway_webhook_events')
+                ->whereIn('provider_reference', $gatewayReferences)
+                ->whereIn('status', ['received', 'processing'])
+                ->count();
 
         if ($pendingWebhookEvents > 0) {
             throw new DomainException("Reset diblokir: masih ada {$pendingWebhookEvents} webhook pembayaran yang belum selesai diproses.");
