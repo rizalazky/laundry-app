@@ -87,7 +87,7 @@ class CashDrawerRequestWorkflowTest extends TestCase
         $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
         $cashier->branches()->attach($branch);
         $this->grantRequestPermission($tenant, 'cashier');
-        [$bank] = $this->bankAccounts($tenant);
+        [$bankCoa] = $this->bankAccounts($tenant);
 
         $this->actingAs($cashier);
         $request = app(SubmitCashDrawerRequest::class)->handle($tenant->id, $branch->id, '350000', 'Kas operasional outlet');
@@ -98,7 +98,8 @@ class CashDrawerRequestWorkflowTest extends TestCase
         $fulfilled = app(ReviewCashDrawerRequest::class)->fulfill($request->id, $bankCoa->id, 'CASH-DRAWER-001');
 
         $this->assertSame(CashDrawerRequest::STATUS_FULFILLED, $fulfilled->status);
-        $this->assertSame($bankCoa->id, $fulfilled->source_coa_id);\n        $this->assertNull($fulfilled->source_bank_id);
+        $this->assertSame($bankCoa->id, $fulfilled->source_coa_id);
+        $this->assertNull($fulfilled->source_bank_id);
         $this->assertDatabaseHas('journals', [
             'tenant_id' => $tenant->id,
             'branch_id' => $branch->id,
@@ -111,7 +112,7 @@ class CashDrawerRequestWorkflowTest extends TestCase
         $this->assertSame('350000.00', number_format((float) $journal->entries()->sum('credit'), 2, '.', ''));
 
         try {
-            app(ReviewCashDrawerRequest::class)->fulfill($request->id, $bank->id, 'CASH-DRAWER-001');
+            app(ReviewCashDrawerRequest::class)->fulfill($request->id, $bankCoa->id, 'CASH-DRAWER-001');
             $this->fail('Fulfillment must be single-use.');
         } catch (\DomainException $exception) {
             $this->assertStringContainsString('telah disetujui', $exception->getMessage());
