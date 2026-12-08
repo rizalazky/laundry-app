@@ -178,6 +178,23 @@ class ResetTenantData
             throw new DomainException("Reset diblokir: masih ada {$activeOrders} order yang belum selesai atau dibatalkan.");
         }
 
+        $unsettledOrders = DB::table('orders')
+            ->where('tenant_id', $tenantId)
+            ->where(function ($query): void {
+                $query->where(function ($query): void {
+                    $query->where('status', '!=', 'cancelled')
+                        ->where('payment_status', '!=', 'paid');
+                })->orWhere(function ($query): void {
+                    $query->where('status', 'cancelled')
+                        ->where('paid_amount', '>', 0);
+                });
+            })
+            ->count();
+
+        if ($unsettledOrders > 0) {
+            throw new DomainException("Reset diblokir: masih ada {$unsettledOrders} order yang belum lunas atau belum menyelesaikan pengembalian pembayaran.");
+        }
+
         $pendingGatewayAttempts = DB::table('order_gateway_payment_attempts')
             ->where('tenant_id', $tenantId)
             ->whereIn('status', ['creating', 'pending'])
