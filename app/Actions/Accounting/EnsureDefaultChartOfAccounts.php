@@ -30,6 +30,7 @@ class EnsureDefaultChartOfAccounts
         ['code' => '3200', 'name' => 'Saldo Laba', 'account_type' => 'equity'],
         ['code' => '3300', 'name' => 'Distribusi Laba Investor', 'account_type' => 'equity'],
         ['code' => '4000', 'name' => 'Pendapatan Jasa Laundry', 'account_type' => 'revenue'],
+        ['code' => '4050', 'name' => 'Diskon Penjualan', 'account_type' => 'revenue'],
         ['code' => '4100', 'name' => 'Pendapatan Lain-lain', 'account_type' => 'revenue'],
         ['code' => '5000', 'name' => 'Beban Bahan', 'account_type' => 'expense'],
         ['code' => '5100', 'name' => 'Beban Gaji', 'account_type' => 'expense'],
@@ -74,7 +75,7 @@ class EnsureDefaultChartOfAccounts
         '1100' => 'G140', '1200' => 'G150', '1500' => 'G160',
         '2000' => 'G210', '2100' => 'G220',
         '3000' => 'G310', '3100' => 'G320', '3200' => 'G320', '3300' => 'G320',
-        '4000' => 'G410', '4100' => 'G420',
+        '4000' => 'G410', '4050' => 'G410', '4100' => 'G420',
         '5000' => 'G510', '5100' => 'G520', '5200' => 'G510',
         '5300' => 'G510', '5400' => 'G510', '5500' => 'G530',
     ];
