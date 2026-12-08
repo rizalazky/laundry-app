@@ -22,7 +22,7 @@
         </x-filament::tabs>
 
         <div x-cloak x-show="activeTab === 'pending'">
-            @livewire(\\App\\Filament\\Owner\\Widgets\\PendingCashDepositRequests::class, key('owner-pending-cash-deposits'))
+            @livewire(\App\Filament\Owner\Widgets\PendingCashDepositRequests::class, key('owner-pending-cash-deposits'))
         </div>
 
         <div x-cloak x-show="activeTab === 'history'">
