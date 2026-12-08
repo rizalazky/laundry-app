@@ -182,7 +182,9 @@
                     @endif
                 @elseif ($reportType === 'income-statement')
                     <div class="accounting-reports__totals" style="margin-bottom: 1rem;">
-                        <div class="accounting-reports__total"><span>Total pendapatan</span><strong>{{ $this->formatMoney($reportData['total_revenue']) }}</strong></div>
+                        <div class="accounting-reports__total"><span>Omzet kotor</span><strong>{{ $this->formatMoney($reportData['gross_revenue']) }}</strong></div>
+                        <div class="accounting-reports__total"><span>Diskon penjualan</span><strong>{{ $this->formatMoney($reportData['sales_discount_total']) }}</strong></div>
+                        <div class="accounting-reports__total"><span>Omzet bersih</span><strong>{{ $this->formatMoney($reportData['total_revenue']) }}</strong></div>
                         <div class="accounting-reports__total"><span>Total biaya</span><strong>{{ $this->formatMoney($reportData['total_expenses']) }}</strong></div>
                         <div class="accounting-reports__total"><span>Laba / rugi bersih</span><strong>{{ $this->formatMoney($reportData['net_income']) }}</strong></div>
                     </div>
@@ -208,7 +210,7 @@
                                 @empty
                                     <tr><td colspan="2" class="accounting-reports__empty">Belum ada pendapatan.</td></tr>
                                 @endforelse
-                                <tr><td><strong>Total pendapatan</strong></td><td class="numeric"><strong>{{ $this->formatMoney($reportData['total_revenue']) }}</strong></td></tr>
+                                <tr><td><strong>Omzet bersih</strong></td><td class="numeric"><strong>{{ $this->formatMoney($reportData['total_revenue']) }}</strong></td></tr>
                                 <tr><td colspan="2"><strong>Biaya</strong></td></tr>
                                 @forelse ($reportData['expense_accounts'] as $row)
                                     <tr>
