@@ -28,7 +28,6 @@ class ResetTenantData
             ->where('tenant_id', $tenantId)
             ->where('account_type', 'asset')
             ->where('is_group', false)
-            ->where('is_active', true)
             ->where(function ($query) use ($bankAccountIds): void {
                 $query->whereIn('code', ['1000', '1010'])
                     ->orWhereIn('id', $bankAccountIds)
@@ -77,7 +76,7 @@ class ResetTenantData
                 throw new DomainException('Akses Owner tidak valid untuk tenant ini.');
             }
 
-            $this->assertNoPendingOperations($tenantId);
+            $this->assertNoPendingOperations($tenantId, $scope);
 
             app(EnsureDefaultChartOfAccounts::class)->handle($tenantId);
 
@@ -168,7 +167,7 @@ class ResetTenantData
         }, attempts: 3);
     }
 
-    private function assertNoPendingOperations(int $tenantId): void
+    private function assertNoPendingOperations(int $tenantId, string $scope): void
     {
         $activeOrders = DB::table('orders')
             ->where('tenant_id', $tenantId)
@@ -197,6 +196,15 @@ class ResetTenantData
             throw new DomainException("Reset diblokir: masih ada {$pendingAdjustments} pengajuan penyesuaian/refund yang belum final.");
         }
 
+        $pendingCancellationRequests = DB::table('order_cancellation_requests')
+            ->where('tenant_id', $tenantId)
+            ->where('status', 'pending')
+            ->count();
+
+        if ($pendingCancellationRequests > 0) {
+            throw new DomainException("Reset diblokir: masih ada {$pendingCancellationRequests} permintaan pembatalan order yang menunggu review.");
+        }
+
         $pendingDeposits = DB::table('cash_deposit_requests')
             ->where('tenant_id', $tenantId)
             ->where('status', 'pending')
@@ -208,7 +216,7 @@ class ResetTenantData
 
         $pendingDrawerRequests = DB::table('cash_drawer_requests')
             ->where('tenant_id', $tenantId)
-            ->where('status', 'pending')
+            ->whereIn('status', ['pending', 'approved'])
             ->count();
 
         if ($pendingDrawerRequests > 0) {
@@ -222,6 +230,26 @@ class ResetTenantData
 
         if ($pendingWebhookEvents > 0) {
             throw new DomainException("Reset diblokir: masih ada {$pendingWebhookEvents} webhook pembayaran yang belum selesai diproses.");
+        }
+
+        if ($scope === TenantResetLog::SCOPE_FULL_FINANCIALS) {
+            $customerDeposits = DB::table('customers')
+                ->where('tenant_id', $tenantId)
+                ->where('deposit_balance', '>', 0)
+                ->count();
+
+            if ($customerDeposits > 0) {
+                throw new DomainException("Reset keuangan diblokir: {$customerDeposits} pelanggan masih memiliki saldo deposit. Selesaikan atau kembalikan deposit sebelum reset agar kewajiban pelanggan tidak hilang.");
+            }
+
+            $outstandingEmployeeLoans = DB::table('employee_loans')
+                ->where('tenant_id', $tenantId)
+                ->where('remaining_amount', '>', 0)
+                ->count();
+
+            if ($outstandingEmployeeLoans > 0) {
+                throw new DomainException("Reset keuangan diblokir: masih ada {$outstandingEmployeeLoans} pinjaman karyawan dengan saldo terutang. Lunasi atau selesaikan terlebih dahulu.");
+            }
         }
     }
 
