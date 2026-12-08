@@ -20,6 +20,7 @@ class TenantResetLog extends Model
         'reset_scope',
         'records_purged_count',
         'executed_at',
+        'details',
     ];
 
     protected function casts(): array
@@ -27,6 +28,7 @@ class TenantResetLog extends Model
         return [
             'records_purged_count' => 'integer',
             'executed_at' => 'datetime',
+            'details' => 'array',
         ];
     }
 
