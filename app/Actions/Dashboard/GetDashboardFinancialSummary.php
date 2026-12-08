@@ -13,13 +13,15 @@ use Brick\Math\RoundingMode;
 class GetDashboardFinancialSummary
 {
     /**
-     * @return array{monthly_turnover: string, monthly_net_payments: string, outstanding_balance: string}
+     * @return array{monthly_gross_turnover: string, monthly_discount_total: string, monthly_turnover: string, monthly_net_payments: string, outstanding_balance: string}
      */
     public function handle(User $user): array
     {
         $user = User::query()->find($user->getKey());
 
         $empty = [
+            'monthly_gross_turnover' => '0.00',
+            'monthly_discount_total' => '0.00',
             'monthly_turnover' => '0.00',
             'monthly_net_payments' => '0.00',
             'outstanding_balance' => '0.00',
@@ -47,10 +49,13 @@ class GetDashboardFinancialSummary
         }
 
         $now = now();
-        $monthlyTurnover = (clone $orders)
+        $monthlyOrders = (clone $orders)
             ->whereBetween('order_date', [$now->copy()->startOfMonth(), $now])
-            ->where('status', '!=', OrderStatus::Cancelled->value)
-            ->sum('total');
+            ->where('status', '!=', OrderStatus::Cancelled->value);
+
+        $monthlyGrossTurnover = (clone $monthlyOrders)->sum('subtotal');
+        $monthlyDiscountTotal = (clone $monthlyOrders)->sum('discount');
+        $monthlyTurnover = (clone $monthlyOrders)->sum('total');
 
         $monthlyNetPayments = (clone $payments)
             ->whereBetween('paid_at', [$now->copy()->startOfMonth(), $now])
@@ -66,6 +71,8 @@ class GetDashboardFinancialSummary
             ->value('outstanding_total');
 
         return [
+            'monthly_gross_turnover' => $this->normalizeAmount($monthlyGrossTurnover),
+            'monthly_discount_total' => $this->normalizeAmount($monthlyDiscountTotal),
             'monthly_turnover' => $this->normalizeAmount($monthlyTurnover),
             'monthly_net_payments' => $this->normalizeAmount($monthlyNetPayments),
             'outstanding_balance' => $this->normalizeAmount($outstandingBalance),
