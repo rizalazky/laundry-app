@@ -12,21 +12,16 @@ use Illuminate\Support\Facades\DB;
 
 class ReviewCashDepositRequest
 {
-    public function post(int $requestId, string|int $verifiedAmount, string $referenceNumber, ?string $note = null): CashDepositRequest
+    public function post(int $requestId, string|int $verifiedAmount, ?string $note = null): CashDepositRequest
     {
         $actor = $this->authorizeOwner();
-        $referenceNumber = trim($referenceNumber);
         $note = $note !== null ? trim($note) : null;
-
-        if ($referenceNumber === '' || mb_strlen($referenceNumber) > 100) {
-            throw new DomainException('Nomor bukti setoran wajib diisi dan maksimal 100 karakter.');
-        }
 
         if ($note !== null && mb_strlen($note) > 1000) {
             throw new DomainException('Catatan owner maksimal 1.000 karakter.');
         }
 
-        return DB::transaction(function () use ($requestId, $verifiedAmount, $referenceNumber, $note, $actor): CashDepositRequest {
+        return DB::transaction(function () use ($requestId, $verifiedAmount, $note, $actor): CashDepositRequest {
             $request = CashDepositRequest::withoutGlobalScope('tenant')
                 ->where('tenant_id', $actor->tenant_id)
                 ->whereKey($requestId)
@@ -59,7 +54,7 @@ class ReviewCashDepositRequest
                 mdrAmount: '0.00',
                 netAmount: (string) $verifiedAmount,
                 settledAt: now(),
-                referenceNumber: $referenceNumber,
+                referenceNumber: $request->reference_number,
                 createdBy: (int) $actor->getKey(),
                 idempotencyKey: 'cash-deposit-request-'.$request->getKey(),
                 targetCoaId: (int) $request->target_coa_id,
@@ -70,7 +65,6 @@ class ReviewCashDepositRequest
                 'verified_amount' => $settlement->gross_amount,
                 'target_bank_id' => null,
                 'settlement_id' => $settlement->getKey(),
-                'reference_number' => $referenceNumber,
                 'reviewed_by' => $actor->getKey(),
                 'reviewed_at' => now(),
                 'review_note' => $note,
