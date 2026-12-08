@@ -29,13 +29,9 @@ class RolePermissions extends Page
     /** @var array<int, int|string> */
     public array $selectedPermissions = [];
 
-    /**
-     * Keep the permission matrix implementation available for maintenance,
-     * but do not expose it as a normal navigation destination.
-     */
     public static function shouldRegisterNavigation(): bool
     {
-        return false;
+        return true;
     }
 
     public static function canAccess(): bool
