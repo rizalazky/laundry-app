@@ -22,7 +22,7 @@ class AccountingEngineTest extends TestCase
 
         $accounts = ChartOfAccount::withoutGlobalScope('tenant')->where('tenant_id', $tenant->id)->get();
 
-        $this->assertCount(41, $accounts);
+        $this->assertCount(42, $accounts);
         $this->assertDatabaseHas('chart_of_accounts', [
             'tenant_id' => $tenant->id, 'code' => '1000', 'name' => 'Kas',
             'account_type' => 'asset', 'is_group' => false, 'is_system' => true,
