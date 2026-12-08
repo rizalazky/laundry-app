@@ -54,7 +54,6 @@ class TenantDataResetTest extends TestCase
         $this->assertDatabaseMissing('orders', ['tenant_id' => $tenant->id, 'id' => $order->id]);
         $this->assertDatabaseMissing('order_items', ['id' => $item->id]);
         $this->assertDatabaseMissing('payments', ['id' => $payment->id]);
-        $this->assertDatabaseMissing('order_items', ['id' => $item->id]);
         $this->assertDatabaseHas('journals', [
             'tenant_id' => $tenant->id,
             'description' => 'Beban operasional yang harus tetap ada',
@@ -102,6 +101,7 @@ class TenantDataResetTest extends TestCase
 
         $this->assertDatabaseMissing('orders', ['tenant_id' => $tenant->id, 'id' => $order->id]);
         $this->assertDatabaseMissing('payments', ['id' => $payment->id]);
+        $this->assertDatabaseMissing('order_items', ['id' => $item->id]);
         $this->assertDatabaseHas('journals', [
             'tenant_id' => $tenant->id,
             'reference_type' => 'tenant_reset_opening_balance_'.$log->id,
