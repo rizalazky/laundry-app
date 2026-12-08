@@ -238,6 +238,8 @@ class ResetTenantData
         $pendingDeposits = DB::table('cash_deposit_requests')
             ->where('tenant_id', $tenantId)
             ->where('status', 'pending')
+            ->lockForUpdate()
+            ->get(['id'])
             ->count();
 
         if ($pendingDeposits > 0) {
@@ -247,6 +249,8 @@ class ResetTenantData
         $pendingDrawerRequests = DB::table('cash_drawer_requests')
             ->where('tenant_id', $tenantId)
             ->whereIn('status', ['pending', 'approved'])
+            ->lockForUpdate()
+            ->get(['id'])
             ->count();
 
         if ($pendingDrawerRequests > 0) {
