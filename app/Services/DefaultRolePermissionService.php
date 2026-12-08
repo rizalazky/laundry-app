@@ -42,7 +42,6 @@ class DefaultRolePermissionService
             'reports.view',
             'cash_drawer_requests.create',
             'expenses.create',
-            'expenses.create',
             'cash_settlements.request',
         ],
         'cashier' => [
