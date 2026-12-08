@@ -6,6 +6,8 @@ use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\Expense;
 use App\Models\User;
+use App\Models\Tenant;
+use App\Services\EntitlementService;
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\NumberFormatException;
 use Brick\Math\Exception\RoundingNecessaryException;
@@ -32,9 +34,15 @@ class SubmitExpenseRequest
             throw new DomainException('Hanya kasir atau kepala cabang aktif yang dapat mengajukan pengeluaran.');
         }
 
-        if (! $actor->hasPermissionTo('finance.view')) {
-            throw new DomainException('Anda tidak memiliki akses untuk mengajukan pengeluaran.');
+        if (! $actor->hasPermissionTo('expenses.create')) {
+            throw new DomainException('Anda tidak memiliki izin untuk mengajukan pengeluaran.');
         }
+
+        $tenant = Tenant::query()->find($tenantId);
+        if ($tenant === null) {
+            throw new DomainException('Tenant pengeluaran tidak ditemukan.');
+        }
+        app(EntitlementService::class)->assertCanWrite($tenant);
 
         try {
             $value = BigDecimal::of((string) $amount)->toScale(2);
