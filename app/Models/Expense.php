@@ -28,8 +28,8 @@ class Expense extends Model
         'bank_account_id',
         'amount',
         'status',
-        'approved_by',
-        'approved_at',
+        'reviewed_by',
+        'reviewed_at',
         'rejection_note',
         'description',
         'spent_at',
@@ -41,7 +41,7 @@ class Expense extends Model
         return [
             'amount' => 'decimal:2',
             'spent_at' => 'datetime',
-            'approved_at' => 'datetime',
+            'reviewed_at' => 'datetime',
         ];
     }
 
@@ -65,8 +65,8 @@ class Expense extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
-    public function approver(): BelongsTo
+    public function reviewer(): BelongsTo
     {
-        return $this->belongsTo(User::class, 'approved_by');
+        return $this->belongsTo(User::class, 'reviewed_by');
     }
 }
