@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Auth;
 
 class SubmitCashDepositRequest
 {
-    public function handle(int $tenantId, int $branchId, int $targetCoaId, string|int $amount, ?string $notes = null): CashDepositRequest
+    public function handle(int $tenantId, int $branchId, int $targetCoaId, string|int $amount, ?string $notes = null, ?string $referenceNumber = null): CashDepositRequest
     {
         $actor = Auth::id() !== null ? User::query()->find(Auth::id()) : null;
 
@@ -93,6 +93,11 @@ class SubmitCashDepositRequest
         }
 
         $notes = $notes !== null ? trim($notes) : null;
+        $referenceNumber = $referenceNumber !== null ? trim($referenceNumber) : null;
+
+        if ($referenceNumber !== null && mb_strlen($referenceNumber) > 100) {
+            throw new DomainException('Nomor referensi setoran maksimal 100 karakter.');
+        }
 
         if ($notes !== null && mb_strlen($notes) > 2000) {
             throw new DomainException('Catatan setoran maksimal 2.000 karakter.');
@@ -105,6 +110,7 @@ class SubmitCashDepositRequest
             'target_coa_id' => $targetAccount->getKey(),
             'amount' => (string) $normalizedAmount,
             'notes' => $notes === '' ? null : $notes,
+            'reference_number' => $referenceNumber === '' ? null : $referenceNumber,
             'status' => CashDepositRequest::STATUS_PENDING,
             'requested_at' => now(),
         ]);
