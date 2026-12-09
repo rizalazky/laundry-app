@@ -33,13 +33,14 @@
             </p>
         </div>
 
-        <div class="flex flex-wrap gap-2">
+        <div class="flex gap-2 overflow-x-auto pb-1">
             @foreach ($this->queueStatusOptions() as $status => $label)
                 <x-filament::button
                     type="button"
                     :color="$selectedStatus === $status ? 'primary' : 'gray'"
                     :outlined="$selectedStatus !== $status"
                     size="sm"
+                    class="shrink-0"
                     wire:click="$set('selectedStatus', '{{ $status }}')"
                 >
                     {{ $label }}
