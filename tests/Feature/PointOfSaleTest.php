@@ -152,7 +152,7 @@ class PointOfSaleTest extends TestCase
 
         $page->assertSee('Rp 7.000');
         $page->assertDontSee('Pilih');
-        $page->assertDontSee('Keranjang masih kosong');
+        $page->assertSee('Keranjang masih kosong');
     }
 
     public function test_selected_services_appear_before_unselected_services_in_pos_catalog(): void
