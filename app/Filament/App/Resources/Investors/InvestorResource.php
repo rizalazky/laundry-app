@@ -2,7 +2,8 @@
 
 namespace App\Filament\App\Resources\Investors;
 
-use App\Filament\App\Resources\Investors\Pages\CreateInvestor;
+
+use App\Filament\Forms\Components\IdrInput;use App\Filament\App\Resources\Investors\Pages\CreateInvestor;
 use App\Filament\App\Resources\Investors\Pages\EditInvestor;
 use App\Filament\App\Resources\Investors\Pages\ListInvestors;
 use App\Models\Branch;
@@ -74,9 +75,9 @@ class InvestorResource extends Resource
                         ->all())
                     ->searchable()
                     ->required(),
-                TextInput::make('capital_amount')
+                IdrInput::make('capital_amount')
                     ->label('Modal Investasi')
-                    ->numeric()->minValue(0.01)->step('0.01')->prefix('Rp')->required(),
+                    ->rule('numeric')->minValue(0.01)->step('0.01')->prefix('Rp')->required(),
                 TextInput::make('share_percent')
                     ->label('Persentase Bagi Hasil')
                     ->numeric()->minValue(0.01)->maxValue(100)->step('0.01')->suffix('%')->required(),
