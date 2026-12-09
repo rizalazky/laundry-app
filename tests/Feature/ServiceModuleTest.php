@@ -157,11 +157,11 @@ class ServiceModuleTest extends TestCase
             ->fillForm([
                 'name' => 'Cuci Karpet',
                 'unit' => ServiceUnit::SquareMeter->value,
-                'price' => '15000.25',
+                'price' => '15.000,25',
                 'estimated_hours' => 72,
                 'is_active' => true,
                 'branchPrices' => [
-                    ['branch_id' => $branch->id, 'price' => '17500.75'],
+                    ['branch_id' => $branch->id, 'price' => '17.500,75'],
                 ],
             ])
             ->call('create')
