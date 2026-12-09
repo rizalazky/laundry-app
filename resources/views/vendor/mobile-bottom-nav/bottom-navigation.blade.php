@@ -172,10 +172,11 @@
     @endforeach
 
     @if ($moreButtonEnabled)
-        <button
+        <x-filament::button
             type="button"
+            color="gray"
             x-on:click="$store.sidebar.open()"
-            class="fi-bottom-nav-item"
+            class="fi-bottom-nav-item !flex !h-auto !min-h-0 !w-auto !flex-1 !flex-col !items-center !justify-center !gap-1 !rounded-none !border-0 !bg-transparent !p-2 !shadow-none !text-inherit hover:!bg-transparent"
             aria-label="{{ $moreButtonLabel }}"
         >
             <span class="fi-bottom-nav-icon-wrapper">
@@ -183,7 +184,7 @@
             </span>
 
             <span class="fi-bottom-nav-label">{{ $moreButtonLabel }}</span>
-        </button>
+        </x-filament::button>
     @endif
 </nav>
 
