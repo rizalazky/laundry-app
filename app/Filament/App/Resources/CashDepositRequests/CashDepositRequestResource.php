@@ -67,7 +67,7 @@ class CashDepositRequestResource extends Resource
         return $schema->components([
             Section::make('Setoran Kas Laci')
                 ->description('Pilih akun tempat uang sudah disetorkan atau diserahkan. Owner akan memverifikasi pengajuan sebelum settlement dan jurnal dibuat.')
-                ->columns(2)
+                ->columns(['default' => 1, 'md' => 2])
                 ->schema([
                     Placeholder::make('available_cash_balance')
                         ->label('Saldo Kas Laci Menurut Pembukuan')
