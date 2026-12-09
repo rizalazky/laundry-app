@@ -26,6 +26,7 @@ use App\Models\User;
 use Brick\Math\BigDecimal;
 use DomainException;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Get;
@@ -44,24 +45,37 @@ class ViewOrder extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            // Keep the most common cashier actions directly accessible.
             $this->printReceiptAction(),
-            $this->manageProductionPackagesAction(),
-            $this->printProductionLabelAction(),
-            $this->revokeTrackingAction(),
             $this->recordPaymentAction(),
             $this->startGatewayPaymentAction(),
             $this->completeHandoverAction(),
             $this->changeStatusAction(),
-            $this->requestCancellationAction(),
-            $this->approveCancellationAction(),
-            $this->rejectCancellationAction(),
-            $this->cancelOrderAction(),
-            $this->assignCourierTaskAction(),
-            $this->requestAdjustmentAction(),
-            $this->approveAdjustmentAction(),
-            $this->rejectAdjustmentAction(),
-            $this->payAdjustmentAction(),
-            $this->adjustmentHistoryAction(),
+
+            ActionGroup::make([
+                $this->manageProductionPackagesAction(),
+                $this->printProductionLabelAction(),
+                $this->assignCourierTaskAction(),
+            ])
+                ->label('Produksi & Kurir')
+                ->icon('heroicon-o-ellipsis-horizontal')
+                ->button(),
+
+            ActionGroup::make([
+                $this->revokeTrackingAction(),
+                $this->requestCancellationAction(),
+                $this->approveCancellationAction(),
+                $this->rejectCancellationAction(),
+                $this->cancelOrderAction(),
+                $this->requestAdjustmentAction(),
+                $this->approveAdjustmentAction(),
+                $this->rejectAdjustmentAction(),
+                $this->payAdjustmentAction(),
+                $this->adjustmentHistoryAction(),
+            ])
+                ->label('Administrasi')
+                ->icon('heroicon-o-ellipsis-horizontal')
+                ->button(),
         ];
     }
 
