@@ -2,8 +2,8 @@
 
 namespace App\Filament\App\Resources\Investors;
 
-
-use App\Filament\Forms\Components\IdrInput;use App\Filament\App\Resources\Investors\Pages\CreateInvestor;
+use App\Filament\Forms\Components\IdrInput;
+use App\Filament\App\Resources\Investors\Pages\CreateInvestor;
 use App\Filament\App\Resources\Investors\Pages\EditInvestor;
 use App\Filament\App\Resources\Investors\Pages\ListInvestors;
 use App\Models\Branch;
