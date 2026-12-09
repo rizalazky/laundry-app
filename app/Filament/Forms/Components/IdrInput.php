@@ -16,8 +16,7 @@ class IdrInput extends TextInput
             ->mask(RawJs::make(<<<'JS'
                 $money($input, ',', '.', 2)
             JS))
-            ->stripCharacters(fn (mixed $rawState): array => $this->usesLocalizedThousandsSeparator($rawState) ? ['.'] : [])
-            ->mutateStateForValidationUsing(fn (mixed $state): mixed => $this->normalizeDecimalSeparator($state))
+            ->mutateStateForValidationUsing(fn (mixed $state): mixed => $this->normalizeLocalizedValue($state))
             ->mutateDehydratedStateUsing(fn (mixed $state): mixed => $this->normalizeDecimalSeparator($state))
             ->formatStateUsing(fn (mixed $state): mixed => $this->formatLocalizedState($state));
     }
