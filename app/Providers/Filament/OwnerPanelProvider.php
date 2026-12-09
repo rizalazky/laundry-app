@@ -6,6 +6,17 @@ use App\Filament\Auth\SharedTenantLogin;
 use App\Filament\App\Pages\Billing;
 use App\Filament\App\Pages\GeneralSettings;
 use App\Filament\App\Pages\PaymentGatewaySettings;
+use App\Filament\App\Resources\ActivityLogs\ActivityLogResource;
+use App\Filament\App\Resources\AffiliateReferrals\AffiliateReferralResource;
+use App\Filament\App\Resources\CourierTasks\CourierTaskResource;
+use App\Filament\App\Resources\MassInvoiceSchedules\MassInvoiceScheduleResource;
+use App\Filament\App\Resources\MassInvoices\MassInvoiceResource;
+use App\Filament\App\Resources\PaymentMethods\PaymentMethodResource;
+use App\Filament\App\Resources\Promos\PromoResource;
+use App\Filament\App\Resources\RaffleTickets\RaffleTicketResource;
+use App\Filament\App\Resources\Raffles\RaffleResource;
+use App\Filament\App\Resources\Services\ServiceResource;
+use App\Filament\App\Resources\Vouchers\VoucherResource;
 use App\Filament\App\Widgets\CompanyFinancialSummary;
 use App\Filament\App\Widgets\RecentOrderActivity;
 use App\Filament\App\Widgets\TodayAttendanceSummary;
@@ -65,18 +76,18 @@ class OwnerPanelProvider extends PanelProvider
             ->viteTheme('resources/css/filament/app/theme.css')
             ->discoverResources(in: app_path('Filament/Owner/Resources'), for: 'App\\Filament\\Owner\\Resources')
             ->resources([
-                \\App\\Filament\\App\\Resources\\ActivityLogs\\ActivityLogResource::class,
-                \\App\\Filament\\App\\Resources\\AffiliateReferrals\\AffiliateReferralResource::class,
-                \\App\\Filament\\App\\Resources\\CourierTasks\\CourierTaskResource::class,
-                \\App\\Filament\\App\\Resources\\MassInvoiceSchedules\\MassInvoiceScheduleResource::class,
-                \\App\\Filament\\App\\Resources\\MassInvoices\\MassInvoiceResource::class,
+                ActivityLogResource::class,
+                AffiliateReferralResource::class,
+                CourierTaskResource::class,
+                MassInvoiceScheduleResource::class,
+                MassInvoiceResource::class,
                 OwnerOrderResource::class,
-                \\App\\Filament\\App\\Resources\\PaymentMethods\\PaymentMethodResource::class,
-                \\App\\Filament\\App\\Resources\\Promos\\PromoResource::class,
-                \\App\\Filament\\App\\Resources\\RaffleTickets\\RaffleTicketResource::class,
-                \\App\\Filament\\App\\Resources\\Raffles\\RaffleResource::class,
-                \\App\\Filament\\App\\Resources\\Services\\ServiceResource::class,
-                \\App\\Filament\\App\\Resources\\Vouchers\\VoucherResource::class,
+                PaymentMethodResource::class,
+                PromoResource::class,
+                RaffleTicketResource::class,
+                RaffleResource::class,
+                ServiceResource::class,
+                VoucherResource::class,
             ])
             ->pages([
                 Dashboard::class,
