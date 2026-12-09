@@ -482,6 +482,10 @@ class PointOfSale extends Page implements HasForms
     {
         $this->ensureCustomerSelected();
 
+        if ($this->paymentChannel === 'gateway' && $this->paymentMode !== 'pay_later') {
+            $this->gatewayPaymentAmount = $this->normalizeIdrIntegerInput($this->gatewayPaymentAmount, 'gatewayPaymentAmount');
+        }
+
         if ($this->cartLines() === []) {
             throw ValidationException::withMessages(['cart' => 'Tambahkan minimal satu layanan aktif ke keranjang.']);
         }
@@ -1195,6 +1199,8 @@ class PointOfSale extends Page implements HasForms
     public function savePaymentLineEditor(): void
     {
         if ($this->paymentChannel === 'gateway') {
+            $this->paymentLineEditorData['amount'] = $this->normalizeIdrIntegerInput($this->paymentLineEditorData['amount'] ?? '');
+
             $this->validate([
                 'paymentLineEditorData.amount' => ['required', 'numeric', 'gt:0', 'decimal:0,0'],
             ]);
@@ -1223,6 +1229,26 @@ class PointOfSale extends Page implements HasForms
             'reference' => (string) ($this->paymentLineEditorData['reference'] ?? ''),
         ];
         $this->paymentLineEditorOpen = false;
+    }
+
+    private function normalizeIdrIntegerInput(mixed $value, string $errorKey = 'paymentLineEditorData.amount'): string
+    {
+        $value = trim((string) $value);
+        $isPlainInteger = preg_match('/^\\d+$/', $value) === 1;
+        $isGroupedInteger = preg_match('/^\\d{1,3}(?:\\.\\d{3})+$/', $value) === 1;
+        $isLegacyIntegerDecimal = preg_match('/^\\d+\\.00$/', $value) === 1;
+
+        if (! $isPlainInteger && ! $isGroupedInteger && ! $isLegacyIntegerDecimal) {
+            throw ValidationException::withMessages([
+                $errorKey => 'Masukkan nominal Rupiah berupa bilangan bulat yang valid.',
+            ]);
+        }
+
+        if ($isLegacyIntegerDecimal) {
+            return substr($value, 0, -3);
+        }
+
+        return $isGroupedInteger ? str_replace('.', '', $value) : $value;
     }
 
     public function closePaymentLineEditor(): void
