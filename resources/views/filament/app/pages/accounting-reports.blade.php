@@ -19,8 +19,10 @@
         .accounting-reports__filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; align-items: end; }
         .accounting-reports__field label { display: block; margin-bottom: .45rem; font-size: .875rem; font-weight: 500; }
         .accounting-reports__tabs { display: flex; flex-wrap: wrap; gap: .5rem; border-bottom: 1px solid var(--fi-border-color, #e5e7eb); padding-bottom: .75rem; }
-        .accounting-reports__table-wrap { overflow-x: auto; }
+        .accounting-reports__table-wrap { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
         .accounting-reports__table { width: 100%; border-collapse: collapse; font-size: .875rem; }
+        .accounting-reports__table:has(th:nth-child(5)) { min-width: 42rem; }
+        .accounting-reports__table-wrap:focus-visible { outline: 2px solid var(--primary-500); outline-offset: 2px; }
         .accounting-reports__table th { padding: .75rem 1rem; text-align: left; color: var(--gray-500); font-size: .75rem; font-weight: 600; white-space: nowrap; }
         .accounting-reports__table td { padding: .75rem 1rem; border-top: 1px solid var(--fi-border-color, #e5e7eb); vertical-align: top; }
         .accounting-reports__table .numeric { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -34,7 +36,12 @@
         .accounting-reports__error { color: var(--danger-600); font-size: .875rem; }
         .accounting-reports__status { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
         @media (max-width: 900px) { .accounting-reports__filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-        @media (max-width: 600px) { .accounting-reports__filters { grid-template-columns: minmax(0, 1fr); } .accounting-reports__status { align-items: flex-start; flex-direction: column; } }
+        @media (max-width: 600px) {
+            .accounting-reports__filters { grid-template-columns: minmax(0, 1fr); }
+            .accounting-reports__status { align-items: flex-start; flex-direction: column; }
+            .accounting-reports__tabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-inline: contain; -webkit-overflow-scrolling: touch; margin-inline: -.25rem; padding-inline: .25rem; }
+            .accounting-reports__tabs > * { flex: 0 0 auto; }
+        }
     </style>
 
     <div class="accounting-reports">
@@ -119,7 +126,7 @@
                     @if ($reportData->isEmpty())
                         <div class="accounting-reports__empty">Tidak ada jurnal pada periode yang dipilih.</div>
                     @else
-                        <div class="accounting-reports__table-wrap">
+                        <div class="accounting-reports__table-wrap" tabindex="0" role="region" aria-label="Tabel laporan keuangan, geser horizontal untuk melihat seluruh kolom">
                             <table class="accounting-reports__table">
                                 <thead>
                                     <tr><th>Tanggal</th><th>Deskripsi / Akun</th><th>Referensi</th><th class="numeric">Debit</th><th class="numeric">Kredit</th></tr>
@@ -162,7 +169,7 @@
                     @if ($reportData['entries']->isEmpty())
                         <div class="accounting-reports__empty">Tidak ada mutasi akun pada periode yang dipilih.</div>
                     @else
-                        <div class="accounting-reports__table-wrap" style="margin-top: 1rem;">
+                        <div class="accounting-reports__table-wrap" style="margin-top: 1rem;" tabindex="0" role="region" aria-label="Tabel laporan keuangan, geser horizontal untuk melihat seluruh kolom">
                             <table class="accounting-reports__table">
                                 <thead><tr><th>Tanggal</th><th>Jurnal</th><th class="numeric">Debit</th><th class="numeric">Kredit</th><th class="numeric">Saldo berjalan</th></tr></thead>
                                 <tbody>
@@ -187,7 +194,7 @@
                         <div class="accounting-reports__total"><span>Total biaya</span><strong>{{ $this->formatMoney($reportData['total_expenses']) }}</strong></div>
                         <div class="accounting-reports__total"><span>Laba / rugi bersih</span><strong>{{ $this->formatMoney($reportData['net_income']) }}</strong></div>
                     </div>
-                    <div class="accounting-reports__table-wrap">
+                    <div class="accounting-reports__table-wrap" tabindex="0" role="region" aria-label="Tabel laporan keuangan, geser horizontal untuk melihat seluruh kolom">
                         <table class="accounting-reports__table">
                             <thead><tr><th>Akun</th><th class="numeric">Jumlah</th></tr></thead>
                             <tbody>
@@ -246,7 +253,7 @@
                         <div class="accounting-reports__total"><span>Total ekuitas</span><strong>{{ $this->formatMoney($reportData['total_equity']) }}</strong></div>
                         <div class="accounting-reports__total"><span>Selisih</span><strong>{{ $this->formatMoney($reportData['difference']) }}</strong></div>
                     </div>
-                    <div class="accounting-reports__table-wrap">
+                    <div class="accounting-reports__table-wrap" tabindex="0" role="region" aria-label="Tabel laporan keuangan, geser horizontal untuk melihat seluruh kolom">
                         <table class="accounting-reports__table">
                             <thead><tr><th>Akun</th><th class="numeric">Saldo</th></tr></thead>
                             <tbody>
@@ -324,7 +331,7 @@
                         <div class="accounting-reports__total"><span>Perubahan akun ekuitas</span><strong>{{ $this->formatMoney($reportData['total_equity_movements']) }}</strong></div>
                         <div class="accounting-reports__total"><span>Saldo ekuitas akhir</span><strong>{{ $this->formatMoney($reportData['closing_equity']) }}</strong></div>
                     </div>
-                    <div class="accounting-reports__table-wrap">
+                    <div class="accounting-reports__table-wrap" tabindex="0" role="region" aria-label="Tabel laporan keuangan, geser horizontal untuk melihat seluruh kolom">
                         <table class="accounting-reports__table">
                             <thead><tr><th>Komponen perubahan ekuitas</th><th class="numeric">Perubahan</th></tr></thead>
                             <tbody>
