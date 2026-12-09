@@ -483,7 +483,7 @@ class PointOfSale extends Page implements HasForms
         $this->ensureCustomerSelected();
 
         if ($this->paymentChannel === 'gateway' && $this->paymentMode !== 'pay_later') {
-            $this->gatewayPaymentAmount = $this->normalizeIdrIntegerInput($this->gatewayPaymentAmount);
+            $this->gatewayPaymentAmount = $this->normalizeIdrIntegerInput($this->gatewayPaymentAmount, 'gatewayPaymentAmount');
         }
 
         if ($this->cartLines() === []) {
@@ -1231,20 +1231,24 @@ class PointOfSale extends Page implements HasForms
         $this->paymentLineEditorOpen = false;
     }
 
-    private function normalizeIdrIntegerInput(mixed $value): string
+    private function normalizeIdrIntegerInput(mixed $value, string $errorKey = 'paymentLineEditorData.amount'): string
     {
         $value = trim((string) $value);
         $isPlainInteger = preg_match('/^\\d+$/', $value) === 1;
         $isGroupedInteger = preg_match('/^\\d{1,3}(?:\\.\\d{3})+$/', $value) === 1;
-        $normalized = str_replace('.', '', $value);
+        $isLegacyIntegerDecimal = preg_match('/^\\d+\\.00$/', $value) === 1;
 
-        if (! $isPlainInteger && ! $isGroupedInteger) {
+        if (! $isPlainInteger && ! $isGroupedInteger && ! $isLegacyIntegerDecimal) {
             throw ValidationException::withMessages([
-                'paymentLineEditorData.amount' => 'Masukkan nominal Rupiah berupa bilangan bulat yang valid.',
+                $errorKey => 'Masukkan nominal Rupiah berupa bilangan bulat yang valid.',
             ]);
         }
 
-        return $normalized;
+        if ($isLegacyIntegerDecimal) {
+            return substr($value, 0, -3);
+        }
+
+        return $isGroupedInteger ? str_replace('.', '', $value) : $value;
     }
 
     public function closePaymentLineEditor(): void
