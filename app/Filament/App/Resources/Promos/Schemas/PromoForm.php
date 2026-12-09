@@ -26,7 +26,7 @@ class PromoForm
                     Promo::REWARD_PERCENT => 'Diskon Persentase',
                     Promo::REWARD_FIXED => 'Potongan Nominal',
                 ])->required()->live(),
-                TextInput::make('reward_value')->label('Nilai Benefit')->numeric()->minValue(0)->required()
+                IdrInput::make('reward_value')->label('Nilai Benefit')->rule('numeric')->minValue(0)->required()
                     ->suffix(fn ($get): string => $get('reward_type') === Promo::REWARD_PERCENT ? '%' : 'Rp'),
                 DateTimePicker::make('start_at')->label('Mulai Promo')->seconds(false),
                 DateTimePicker::make('end_at')->label('Akhir Promo')->seconds(false)->afterOrEqual('start_at'),
