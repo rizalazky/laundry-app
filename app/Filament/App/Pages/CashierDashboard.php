@@ -9,6 +9,11 @@ class CashierDashboard extends StaffDashboard
 {
     protected Width|string|null $maxContentWidth = Width::Full;
 
+    public function getColumns(): int|array
+    {
+        return 1;
+    }
+
     protected static string $role = 'cashier';
 
     protected static string $routePath = 'cashier-dashboard';
