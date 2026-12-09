@@ -194,4 +194,32 @@ class PromoVoucherTest extends TestCase
             'code' => 'FOREIGNPROMO',
         ]);
     }
+    public function test_owner_can_create_fixed_promo_with_localized_rupiah_value(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $tenant->branches()->create(['code' => 'PUSAT', 'name' => 'Pusat', 'is_active' => true]);
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreatePromo::class)
+            ->fillForm([
+                'name' => 'Potongan Nominal Lokal',
+                'category' => Promo::CATEGORY_BASIC,
+                'reward_type' => Promo::REWARD_FIXED,
+                'reward_value' => '15.000,50',
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('promos', [
+            'tenant_id' => $tenant->id,
+            'name' => 'Potongan Nominal Lokal',
+            'reward_value' => '15000.50',
+        ]);
+    }
+
 }
