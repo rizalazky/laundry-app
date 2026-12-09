@@ -15,13 +15,13 @@
             <div>
                 <label for="paymentStatus" class="mb-1 block text-sm font-medium">Status pembayaran</label>
                 <x-filament::input.wrapper>
-                    <select id="paymentStatus" wire:model.live="status" class="w-full border-0 bg-transparent text-sm focus:ring-0">
+                    <x-filament::input.select id="paymentStatus" wire:model.live="status">
                         <option value="all">Semua status</option>
                         <option value="pending">Menunggu</option>
                         <option value="succeeded">Berhasil</option>
                         <option value="failed">Gagal</option>
                         <option value="expired">Kedaluwarsa</option>
-                    </select>
+                    </x-filament::input.select>
                 </x-filament::input.wrapper>
             </div>
         </div>

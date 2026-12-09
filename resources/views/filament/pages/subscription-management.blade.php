@@ -15,14 +15,14 @@
             <div>
                 <label for="subscriptionStatus" class="mb-1 block text-sm font-medium">Status subscription</label>
                 <x-filament::input.wrapper>
-                    <select id="subscriptionStatus" wire:model.live="status" class="w-full border-0 bg-transparent text-sm focus:ring-0">
+                    <x-filament::input.select id="subscriptionStatus" wire:model.live="status">
                         <option value="all">Semua status</option>
                         <option value="trialing">Trial</option>
                         <option value="active">Aktif</option>
                         <option value="past_due">Menunggak</option>
                         <option value="expired">Kedaluwarsa</option>
                         <option value="cancelled">Dibatalkan</option>
-                    </select>
+                    </x-filament::input.select>
                 </x-filament::input.wrapper>
             </div>
         </div>
