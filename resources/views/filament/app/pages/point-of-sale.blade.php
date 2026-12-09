@@ -63,27 +63,24 @@
                             @php($selectedLines = $cartLinesByService->get($service->id, collect()))
                             @php($selectedQuantity = $selectedLines->sum(fn (array $line): float => (float) $line['quantity']))
                             @php($primaryLine = $selectedLines->first())
-                            <div wire:key="pos-catalog-service-{{ $service->id }}" class="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900">
+                            <div
+                                wire:key="pos-catalog-service-{{ $service->id }}"
+                                @if ($primaryLine)
+                                    wire:click="editCartLine('{{ $primaryLine['line_key'] }}')"
+                                @else
+                                    wire:click="beginAddService({{ $service->id }})"
+                                @endif
+                                role="button"
+                                tabindex="0"
+                                class="flex cursor-pointer items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 transition hover:border-primary-300 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-gray-800"
+                            >
                                 <div class="min-w-0 flex-1">
-                                    @if ($primaryLine)
-                                        <x-filament::button
-                                            type="button"
-                                            color="gray"
-                                            size="sm"
-                                            link
-                                            wire:click="editCartLine('{{ $primaryLine['line_key'] }}')"
-                                            class="!h-auto !min-h-0 !justify-start !p-0 text-left !font-semibold"
-                                        >
-                                            {{ $service->name }}
-                                        </x-filament::button>
-                                    @else
-                                        <p class="truncate font-semibold text-gray-950 dark:text-white">{{ $service->name }}</p>
-                                    @endif
+                                    <p class="truncate font-semibold text-gray-950 dark:text-white">{{ $service->name }}</p>
                                     <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $service->unit->label() }} · Rp {{ number_format((float) $service->priceForBranch($this->currentBranch()), 0, ',', '.') }}</p>
                                     @if ($selectedLines->count() > 1)
                                         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $selectedLines->count() }} item dengan spesifikasi berbeda</p>
                                     @elseif ($primaryLine && (filled($primaryLine['notes']) || $primaryLine['photo_count'] > 0))
-                                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Spesifikasi/foto tersimpan · tekan nama untuk mengubah</p>
+                                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Spesifikasi/foto tersimpan · klik kartu untuk mengubah</p>
                                     @endif
                                 </div>
                                 @if ($primaryLine)
@@ -93,13 +90,13 @@
                                             <p class="text-sm font-semibold tabular-nums text-primary-600 dark:text-primary-400">Rp {{ number_format($unitPrice * $selectedQuantity, 0, ',', '.') }}</p>
                                         </div>
                                         <div class="flex items-center gap-1.5">
-                                            <x-filament::button type="button" size="xs" color="gray" outlined icon="heroicon-m-minus" wire:click="adjustServiceQuantity({{ $service->id }}, -1)" aria-label="Kurangi {{ $service->name }}" />
+                                            <x-filament::button type="button" size="xs" color="gray" outlined icon="heroicon-m-minus" wire:click.stop="adjustServiceQuantity({{ $service->id }}, -1)" aria-label="Kurangi {{ $service->name }}" />
                                             <span class="min-w-8 text-center text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{{ rtrim(rtrim(number_format($selectedQuantity, 2, ',', '.'), '0'), ',') }}</span>
-                                            <x-filament::button type="button" size="xs" color="primary" icon="heroicon-m-plus" wire:click="adjustServiceQuantity({{ $service->id }}, 1)" aria-label="Tambah {{ $service->name }}" />
+                                            <x-filament::button type="button" size="xs" color="primary" icon="heroicon-m-plus" wire:click.stop="adjustServiceQuantity({{ $service->id }}, 1)" aria-label="Tambah {{ $service->name }}" />
                                         </div>
                                     </div>
                                 @else
-                                    <x-filament::button type="button" size="sm" color="gray" outlined wire:click="beginAddService({{ $service->id }})">Pilih</x-filament::button>
+                                    <span class="shrink-0 text-xs font-medium text-primary-600 dark:text-primary-400">Pilih</span>
                                 @endif
                             </div>
                         @empty
