@@ -14,6 +14,11 @@ class Dashboard extends BaseDashboard
         abort_unless(static::canAccess(), 403);
     }
 
+    public function getColumns(): int | array
+    {
+        return 1;
+    }
+
     public function getTitle(): string|Htmlable
     {
         $user = Auth::user();
