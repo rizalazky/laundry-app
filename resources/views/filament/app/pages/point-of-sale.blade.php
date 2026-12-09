@@ -76,11 +76,7 @@
                                     type="button"
                                     color="gray"
                                     outlined
-                                    @if ($primaryLine)
-                                        wire:click="editCartLine('{{ $primaryLine['line_key'] }}')"
-                                    @else
-                                        wire:click="beginAddService({{ $service->id }})"
-                                    @endif
+                                    wire:click="{{ $primaryLine ? 'editCartLine(\'' . $primaryLine['line_key'] . '\')' : 'beginAddService(' . $service->id . ')' }}"
                                     class="min-w-0 flex-1 !justify-start !whitespace-normal !rounded-none !border-0 !bg-transparent !px-0 !py-0 !shadow-none hover:!bg-transparent"
                                 >
                                     <span class="flex min-w-0 flex-1 flex-col items-start text-left">
