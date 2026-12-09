@@ -43,8 +43,9 @@
         .business-performance__chart-value { display: flex; align-items: center; gap: .5rem; min-width: 0; font-size: .75rem; font-variant-numeric: tabular-nums; }
         .business-performance__chart-value strong { flex: 0 0 auto; font-weight: 600; }
         .business-performance__chart-value .business-performance__track { flex: 1 1 auto; min-width: 2rem; }
-        .business-performance__table-wrap { overflow-x: auto; }
-        .business-performance__table { width: 100%; border-collapse: collapse; font-size: .8125rem; }
+        .business-performance__table-wrap { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+        .business-performance__table { width: 100%; min-width: 44rem; border-collapse: collapse; font-size: .8125rem; }
+        .business-performance__table-wrap:focus-visible { outline: 2px solid var(--primary-500); outline-offset: 2px; }
         .business-performance__table th { padding: .7rem .8rem; text-align: left; color: var(--gray-500); font-size: .7rem; font-weight: 600; white-space: nowrap; }
         .business-performance__table td { padding: .75rem .8rem; border-top: 1px solid var(--fi-border-color, #e5e7eb); vertical-align: middle; }
         .business-performance__table .numeric { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -263,7 +264,7 @@
             <x-filament::section>
                 <h3 class="business-performance__section-title">Produktivitas karyawan</h3>
                 <p class="business-performance__section-note">Aktivitas dihitung dari penugasan tahap produksi. Komisi dihitung berdasarkan tanggal komisi diperoleh; karyawan tetap ditampilkan meski tahap produksinya dimulai di luar periode laporan.</p>
-                <div class="business-performance__table-wrap">
+                <div class="business-performance__table-wrap" tabindex="0" role="region" aria-label="Tabel produktivitas karyawan, geser horizontal untuk melihat seluruh kolom">
                     <table class="business-performance__table">
                         <thead>
                             <tr>
