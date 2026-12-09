@@ -52,7 +52,7 @@ class PendingCashDepositRequests extends TableWidget
                 TextColumn::make('requested_at')->label('Diajukan')->dateTime('d M Y H:i')->sortable(),
                 TextColumn::make('branch.name')->label('Outlet / Workshop'),
                 TextColumn::make('requester.name')->label('Kasir'),
-                TextColumn::make('amount')->label('Nominal')->money('IDR')->sortable(),
+                TextColumn::make('amount')->label('Nominal')->money('IDR', locale: 'id', decimalPlaces: 0)->sortable(),
                 TextColumn::make('targetAccount.code')->label('Kode COA'),
                 TextColumn::make('targetAccount.name')->label('Akun Tujuan'),
                 TextColumn::make('reference_number')->label('Referensi')->placeholder('—'),
