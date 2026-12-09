@@ -168,9 +168,9 @@
                 @endif
 
                 <div class="flex min-w-0 flex-col gap-3">
-                    <div data-pos-cart-summary class="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.10)] backdrop-blur dark:border-gray-700 dark:bg-gray-900/95 sm:px-6">
+                    <div data-pos-cart-summary class="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.10)] backdrop-blur dark:border-gray-700 dark:bg-gray-900/95 sm:px-6 lg:left-[var(--sidebar-width)]">
                         <div class="mx-auto w-full max-w-screen-2xl">
-                            <div class="ml-auto w-full max-w-[32rem]">
+                            <div class="mx-auto w-full max-w-[32rem]">
                                 <div class="mb-3 flex items-center justify-between">
                                     <span class="font-semibold text-gray-900 dark:text-white">Subtotal</span>
                                     <span class="text-xl font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $this->subtotal(), 0, ',', '.') }}</span>
