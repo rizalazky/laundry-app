@@ -185,7 +185,7 @@ class WorkshopOperator extends Page
         $actor = Auth::user();
         $workerId = $actor->role === 'operator'
             ? (int) $actor->getKey()
-            : $this->workerId;
+            : (static::canAssignWorkers() ? $this->workerId : null);
 
         try {
             $result = app(\App\Actions\Orders\ChangeOrderItemsStatus::class)->handle(
@@ -247,7 +247,9 @@ class WorkshopOperator extends Page
         ]);
 
         $actor = Auth::user();
-        $workerId = $actor->role === 'operator' ? (int) $actor->getKey() : $this->workerId;
+        $workerId = $actor->role === 'operator'
+            ? (int) $actor->getKey()
+            : (static::canAssignWorkers() ? $this->workerId : null);
 
         try {
             $result = app(\App\Actions\Orders\ChangeOrderItemsStatus::class)->handle(
