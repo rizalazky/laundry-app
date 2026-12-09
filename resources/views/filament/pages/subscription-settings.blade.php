@@ -7,7 +7,7 @@
             <form wire:submit="save" class="space-y-6">
                 <div class="space-y-2">
                     <label class="flex items-start gap-3">
-                        <input type="checkbox" wire:model="registrationEnabled" class="mt-1 rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
+                        <x-filament::input.checkbox wire:model="registrationEnabled" />
                         <span>
                             <span class="block text-sm font-medium text-gray-950 dark:text-white">Buka pendaftaran tenant baru</span>
                             <span class="block text-sm text-gray-500 dark:text-gray-400">Jika dinonaktifkan, pengunjung tidak dapat membuat akun bisnis baru.</span>
@@ -18,7 +18,7 @@
 
                 <div class="space-y-2">
                     <label class="flex items-start gap-3">
-                        <input type="checkbox" wire:model="trialEnabled" class="mt-1 rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
+                        <x-filament::input.checkbox wire:model="trialEnabled" />
                         <span>
                             <span class="block text-sm font-medium text-gray-950 dark:text-white">Aktifkan masa trial</span>
                             <span class="block text-sm text-gray-500 dark:text-gray-400">Jika dinonaktifkan, tenant baru tidak mendapatkan masa trial.</span>
