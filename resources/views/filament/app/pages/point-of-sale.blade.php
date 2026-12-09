@@ -242,7 +242,7 @@
                         </div>
                         <div>
                             <label for="pos-discount" class="mb-1 block text-sm text-gray-600 dark:text-gray-300">Diskon manual (Rp)</label>
-                            <x-filament::input id="pos-discount" type="number" min="0" step="1000" wire:model.live.debounce.300ms="discount" class="text-right tabular-nums" />
+                            <x-filament::input id="pos-discount" type="text" inputmode="decimal" x-mask:dynamic="$money($input, ',', '.', 2)" wire:model.live.debounce.300ms="discount" class="text-right tabular-nums" />
                             @error('discount') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
                         </div>
                         <div class="flex items-center justify-between text-sm">
@@ -370,7 +370,7 @@
                                             </div>
                                             <div>
                                                 <label class="mb-1 block text-sm font-medium">Nominal</label>
-                                                <x-filament::input type="number" min="0.01" step="0.01" wire:model="paymentLineEditorData.amount" />
+                                                <x-filament::input type="text" inputmode="decimal" x-mask:dynamic="$money($input, ',', '.', 2)" wire:model="paymentLineEditorData.amount" />
                                             </div>
                                             <div>
                                                 <label class="mb-1 block text-sm font-medium">No. referensi (opsional)</label>
