@@ -268,8 +268,14 @@ class WorkshopOperatorTest extends TestCase
         $this->assertTrue(WorkshopOperator::canAccess());
         $this->assertFalse(WorkshopOperator::canUpdateQueue());
 
-        Livewire::test(WorkshopOperator::class)
+        $component = Livewire::test(WorkshopOperator::class);
+
+        $component
             ->call('changeStage', OrderStatus::Washing->value)
+            ->assertForbidden();
+
+        $component
+            ->call('assignItemWorker', 1)
             ->assertForbidden();
     }
 
