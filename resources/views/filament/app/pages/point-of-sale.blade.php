@@ -90,13 +90,12 @@
                                     @php($unitPrice = (float) $service->priceForBranch($this->currentBranch()))
                                     <div class="flex shrink-0 flex-col items-end gap-1">
                                         <div class="text-right">
-                                            <p class="text-xs text-gray-500 dark:text-gray-400">Rp {{ number_format($unitPrice, 0, ',', '.') }} × {{ rtrim(rtrim(number_format($selectedQuantity, 2, ',', '.'), '0'), ',') }}</p>
-                                            <p class="text-sm font-semibold tabular-nums text-gray-900 dark:text-white">Rp {{ number_format($unitPrice * $selectedQuantity, 0, ',', '.') }}</p>
+                                            <p class="text-sm font-semibold tabular-nums text-primary-600 dark:text-primary-400">Rp {{ number_format($unitPrice * $selectedQuantity, 0, ',', '.') }}</p>
                                         </div>
                                         <div class="flex items-center gap-1.5">
-                                            <x-filament::button type="button" size="sm" color="gray" outlined icon="heroicon-m-minus" wire:click="adjustServiceQuantity({{ $service->id }}, -1)" aria-label="Kurangi {{ $service->name }}" />
+                                            <x-filament::button type="button" size="xs" color="gray" outlined icon="heroicon-m-minus" wire:click="adjustServiceQuantity({{ $service->id }}, -1)" aria-label="Kurangi {{ $service->name }}" />
                                             <span class="min-w-8 text-center text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{{ rtrim(rtrim(number_format($selectedQuantity, 2, ',', '.'), '0'), ',') }}</span>
-                                            <x-filament::button type="button" size="sm" color="primary" icon="heroicon-m-plus" wire:click="adjustServiceQuantity({{ $service->id }}, 1)" aria-label="Tambah {{ $service->name }}" />
+                                            <x-filament::button type="button" size="xs" color="primary" icon="heroicon-m-plus" wire:click="adjustServiceQuantity({{ $service->id }}, 1)" aria-label="Tambah {{ $service->name }}" />
                                         </div>
                                     </div>
                                 @else
