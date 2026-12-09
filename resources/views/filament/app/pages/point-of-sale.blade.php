@@ -168,13 +168,13 @@
                 @endif
 
                 <div class="flex min-w-0 flex-col gap-3">
-                    <div data-pos-cart-summary class="sticky bottom-3 z-20 rounded-xl border border-gray-200 bg-white p-4 shadow-lg dark:border-gray-700 dark:bg-gray-900">
+                    <div data-pos-cart-summary class="sticky bottom-0 z-30 -mx-4 mt-auto rounded-t-xl border border-gray-200 bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.08)] dark:border-gray-700 dark:bg-gray-900 sm:-mx-6">
                         <div class="w-full">
                             <div class="mb-3 flex items-center justify-between">
                                 <span class="font-semibold text-gray-900 dark:text-white">Subtotal</span>
                                 <span class="text-xl font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $this->subtotal(), 0, ',', '.') }}</span>
                             </div>
-                            <x-filament::button type="button" size="xl" class="w-full" wire:click="continueToSummary" :disabled="count($this->cartLines()) === 0">Lanjut checkout</x-filament::button>
+                            <x-filament::button type="button" size="xl" class="w-full" wire:click="continueToSummary" :disabled="count($this->cartLines()) === 0">Checkout</x-filament::button>
                         </div>
                     </div>
                 </div>
