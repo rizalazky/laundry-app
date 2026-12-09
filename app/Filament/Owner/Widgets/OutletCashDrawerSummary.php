@@ -126,11 +126,12 @@ class OutletCashDrawerSummary extends StatsOverviewWidget
     private function formatCurrency(string|int|float|null $amount): string
     {
         $rounded = (string) BigDecimal::of((string) ($amount ?? '0'))
-            ->toScale(0, RoundingMode::HalfUp);
+            ->toScale(2, RoundingMode::HalfUp);
         $negative = str_starts_with($rounded, '-');
         $digits = ltrim($rounded, '-');
-        $formatted = preg_replace('/\B(?=(\d{3})+(?!\d))/', '.', $digits) ?? $digits;
+        [$whole, $fraction] = array_pad(explode('.', $digits, 2), 2, '00');
+        $formattedWhole = preg_replace('/\\B(?=(\\d{3})+(?!\\d))/', '.', $whole) ?? $whole;
 
-        return ($negative ? '-Rp ' : 'Rp ').$formatted;
+        return ($negative ? '-Rp ' : 'Rp ').$formattedWhole.','.str_pad($fraction, 2, '0');
     }
 }
