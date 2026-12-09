@@ -61,9 +61,39 @@ class WorkshopOperator extends Page
         return $user instanceof User
             && $user->is_active
             && $user->tenant_id !== null
-            && $user->role === 'operator'
-            && $user->hasPermissionTo('workshop.queue.view')
+            && in_array($user->role, ['operator', 'cashier', 'branch_manager'], true)
+            && $user->hasPermissionTo('workshop.queue.view');
+
+    }
+
+    public static function canUpdateQueue(): bool
+    {
+        $user = Auth::id() === null ? null : User::query()->find(Auth::id());
+
+        return $user instanceof User
+            && $user->is_active
+            && $user->tenant_id !== null
+            && in_array($user->role, ['operator', 'cashier', 'branch_manager'], true)
             && $user->hasPermissionTo('workshop.queue.update');
+    }
+
+    public static function canAssignWorkers(): bool
+    {
+        $user = Auth::id() === null ? null : User::query()->find(Auth::id());
+
+        return static::canUpdateQueue()
+            && $user instanceof User
+            && in_array($user->role, ['operator', 'branch_manager'], true);
+    }
+
+    private function assertCanUpdateQueue(): void
+    {
+        abort_unless(static::canUpdateQueue(), 403);
+    }
+
+    private function assertCanAssignWorkers(): void
+    {
+        abort_unless(static::canAssignWorkers(), 403);
     }
 
     public function mount(): void
@@ -132,6 +162,8 @@ class WorkshopOperator extends Page
 
     public function changeStage(string $status): void
     {
+        $this->assertCanUpdateQueue();
+
         $order = $this->selectedOrder();
 
         abort_if($order === null, 404);
@@ -153,7 +185,7 @@ class WorkshopOperator extends Page
         $actor = Auth::user();
         $workerId = $actor->role === 'operator'
             ? (int) $actor->getKey()
-            : $this->workerId;
+            : (static::canAssignWorkers() ? $this->workerId : null);
 
         try {
             $result = app(\App\Actions\Orders\ChangeOrderItemsStatus::class)->handle(
@@ -191,6 +223,8 @@ class WorkshopOperator extends Page
 
     public function changeItemStage(int $itemId, string $status): void
     {
+        $this->assertCanUpdateQueue();
+
         $order = $this->selectedOrder();
 
         abort_if($order === null, 404);
@@ -213,7 +247,9 @@ class WorkshopOperator extends Page
         ]);
 
         $actor = Auth::user();
-        $workerId = $actor->role === 'operator' ? (int) $actor->getKey() : $this->workerId;
+        $workerId = $actor->role === 'operator'
+            ? (int) $actor->getKey()
+            : (static::canAssignWorkers() ? $this->workerId : null);
 
         try {
             $result = app(\App\Actions\Orders\ChangeOrderItemsStatus::class)->handle(
@@ -250,6 +286,10 @@ class WorkshopOperator extends Page
      */
     public function availableItemTransitions(OrderItem $item): array
     {
+        if (! static::canUpdateQueue()) {
+            return [];
+        }
+
         $current = $item->progress?->status ?? OrderStatus::Received;
         $role = Auth::user()->role;
 
@@ -274,6 +314,8 @@ class WorkshopOperator extends Page
 
     public function assignItemWorker(int $itemId): void
     {
+        $this->assertCanAssignWorkers();
+
         $order = $this->selectedOrder();
 
         abort_if($order === null, 404);
@@ -424,6 +466,10 @@ class WorkshopOperator extends Page
      */
     public function workerOptions(): array
     {
+        if (! static::canAssignWorkers()) {
+            return [];
+        }
+
         $branch = $this->currentBranch();
 
         $query = User::query()
@@ -444,6 +490,10 @@ class WorkshopOperator extends Page
      */
     public function availableTransitions(Order $order): array
     {
+        if (! static::canUpdateQueue()) {
+            return [];
+        }
+
         $role = Auth::user()->role;
 
         return array_values(array_filter(

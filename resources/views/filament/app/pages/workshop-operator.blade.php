@@ -142,27 +142,29 @@
                                                 <p class="text-xs text-gray-500 dark:text-gray-400">Belum ada petugas untuk tahap ini.</p>
                                             @endif
 
-                                            <div class="flex flex-wrap gap-2">
-                                                <select
-                                                    wire:model="itemWorkerIds.{{ $item->id }}"
-                                                    class="fi-input min-w-0 flex-1 rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900"
-                                                >
-                                                    <option value="">Pilih petugas tahap ini</option>
-                                                    @foreach ($this->workerOptions() as $worker)
-                                                        <option value="{{ $worker->id }}">{{ $worker->name }}</option>
-                                                    @endforeach
-                                                </select>
-                                                <x-filament::button
-                                                    type="button"
-                                                    size="sm"
-                                                    color="primary"
-                                                    wire:click="assignItemWorker({{ $item->id }})"
-                                                    wire:loading.attr="disabled"
-                                                    wire:target="assignItemWorker"
-                                                >
-                                                    Tetapkan
-                                                </x-filament::button>
-                                            </div>
+                                            @if ($this->canAssignWorkers())
+                                                <div class="flex flex-wrap gap-2">
+                                                    <select
+                                                        wire:model="itemWorkerIds.{{ $item->id }}"
+                                                        class="fi-input min-w-0 flex-1 rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900"
+                                                    >
+                                                        <option value="">Pilih petugas tahap ini</option>
+                                                        @foreach ($this->workerOptions() as $worker)
+                                                            <option value="{{ $worker->id }}">{{ $worker->name }}</option>
+                                                        @endforeach
+                                                    </select>
+                                                    <x-filament::button
+                                                        type="button"
+                                                        size="sm"
+                                                        color="primary"
+                                                        wire:click="assignItemWorker({{ $item->id }})"
+                                                        wire:loading.attr="disabled"
+                                                        wire:target="assignItemWorker"
+                                                    >
+                                                        Tetapkan
+                                                    </x-filament::button>
+                                                </div>
+                                            @endif
                                         </div>
                                     @endif
 
@@ -264,7 +266,7 @@
                             <div class="space-y-3 border-t border-gray-200 pt-4 dark:border-gray-700">
                                 <h4 class="text-sm font-semibold text-gray-800 dark:text-gray-200">Penugasan tahap berikutnya</h4>
 
-                                @if (auth()->user()->role !== 'operator')
+                                @if ($this->canAssignWorkers())
                                     <div>
                                         <label for="workshop-worker" class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Petugas produksi</label>
                                         <x-filament::input.select id="workshop-worker" wire:model="workerId" class="text-sm">
@@ -274,7 +276,7 @@
                                             @endforeach
                                         </x-filament::input.select>
                                     </div>
-                                @else
+                                @elseif (auth()->user()->role === 'operator')
                                     <p class="text-sm text-gray-600 dark:text-gray-300">
                                         Petugas: <strong>{{ auth()->user()->name }}</strong>
                                     </p>
@@ -320,9 +322,15 @@
                                 </div>
                             </div>
                         @else
-                            <p class="rounded-lg bg-success-50 p-3 text-sm text-success-700 dark:bg-success-400/10 dark:text-success-400">
-                                Order sudah berada pada tahap akhir yang dapat dikerjakan di workshop.
-                            </p>
+                            @if ($this->canUpdateQueue())
+                                <p class="rounded-lg bg-success-50 p-3 text-sm text-success-700 dark:bg-success-400/10 dark:text-success-400">
+                                    Order sudah berada pada tahap akhir yang dapat dikerjakan di workshop.
+                                </p>
+                            @else
+                                <p class="rounded-lg bg-gray-50 p-3 text-sm text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                                    Anda memiliki akses lihat antrean. Minta owner memberikan permission "Ubah Status Pengerjaan" jika perlu memperbarui progres.
+                                </p>
+                            @endif
                         @endif
                     </div>
                 @else

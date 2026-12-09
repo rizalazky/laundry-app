@@ -3,9 +3,12 @@
 namespace App\Filament\App\Pages;
 
 use App\Filament\App\Dashboards\StaffDashboard;
+use Filament\Support\Enums\Width;
 
 class CashierDashboard extends StaffDashboard
 {
+    protected Width|string|null $maxContentWidth = Width::Full;
+
     protected static string $role = 'cashier';
 
     protected static string $routePath = 'cashier-dashboard';
