@@ -76,7 +76,7 @@
                             >
                                 <div class="min-w-0 flex-1">
                                     <p class="truncate font-semibold text-gray-950 dark:text-white">{{ $service->name }}</p>
-                                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $service->unit->label() }} · Rp {{ number_format((float) $service->priceForBranch($this->currentBranch()), 0, ',', '.') }}</p>
+                                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $service->unit->label() }}</p>
                                     @if ($selectedLines->count() > 1)
                                         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $selectedLines->count() }} item dengan spesifikasi berbeda</p>
                                     @elseif ($primaryLine && (filled($primaryLine['notes']) || $primaryLine['photo_count'] > 0))
@@ -96,7 +96,7 @@
                                         </div>
                                     </div>
                                 @else
-                                    <span class="shrink-0 text-xs font-medium text-primary-600 dark:text-primary-400">Pilih</span>
+                                    <span class="shrink-0 text-sm font-semibold tabular-nums text-primary-600 dark:text-primary-400">Rp {{ number_format((float) $service->priceForBranch($this->currentBranch()), 0, ',', '.') }}</span>
                                 @endif
                             </div>
                         @empty
