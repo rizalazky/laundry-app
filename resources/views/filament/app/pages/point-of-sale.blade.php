@@ -380,7 +380,7 @@
                                     @else
                                         <div>
                                             <label class="mb-1 block text-sm font-medium">Nominal pembayaran (IDR)</label>
-                                            <x-filament::input type="number" min="1" step="1" wire:model="paymentLineEditorData.amount" />
+                                            <x-filament::input type="text" inputmode="numeric" x-mask:dynamic="$money($input, ',', '.', 0)" wire:model="paymentLineEditorData.amount" />
                                             <p class="mt-2 text-xs text-gray-500">Nominal QRIS harus berupa bilangan bulat Rupiah.</p>
                                         </div>
                                     @endif
