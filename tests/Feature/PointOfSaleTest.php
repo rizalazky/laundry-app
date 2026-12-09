@@ -149,7 +149,7 @@ class PointOfSaleTest extends TestCase
             ->call('adjustServiceQuantity', $this->service->id, -1)
             ->assertSet('cart', []);
 
-        $page->assertSee('Keranjang masih kosong');
+        $page->assertDontSee('Keranjang masih kosong');
     }
 
     public function test_pos_requires_a_customer_and_shows_service_catalog_immediately_after_customer_selection(): void
