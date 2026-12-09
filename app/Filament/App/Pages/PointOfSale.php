@@ -278,6 +278,41 @@ class PointOfSale extends Page implements HasForms
             ->get();
     }
 
+    public function adjustServiceQuantity(int $serviceId, int $direction): void
+    {
+        $this->ensureCustomerSelected();
+
+        if (! in_array($direction, [-1, 1], true)) {
+            return;
+        }
+
+        $service = $this->availableService($serviceId);
+        $line = collect($this->cartLines())->firstWhere('id', $service->getKey());
+
+        if ($line === null) {
+            return;
+        }
+
+        $lineKey = (string) $line['line_key'];
+
+        if ($direction === 1) {
+            $this->adjustCartQuantity($lineKey, 1);
+
+            return;
+        }
+
+        $minimum = $service->unit === ServiceUnit::Piece ? 1.0 : 0.01;
+        $current = (float) $line['quantity'];
+
+        if ($current <= $minimum) {
+            $this->removeFromCart($lineKey);
+
+            return;
+        }
+
+        $this->adjustCartQuantity($lineKey, -1);
+    }
+
     public function serviceForEditor(): ?Service
     {
         if ($this->selectedServiceId === null) {
