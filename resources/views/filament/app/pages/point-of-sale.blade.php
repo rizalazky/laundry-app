@@ -122,7 +122,7 @@
                     @php($editingService = $this->serviceForEditor())
                     @if ($editingService)
                         <div class="fixed inset-0 z-[100] flex items-end justify-center bg-gray-950/50 sm:items-center sm:p-4" role="presentation">
-                            <button type="button" class="absolute inset-0 h-full w-full cursor-default" wire:click="closeServiceSearch" aria-label="Tutup dialog spesifikasi"></button>
+                            <x-filament::button type="button" color="gray" class="absolute inset-0 h-full w-full !rounded-none !border-0 !bg-transparent !p-0 !shadow-none" wire:click="closeServiceSearch" aria-label="Tutup dialog spesifikasi" />
                             <div wire:key="pos-service-editor-{{ $selectedServiceId }}-{{ $editingCartLineKey ?? 'new' }}" role="dialog" aria-modal="true" aria-labelledby="pos-service-editor-title" class="relative z-10 max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl dark:bg-gray-900 sm:max-w-xl sm:rounded-2xl sm:p-6">
                             <div class="flex items-start justify-between gap-3">
                                 <div>
@@ -145,7 +145,7 @@
                             </div>
                             <div>
                                 <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Foto kondisi awal (maks. 5 foto, 5 MB/foto)</label>
-                                <input type="file" accept="image/jpeg,image/png,image/webp" multiple wire:model="serviceFormPhotos" class="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:font-medium dark:text-gray-300 dark:file:bg-gray-800" />
+                                <x-filament::input type="file" accept="image/jpeg,image/png,image/webp" multiple wire:model="serviceFormPhotos" class="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:font-medium dark:text-gray-300 dark:file:bg-gray-800" />
                                 @error('serviceFormPhotos.*') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
                                 @if (count($serviceFormPhotos))
                                     <div class="mt-3 flex flex-wrap gap-2">
@@ -349,7 +349,7 @@
 
                         @if ($paymentLineEditorOpen)
                             <div class="fixed inset-0 z-[110] flex items-end justify-center bg-gray-950/50 sm:items-center sm:p-4" role="presentation">
-                                <button type="button" class="absolute inset-0 h-full w-full" wire:click="closePaymentLineEditor" aria-label="Tutup editor pembayaran"></button>
+                                <x-filament::button type="button" color="gray" class="absolute inset-0 h-full w-full !rounded-none !border-0 !bg-transparent !p-0 !shadow-none" wire:click="closePaymentLineEditor" aria-label="Tutup editor pembayaran" />
                                 <div role="dialog" aria-modal="true" aria-labelledby="pos-payment-line-editor-title" class="relative z-10 w-full rounded-t-2xl bg-white p-4 shadow-2xl dark:bg-gray-900 sm:max-w-lg sm:rounded-2xl sm:p-6">
                                     <div class="mb-4 flex items-center justify-between gap-3">
                                         <h4 id="pos-payment-line-editor-title" class="font-semibold text-gray-950 dark:text-white">Detail pembayaran</h4>
@@ -556,18 +556,19 @@
                         @if ($productionPackages->isNotEmpty())
                             <div class="grid gap-2 sm:grid-cols-2">
                                 @foreach ($productionPackages as $package)
-                                    <a
-                                        href="{{ route('orders.packages.label', ['order' => $order, 'package' => $package]) }}"
+                                    <x-filament::button
+                                        tag="a"
+                                        :href="route('orders.packages.label', ['order' => $order, 'package' => $package])"
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        class="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium hover:bg-gray-50 dark:border-gray-700 dark:hover:bg-gray-800"
+                                        color="gray"
+                                        outlined
+                                        icon="heroicon-o-printer"
+                                        class="w-full !justify-between !whitespace-normal"
                                     >
-                                        <span class="inline-flex items-center gap-2">
-                                            <x-filament::icon icon="heroicon-o-printer" class="h-4 w-4" />
-                                            <span>{{ $package->code }} · {{ $package->name }}</span>
-                                        </span>
-                                        <span class="shrink-0 text-xs text-gray-500">Cetak · {{ $package->items_count }} item</span>
-                                    </a>
+                                        <span class="text-left">{{ $package->code }} · {{ $package->name }}</span>
+                                        <span class="shrink-0 text-xs font-normal opacity-75">Cetak · {{ $package->items_count }} item</span>
+                                    </x-filament::button>
                                 @endforeach
                             </div>
                         @else
@@ -579,14 +580,17 @@
                         <h3 class="font-semibold text-gray-950 dark:text-white">Kirim informasi ke pelanggan</h3>
                         @if ($whatsappUrl = $this->whatsappUrl($order))
                             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Pesan WhatsApp sudah disiapkan dengan nomor nota, total, status pembayaran, estimasi selesai, dan link tracking yang masih aktif.</p>
-                            <a
-                                href="{{ $whatsappUrl }}"
+                            <x-filament::button
+                                tag="a"
+                                :href="$whatsappUrl"
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                class="mt-3 inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#16a34a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#15803d]"
+                                color="success"
+                                icon="heroicon-o-chat-bubble-left-right"
+                                class="mt-3"
                             >
-                                <x-filament::icon icon="heroicon-o-chat-bubble-left-right" class="h-4 w-4" /> Kirim via WhatsApp
-                            </a>
+                                Kirim via WhatsApp
+                            </x-filament::button>
                         @else
                             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Nomor WhatsApp pelanggan belum tersedia. Lengkapi nomor HP pelanggan untuk mengirim informasi order.</p>
                         @endif
