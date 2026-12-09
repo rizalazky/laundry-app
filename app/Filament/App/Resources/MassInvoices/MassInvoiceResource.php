@@ -51,7 +51,7 @@ class MassInvoiceResource extends Resource
             ->columns([
                 TextColumn::make('invoice_no')->label('No. Faktur')->searchable()->copyable(),
                 TextColumn::make('customer.name')->label('Pelanggan')->searchable(),
-                TextColumn::make('total_amount')->label('Total Tagihan')->money('IDR', locale: 'id')->sortable(),
+                TextColumn::make('total_amount')->label('Total Tagihan')->money('IDR', locale: 'id', decimalPlaces: 2)->sortable(),
                 TextColumn::make('items_count')->label('Jumlah Nota')->badge(),
                 TextColumn::make('billing_period_start')->label('Periode')
                     ->formatStateUsing(fn ($state, MassInvoice $record): string => $record->billing_period_start->format('d/m/Y').' - '.$record->billing_period_end->format('d/m/Y')),
