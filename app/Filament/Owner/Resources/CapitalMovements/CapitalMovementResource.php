@@ -2,8 +2,8 @@
 
 namespace App\Filament\Owner\Resources\CapitalMovements;
 
-
-use App\Filament\Forms\Components\IdrInput;use App\Models\CapitalMovement;
+use App\Filament\Forms\Components\IdrInput;
+use App\Models\CapitalMovement;
 use App\Models\ChartOfAccount;
 use BackedEnum;
 use Filament\Forms\Components\DateTimePicker;
