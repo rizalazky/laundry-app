@@ -54,7 +54,7 @@ class PaymentsRelationManager extends RelationManager
                 TextColumn::make('amount')
                     ->label('Nominal')
                     ->state(fn (Payment $record): string => $record->type === PaymentType::Refund ? '-'.$record->amount : $record->amount)
-                    ->money('IDR', locale: 'id'),
+                    ->money('IDR', locale: 'id', decimalPlaces: 2),
 
                 TextColumn::make('receiver.name')
                     ->label('Dicatat Oleh')
