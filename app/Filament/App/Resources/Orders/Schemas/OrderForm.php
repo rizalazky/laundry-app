@@ -2,7 +2,8 @@
 
 namespace App\Filament\App\Resources\Orders\Schemas;
 
-use App\Enums\ServiceUnit;
+
+use App\Filament\Forms\Components\IdrInput;use App\Enums\ServiceUnit;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Service;
@@ -126,9 +127,9 @@ class OrderForm
                             ->dehydrated(false)
                             ->default('0'),
 
-                        TextInput::make('discount')
+                        IdrInput::make('discount')
                             ->label('Diskon')
-                            ->numeric()
+                            ->rule('numeric')
                             ->minValue(0)
                             ->default(0)
                             ->prefix('Rp')
@@ -152,9 +153,9 @@ class OrderForm
                     ->description('Opsional. Sisa tagihan bisa dibayar bertahap setelah order dibuat.')
                     ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->schema([
-                        TextInput::make('down_payment')
+                        IdrInput::make('down_payment')
                             ->label('Nominal DP')
-                            ->numeric()
+                            ->rule('numeric')
                             ->minValue(0)
                             ->prefix('Rp')
                             ->live(onBlur: true),
