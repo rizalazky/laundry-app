@@ -52,9 +52,9 @@ class ProfitSharingResource extends Resource
             TextColumn::make('period_month')->label('Periode')->sortable(),
             TextColumn::make('investor.name')->label('Investor')->searchable(),
             TextColumn::make('investor.branch.name')->label('Cabang'),
-            TextColumn::make('net_profit_base')->label('Laba Bersih Snapshot')->money('IDR'),
+            TextColumn::make('net_profit_base')->label('Laba Bersih Snapshot')->money('IDR', locale: 'id', decimalPlaces: 0),
             TextColumn::make('share_percent_snapshot')->label('Persentase')->suffix('%'),
-            TextColumn::make('payout_amount')->label('Hak Investor')->money('IDR')->sortable(),
+            TextColumn::make('payout_amount')->label('Hak Investor')->money('IDR', locale: 'id', decimalPlaces: 0)->sortable(),
             TextColumn::make('status')->label('Status')->badge()
                 ->formatStateUsing(fn (string $state): string => $state === ProfitSharing::STATUS_PAID ? 'Dibayar' : 'Draft')
                 ->color(fn (string $state): string => $state === ProfitSharing::STATUS_PAID ? 'success' : 'warning'),
