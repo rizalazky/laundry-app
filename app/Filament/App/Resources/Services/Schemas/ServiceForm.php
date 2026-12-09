@@ -62,7 +62,7 @@ class ServiceForm
                             ->required()
                             ->native(false),
 
-                        TextInput::make('commission_value')
+                        IdrInput::make('commission_value')
                             ->label(fn (Get $get): string => $get('commission_method') === 'percentage' ? 'Persentase Komisi' : 'Komisi per Satuan')
                             ->numeric()
                             ->minValue(0)
