@@ -17,7 +17,7 @@ class IdrInput extends TextInput
                 $money($input, ',', '.', 2)
             JS))
             ->mutateStateForValidationUsing(fn (mixed $state): mixed => $this->normalizeLocalizedValue($state))
-            ->mutateDehydratedStateUsing(fn (mixed $state): mixed => $this->normalizeLocalizedValue($state))
+            ->dehydrateStateUsing(fn (mixed $state): mixed => $this->normalizeLocalizedValue($state))
             ->formatStateUsing(fn (mixed $state): mixed => $this->formatLocalizedState($state));
     }
 
