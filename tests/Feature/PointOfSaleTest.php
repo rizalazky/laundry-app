@@ -174,7 +174,7 @@ class PointOfSaleTest extends TestCase
         $page = Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->assertSee('data-pos-cart-summary', false)
-            ->assertSee('sticky bottom-3 z-20', false)
+            ->assertSee('sticky bottom-0 z-20 border-t', false)
             ->assertDontSee('fixed inset-x-0 bottom-0', false)
             ->assertDontSee('aria-label="Hapus ', false)
             ->call('addToCart', $this->service->id);
