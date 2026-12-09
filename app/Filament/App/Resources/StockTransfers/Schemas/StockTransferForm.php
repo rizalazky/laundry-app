@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\StockTransfers\Schemas;
 
+use App\Filament\Forms\Components\IdrInput;
 use App\Models\Branch;
 use App\Models\InventoryItem;
 use Filament\Forms\Components\Repeater;
@@ -67,10 +68,12 @@ class StockTransferForm
                                 ->step(0.0001)
                                 ->required(),
 
-                            TextInput::make('unit_cost')
+                            IdrInput::make('unit_cost')
                                 ->label('Biaya per Satuan (opsional)')
-                                ->numeric()
+                                ->rule('numeric')
                                 ->minValue(0)
+                                ->step('0.01')
+                                ->prefix('Rp')
                                 ->default(0),
                         ]),
                 ]),
