@@ -62,7 +62,7 @@ class CashDrawerRequestResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Ajukan Dana Kas Laci')->columns(2)->schema([
+            Section::make('Ajukan Dana Kas Laci')->columns(['default' => 1, 'md' => 2])->schema([
                 TextInput::make('amount')
                     ->label('Nominal yang Dibutuhkan')
                     ->numeric()->minValue(0.01)->step('0.01')->prefix('Rp')->required(),
