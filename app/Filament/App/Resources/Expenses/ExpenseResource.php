@@ -170,7 +170,7 @@ class ExpenseResource extends Resource
                 TextColumn::make('expenseAccount.code')->label('Kode Beban')->visibleFrom('md'),
                 TextColumn::make('expenseAccount.name')->label('Kategori')->searchable(),
                 TextColumn::make('description')->label('Keterangan')->limit(50)->searchable(),
-                TextColumn::make('amount')->label('Nominal')->money('IDR')->sortable(),
+                TextColumn::make('amount')->label('Nominal')->money('IDR', locale: 'id', decimalPlaces: 0)->sortable(),
                 TextColumn::make('status')->label('Status')->badge()
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         Expense::STATUS_PENDING => 'Menunggu Persetujuan',
