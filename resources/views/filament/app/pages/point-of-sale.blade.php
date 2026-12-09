@@ -9,7 +9,7 @@
                     @error('customerId') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
 
-                    
+                    <div class="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
                         @forelse ($this->customerCatalog() as $customer)
                             <x-filament::button
                                 tag="button"
@@ -35,6 +35,7 @@
                                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Coba kata kunci lain atau tambahkan pelanggan baru melalui pilihan di atas.</p>
                             </div>
                         @endforelse
+                    </div>
             </section>
 
         @elseif ($checkoutStep === 'cart')
@@ -172,7 +173,13 @@
                     @endif
                 @endif
 
-                <div class="flex min-w-0 flex-col gap-3">
+                <aside class="hidden min-w-0 xl:block">
+                    <div class="sticky top-4 flex max-h-[calc(100dvh-8rem)] min-h-0 flex-col overflow-hidden rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
+                        @include('filament.app.pages.partials.pos-cart', ['livewire' => $this])
+                    </div>
+                </aside>
+
+                <div class="flex min-w-0 flex-col gap-3 xl:hidden">
                     <div data-pos-cart-summary class="fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(0,0,0,0.10)] backdrop-blur dark:border-gray-700 dark:bg-gray-900/95 sm:px-6 lg:left-[var(--sidebar-width)]">
                         <div class="mx-auto w-full max-w-screen-2xl">
                             <div class="mx-auto w-full max-w-[32rem]">
