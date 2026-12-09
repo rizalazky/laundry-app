@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\EmployeeLoans;
 
+use App\Filament\Forms\Components\IdrInput;
 use App\Actions\EmployeeLoans\RecordEmployeeLoanRepayment;
 use App\Filament\App\Resources\EmployeeLoans\Pages\ListEmployeeLoans;
 use App\Models\EmployeeLoan;
@@ -165,9 +166,9 @@ class EmployeeLoanResource extends Resource
                     ->color('success')
                     ->visible(fn (EmployeeLoan $record): bool => static::canManage() && $record->status === 'active')
                     ->schema([
-                        TextInput::make('amount')
+                        IdrInput::make('amount')
                             ->label('Nominal Pembayaran')
-                            ->numeric()
+                            ->rule('numeric')
                             ->minValue(0.01)
                             ->maxValue(9999999999999.99)
                             ->prefix('Rp')

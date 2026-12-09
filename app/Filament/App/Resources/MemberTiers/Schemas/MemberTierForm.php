@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\MemberTiers\Schemas;
 
+use App\Filament\Forms\Components\IdrInput;
 use Filament\Forms\Components\KeyValue;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -28,9 +29,9 @@ class MemberTierForm
                             modifyRuleUsing: fn (Unique $rule): Unique => $rule->where('tenant_id', Auth::user()?->tenant_id),
                         ),
 
-                    TextInput::make('price')
+                    IdrInput::make('price')
                         ->label('Harga Pendaftaran')
-                        ->numeric()
+                        ->rule('numeric')
                         ->minValue(0)
                         ->maxValue(9999999999999.99)
                         ->prefix('Rp')

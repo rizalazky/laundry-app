@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\CashDepositRequests;
 
+use App\Filament\Forms\Components\IdrInput;
 use App\Actions\Accounting\GetFinancialClearingBalance;
 use App\Filament\App\Resources\CashDepositRequests\Pages\CreateCashDepositRequest;
 use App\Filament\App\Resources\CashDepositRequests\Pages\ListCashDepositRequests;
@@ -128,10 +129,10 @@ class CashDepositRequestResource extends Resource
                                 return [$account->getKey() => $label];
                             })->all())
                         ->searchable()->native(false)->required(),
-                    TextInput::make('amount')
+                    IdrInput::make('amount')
                         ->label('Nominal Setoran')
                         ->helperText('Masukkan jumlah uang tunai yang benar-benar akan disetorkan. Owner akan memverifikasi nominal sebelum jurnal dibuat.')
-                        ->numeric()->minValue(0.01)->step('0.01')->prefix('Rp')->required(),
+                        ->rule('numeric')->minValue(0.01)->step('0.01')->prefix('Rp')->required(),
                     TextInput::make('reference_number')
                         ->label('Nomor Referensi Setoran (opsional)')
                         ->maxLength(100),

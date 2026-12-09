@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\CashSettlements;
 
+use App\Filament\Forms\Components\IdrInput;
 use App\Filament\App\Resources\CashSettlements\Pages\CreateCashSettlement;
 use App\Filament\App\Resources\CashSettlements\Pages\ListCashSettlements;
 use App\Models\BankAccount;
@@ -145,24 +146,24 @@ class CashSettlementResource extends Resource
                         ->visible(fn (Get $get): bool => $get('source_type') === CashSettlement::SOURCE_EDC)
                         ->required(fn (Get $get): bool => $get('source_type') === CashSettlement::SOURCE_EDC)
                         ->dehydrated(fn (Get $get): bool => $get('source_type') === CashSettlement::SOURCE_EDC),
-                    TextInput::make('gross_amount')
+                    IdrInput::make('gross_amount')
                         ->label('Nominal Gross')
-                        ->numeric()
+                        ->rule('numeric')
                         ->minValue(0.01)
                         ->step('0.01')
                         ->required(),
-                    TextInput::make('mdr_amount')
+                    IdrInput::make('mdr_amount')
                         ->label('MDR Aktual')
-                        ->numeric()
+                        ->rule('numeric')
                         ->minValue(0)
                         ->step('0.01')
                         ->default('0.00')
                         ->visible(fn (Get $get): bool => in_array($get('source_type'), [CashSettlement::SOURCE_EDC, CashSettlement::SOURCE_PAYMENT_GATEWAY], true))
                         ->required(fn (Get $get): bool => in_array($get('source_type'), [CashSettlement::SOURCE_EDC, CashSettlement::SOURCE_PAYMENT_GATEWAY], true))
                         ->dehydrated(fn (Get $get): bool => in_array($get('source_type'), [CashSettlement::SOURCE_EDC, CashSettlement::SOURCE_PAYMENT_GATEWAY], true)),
-                    TextInput::make('net_amount')
+                    IdrInput::make('net_amount')
                         ->label('Nominal Net Diterima')
-                        ->numeric()
+                        ->rule('numeric')
                         ->minValue(0.01)
                         ->step('0.01')
                         ->visible(fn (Get $get): bool => in_array($get('source_type'), [CashSettlement::SOURCE_EDC, CashSettlement::SOURCE_PAYMENT_GATEWAY], true))

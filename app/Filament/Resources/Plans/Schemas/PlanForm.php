@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Plans\Schemas;
 
+use App\Filament\Forms\Components\IdrInput;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
@@ -53,18 +54,18 @@ class PlanForm
                 ->description('Harga disimpan sebagai snapshot pada invoice saat invoice dibuat. Gunakan 0 untuk paket gratis.')
                 ->columns(2)
                 ->schema([
-                    TextInput::make('monthly_price')
+                    IdrInput::make('monthly_price')
                         ->label('Harga Bulanan')
-                        ->numeric()
+                        ->rule('numeric')
                         ->minValue(0)
                         ->maxValue(9999999999999.99)
                         ->prefix('Rp')
                         ->default(0)
                         ->required(),
 
-                    TextInput::make('yearly_price')
+                    IdrInput::make('yearly_price')
                         ->label('Harga Tahunan')
-                        ->numeric()
+                        ->rule('numeric')
                         ->minValue(0)
                         ->maxValue(9999999999999.99)
                         ->prefix('Rp')

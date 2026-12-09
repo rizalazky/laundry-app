@@ -2,6 +2,7 @@
 
 namespace App\Filament\Owner\Resources\CapitalMovements;
 
+use App\Filament\Forms\Components\IdrInput;
 use App\Models\CapitalMovement;
 use App\Models\ChartOfAccount;
 use BackedEnum;
@@ -84,7 +85,7 @@ class CapitalMovementResource extends Resource
                         ])->all())
                     ->searchable()
                     ->required(),
-                TextInput::make('amount')->label('Nominal')->numeric()->minValue(0.01)->step('0.01')->prefix('Rp')->required(),
+                IdrInput::make('amount')->label('Nominal')->rule('numeric')->minValue(0.01)->step('0.01')->prefix('Rp')->required(),
                 DateTimePicker::make('transacted_at')->label('Tanggal Transaksi')->default(now())->required(),
                 Textarea::make('notes')->label('Catatan')->rows(3)->columnSpanFull()->maxLength(2000),
             ]),
