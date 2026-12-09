@@ -57,7 +57,7 @@
                                 <div class="text-xs text-gray-500">{{ $invoice->period_start?->format('d M Y') }} – {{ $invoice->period_end?->format('d M Y') }}</div>
                             </td>
                             <td class="whitespace-nowrap px-4 py-3 text-right font-medium">
-                                {{ $invoice->currency }} {{ number_format((float) $invoice->total_amount, 0, ',', '.') }}
+                                {{ $invoice->currency }} {{ \\App\\Support\\MoneyFormatter::format($invoice->total_amount) }}
                             </td>
                             <td class="whitespace-nowrap px-4 py-3">
                                 <x-filament::badge :color="match ($invoice->status) {
