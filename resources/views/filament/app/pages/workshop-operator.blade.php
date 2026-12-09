@@ -144,15 +144,15 @@
 
                                             @if ($this->canAssignWorkers())
                                                 <div class="flex flex-wrap gap-2">
-                                                    <select
+                                                    <x-filament::input.select
                                                         wire:model="itemWorkerIds.{{ $item->id }}"
-                                                        class="fi-input min-w-0 flex-1 rounded-lg border-gray-300 text-sm dark:border-gray-700 dark:bg-gray-900"
+                                                        class="min-w-0 flex-1 text-sm"
                                                     >
                                                         <option value="">Pilih petugas tahap ini</option>
                                                         @foreach ($this->workerOptions() as $worker)
                                                             <option value="{{ $worker->id }}">{{ $worker->name }}</option>
                                                         @endforeach
-                                                    </select>
+                                                    </x-filament::input.select>
                                                     <x-filament::button
                                                         type="button"
                                                         size="sm"
