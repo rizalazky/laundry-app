@@ -70,9 +70,9 @@
                                             type="button"
                                             color="gray"
                                             size="sm"
-                                            outlined
+                                            link
                                             wire:click="editCartLine('{{ $primaryLine['line_key'] }}')"
-                                            class="!justify-start !px-0 !py-0 text-left"
+                                            class="!h-auto !min-h-0 !justify-start !p-0 text-left !font-semibold"
                                         >
                                             {{ $service->name }}
                                         </x-filament::button>
@@ -87,10 +87,10 @@
                                     @endif
                                 </div>
                                 @if ($primaryLine)
-                                    <div class="flex shrink-0 items-center gap-2">
-                                        <span class="min-w-8 text-right text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{{ rtrim(rtrim(number_format($selectedQuantity, 2, ',', '.'), '0'), ',') }}</span>
-                                        <x-filament::button type="button" size="sm" color="gray" outlined wire:click="adjustServiceQuantity({{ $service->id }}, -1)" aria-label="Kurangi {{ $service->name }}">−</x-filament::button>
-                                        <x-filament::button type="button" size="sm" color="primary" wire:click="adjustServiceQuantity({{ $service->id }}, 1)" aria-label="Tambah {{ $service->name }}">+</x-filament::button>
+                                    <div class="flex shrink-0 items-center gap-1.5">
+                                        <x-filament::button type="button" size="sm" color="gray" outlined icon="heroicon-m-minus" wire:click="adjustServiceQuantity({{ $service->id }}, -1)" aria-label="Kurangi {{ $service->name }}" />
+                                        <span class="min-w-8 text-center text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{{ rtrim(rtrim(number_format($selectedQuantity, 2, ',', '.'), '0'), ',') }}</span>
+                                        <x-filament::button type="button" size="sm" color="primary" icon="heroicon-m-plus" wire:click="adjustServiceQuantity({{ $service->id }}, 1)" aria-label="Tambah {{ $service->name }}" />
                                     </div>
                                 @else
                                     <x-filament::button type="button" size="sm" color="gray" outlined wire:click="beginAddService({{ $service->id }})">Pilih</x-filament::button>
