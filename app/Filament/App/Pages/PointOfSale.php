@@ -902,11 +902,13 @@ class PointOfSale extends Page implements HasForms
 
     public function discountAmount(): string
     {
-        if (! is_numeric($this->discount)) {
+        $discount = $this->normalizeLocalizedIdrInput($this->discount);
+
+        if (! is_numeric($discount)) {
             return '0.00';
         }
 
-        return (string) BigDecimal::of($this->discount)->toScale(2, RoundingMode::HalfUp);
+        return (string) BigDecimal::of($discount)->toScale(2, RoundingMode::HalfUp);
     }
 
     public function membershipDiscountDetails(): ?array
@@ -1219,6 +1221,8 @@ class PointOfSale extends Page implements HasForms
             return;
         }
 
+        $this->paymentLineEditorData['amount'] = $this->normalizeLocalizedIdrInput($this->paymentLineEditorData['amount'] ?? '');
+
         $this->validate([
             'paymentLineEditorData.amount' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
             'paymentLineEditorData.method' => ['required', 'integer', 'min:1'],
@@ -1238,6 +1242,21 @@ class PointOfSale extends Page implements HasForms
             'reference' => (string) ($this->paymentLineEditorData['reference'] ?? ''),
         ];
         $this->paymentLineEditorOpen = false;
+    }
+
+    private function normalizeLocalizedIdrInput(mixed $value): string
+    {
+        $value = trim((string) $value);
+
+        if (str_contains($value, ',')) {
+            return str_replace(',', '.', str_replace('.', '', $value));
+        }
+
+        if (preg_match('/^\\d{1,3}(?:\\.\\d{3})+$/', $value) === 1) {
+            return str_replace('.', '', $value);
+        }
+
+        return $value;
     }
 
     private function normalizeIdrIntegerInput(mixed $value, string $errorKey = 'paymentLineEditorData.amount'): string
@@ -1339,6 +1358,7 @@ class PointOfSale extends Page implements HasForms
         abort_unless(static::canAccess(), 403);
 
         $this->normalizeLegacyCartState();
+        $this->discount = $this->normalizeLocalizedIdrInput($this->discount);
 
         if ($this->paymentMode === 'pay_later') {
             // Pay Later is intentionally represented by no ledger rows at all.
