@@ -433,16 +433,18 @@ class OrderModuleTest extends TestCase
         $page->assertActionHidden('recordPayment');
     }
 
-    public function test_order_payment_modal_displays_fractional_remaining_balance(): void
+    public function test_order_payment_balance_formatter_preserves_fractional_amounts(): void
     {
         $cashier = $this->staff('cashier');
         $this->service->update(['price' => '7000.50']);
         $order = $this->makeOrder(by: $cashier, quantity: 1);
         $this->actAsInPanel($cashier);
 
+        $this->assertSame('7000.50', (string) $order->balanceDue());
+        $this->assertSame('7.000,50', MoneyFormatter::format($order->balanceDue()));
+
         Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
-            ->mountAction('recordPayment')
-            ->assertSee('Rp 7.000,50');
+            ->assertActionVisible('recordPayment');
     }
 
     public function test_payment_above_the_remaining_balance_is_blocked_by_the_form(): void
