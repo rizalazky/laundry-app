@@ -3,6 +3,7 @@
 namespace App\Filament\Owner\Resources\OrderAdjustments;
 
 use App\Actions\Orders\ManageOrderAdjustment;
+use App\Filament\Forms\Components\IdrInput;
 use App\Enums\PaymentMethod;
 use App\Filament\Owner\Resources\OrderAdjustments\Pages\ListOrderAdjustments;
 use App\Filament\Owner\Resources\Orders\OrderResource as OwnerOrderResource;
@@ -132,9 +133,9 @@ class OrderAdjustmentResource extends Resource
                     ->visible(fn (OrderAdjustment $record): bool => $record->status === OrderAdjustment::STATUS_PENDING
                         && Auth::user()?->hasPermissionTo('finance.manage') === true)
                     ->schema(fn (OrderAdjustment $record): array => [
-                        TextInput::make('approved_amount')
+                        IdrInput::make('approved_amount')
                             ->label('Nominal Disetujui')
-                            ->numeric()
+                            ->rule('numeric')
                             ->minValue(0.01)
                             ->prefix('Rp')
                             ->default((string) $record->requested_amount)

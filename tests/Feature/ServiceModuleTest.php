@@ -364,4 +364,33 @@ class ServiceModuleTest extends TestCase
         $this->assertSame('Cabang Nonaktif (Inactive)', $existingOverrideOptions[$inactiveBranch->id]);
     }
 
+    public function test_owner_can_save_fixed_service_commission_with_localized_rupiah_value(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreateService::class)
+            ->fillForm([
+                'name' => 'Cuci Komisi Lokal',
+                'unit' => ServiceUnit::Kilogram->value,
+                'price' => 25000,
+                'commission_method' => 'fixed',
+                'commission_value' => '2.500,75',
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas('services', [
+            'tenant_id' => $tenant->id,
+            'name' => 'Cuci Komisi Lokal',
+            'commission_method' => 'fixed',
+            'commission_value' => '2500.75',
+        ]);
+    }
+
 }
