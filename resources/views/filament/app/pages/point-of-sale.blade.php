@@ -9,11 +9,13 @@
                     @error('customerId') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
 
-                <x-filament::section>
-                    <x-slot name="heading">Daftar Pelanggan</x-slot>
-                    <x-slot name="description">Pilih pelanggan yang sudah terdaftar, atau gunakan pencarian untuk menyaring nama dan nomor HP.</x-slot>
+                <div class="space-y-3">
+                    <div>
+                        <h2 class="text-base font-semibold text-gray-950 dark:text-white">Daftar Pelanggan</h2>
+                        <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Pilih pelanggan yang sudah terdaftar, atau gunakan pencarian untuk menyaring nama dan nomor HP.</p>
+                    </div>
 
-                    <div class="mb-4 max-w-xl">
+                    <div class="max-w-xl">
                         <x-filament::input.wrapper prefix-icon="heroicon-m-magnifying-glass">
                             <x-filament::input
                                 type="search"
@@ -23,19 +25,18 @@
                         </x-filament::input.wrapper>
                     </div>
 
-                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                    <div class="divide-y divide-gray-200 dark:divide-gray-800">
                         @forelse ($this->customerCatalog() as $customer)
                             <x-filament::button
                                 tag="button"
                                 type="button"
                                 color="gray"
-                                outlined
                                 wire:key="pos-customer-{{ $customer->id }}"
                                 wire:click="selectCustomer({{ $customer->id }})"
-                                class="w-full justify-start text-left"
+                                class="w-full !justify-start !rounded-none !border-0 !bg-transparent !px-3 !py-3 !shadow-none hover:!bg-gray-50 dark:hover:!bg-gray-800"
                             >
-                                <span class="flex w-full min-w-0 flex-col items-start gap-1">
-                                    <span class="block max-w-full truncate font-semibold">{{ $customer->name }}</span>
+                                <span class="flex w-full min-w-0 flex-col items-start gap-1 text-left">
+                                    <span class="block max-w-full truncate font-semibold text-gray-950 dark:text-white">{{ $customer->name }}</span>
                                     <span class="block text-xs font-normal text-gray-500 dark:text-gray-400">{{ $customer->phone ?: 'Nomor HP belum diisi' }}</span>
                                     @if ($membershipTier = $customer->memberships->first()?->memberTier?->name)
                                         <span class="text-xs font-medium text-primary-600 dark:text-primary-400">{{ $membershipTier }} Member</span>
@@ -43,19 +44,19 @@
                                 </span>
                             </x-filament::button>
                         @empty
-                            <div class="col-span-full rounded-xl border border-dashed border-gray-300 px-4 py-8 text-center dark:border-gray-700">
+                            <div class="px-4 py-8 text-center">
                                 <x-filament::icon icon="heroicon-o-users" class="mx-auto h-8 w-8 text-gray-400" />
                                 <p class="mt-2 text-sm font-medium text-gray-700 dark:text-gray-200">Pelanggan tidak ditemukan</p>
                                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Coba kata kunci lain atau tambahkan pelanggan baru melalui pilihan di atas.</p>
                             </div>
                         @endforelse
                     </div>
-                    <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Menampilkan maksimal 50 pelanggan. Gunakan pencarian untuk menemukan pelanggan lainnya.</p>
-                </x-filament::section>
+                    <p class="text-xs text-gray-500 dark:text-gray-400">Menampilkan maksimal 50 pelanggan. Gunakan pencarian untuk menemukan pelanggan lainnya.</p>
+                </div>
             </section>
 
         @elseif ($checkoutStep === 'cart')
-            <div class="flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900">
+            <div class="flex items-center justify-between gap-3 border-b border-gray-200 pb-3 dark:border-gray-700">
                 <div class="min-w-0">
                     <p class="truncate font-semibold text-gray-950 dark:text-white">{{ $this->selectedCustomer()?->name }}</p>
                     <p class="truncate text-sm text-gray-500 dark:text-gray-400">{{ $this->selectedCustomer()?->phone ?: 'Nomor HP belum diisi' }}</p>
@@ -200,13 +201,13 @@
                             @endforeach
                         </div>
                     @else
-                        <div class="rounded-lg bg-gray-50 px-4 py-12 text-center dark:bg-gray-800">
+                        <div class="px-4 py-10 text-center">
                             <x-filament::icon icon="heroicon-o-shopping-cart" class="mx-auto h-8 w-8 text-gray-400" />
                             <p class="mt-2 text-sm font-medium text-gray-700 dark:text-gray-200">Keranjang masih kosong</p>
                             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Cari layanan untuk mulai menambahkan item.</p>
                         </div>
                     @endif
-                    <div data-pos-cart-summary class="sticky bottom-3 z-20 rounded-xl border border-gray-200 bg-white p-4 shadow-lg dark:border-gray-700 dark:bg-gray-900">
+                    <div data-pos-cart-summary class="sticky bottom-0 z-20 border-t border-gray-200 bg-white/95 py-3 backdrop-blur dark:border-gray-700 dark:bg-gray-950/95">
                         <div class="w-full">
                             <div class="mb-3 flex items-center justify-between">
                                 <span class="font-semibold text-gray-900 dark:text-white">Subtotal</span>
