@@ -223,7 +223,57 @@ class WorkshopOperatorTest extends TestCase
         ]);
     }
 
-    public function test_cashier_and_branch_manager_cannot_access_workshop_order(): void
+    public function test_cashier_can_access_workshop_queue_when_view_permission_is_granted(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create(['is_workshop' => true]);
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($branch);
+        $this->grantWorkshopPermissions($tenant, 'cashier');
+
+        $this->actingAs($cashier);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($branch);
+
+        $this->assertTrue(WorkshopOperator::canAccess());
+        $this->assertTrue(WorkshopOperator::canUpdateQueue());
+
+        Livewire::test(WorkshopOperator::class)
+            ->assertSee('Scan nota masuk')
+            ->assertSee('Antrean pengerjaan');
+    }
+
+    public function test_cashier_with_view_permission_only_can_view_but_cannot_update_workshop_queue(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create(['is_workshop' => true]);
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($branch);
+
+        $viewPermission = Permission::query()->firstOrCreate(
+            ['slug' => 'workshop.queue.view'],
+            ['name' => 'Lihat Antrean Workshop', 'group' => 'Workshop'],
+        );
+
+        RolePermission::query()->create([
+            'tenant_id' => $tenant->id,
+            'role' => 'cashier',
+            'permission_id' => $viewPermission->id,
+        ]);
+
+        $this->actingAs($cashier);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($branch);
+
+        $this->assertTrue(WorkshopOperator::canAccess());
+        $this->assertFalse(WorkshopOperator::canUpdateQueue());
+
+        Livewire::test(WorkshopOperator::class)
+            ->call('changeStage', OrderStatus::Washing->value)
+            ->assertForbidden();
+    }
+
+    public function test_cashier_and_branch_manager_without_workshop_permission_cannot_access_workshop_order(): void
     {
         $tenant = Tenant::factory()->create();
         $branch = Branch::factory()->for($tenant)->create(['is_workshop' => true]);
@@ -237,7 +287,7 @@ class WorkshopOperatorTest extends TestCase
         }
     }
 
-    private function grantWorkshopPermissions(Tenant $tenant): void
+    private function grantWorkshopPermissions(Tenant $tenant, string $role = 'operator'): void
     {
         foreach (['workshop.queue.view', 'workshop.queue.update'] as $slug) {
             $permission = Permission::query()->firstOrCreate(
@@ -247,7 +297,7 @@ class WorkshopOperatorTest extends TestCase
 
             RolePermission::query()->firstOrCreate([
                 'tenant_id' => $tenant->id,
-                'role' => 'operator',
+                'role' => $role,
                 'permission_id' => $permission->id,
             ]);
         }
