@@ -2,7 +2,7 @@
 
 namespace App\Support;
 
-use Brick\Math\\BigDecimal;
+use Brick\Math\BigDecimal;
 
 class MoneyFormatter
 {
