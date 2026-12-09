@@ -3,6 +3,7 @@
 namespace App\Filament\App\Pages;
 
 use App\Filament\App\Dashboards\StaffDashboard;
+use Filament\Support\Enums\Width;
 
 class CashierDashboard extends StaffDashboard
 {
