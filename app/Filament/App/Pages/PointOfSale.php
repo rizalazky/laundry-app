@@ -267,12 +267,25 @@ class PointOfSale extends Page implements HasForms
     public function serviceCatalog(): \Illuminate\Support\Collection
     {
         $branch = $this->currentBranch();
+        $selectedServiceIds = collect($this->cartLines())
+            ->pluck('id')
+            ->unique()
+            ->values()
+            ->all();
 
-        return Service::query()
+        $query = Service::query()
             ->where('tenant_id', $branch->tenant_id)
             ->where('is_active', true)
             ->when(filled($this->serviceSearch), fn ($query) => $query->where('name', 'like', '%'.trim($this->serviceSearch).'%'))
-            ->with(['branchPrices' => fn ($query) => $query->where('branch_id', $branch->getKey())])
+            ->with(['branchPrices' => fn ($query) => $query->where('branch_id', $branch->getKey())]);
+
+        if ($selectedServiceIds !== []) {
+            $placeholders = implode(', ', array_fill(0, count($selectedServiceIds), '?'));
+
+            $query->orderByRaw("CASE WHEN id IN ({$placeholders}) THEN 0 ELSE 1 END", $selectedServiceIds);
+        }
+
+        return $query
             ->orderBy('name')
             ->limit(30)
             ->get();
