@@ -3,8 +3,8 @@
 
 
         @if ($checkoutStep === 'customer')
-            <section class="w-full max-w-5xl space-y-4">
-                <div class="max-w-xl space-y-2">
+            <section class="w-full space-y-4">
+                <div class="w-full space-y-2">
                     {{ $this->form }}
                     @error('customerId') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
@@ -48,7 +48,7 @@
 
             <section class="grid w-full min-w-0 gap-6 pb-32 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,0.85fr)]">
                 <div class="min-w-0 space-y-4">
-                    <div class="max-w-xl">
+                    <div class="w-full">
                         <x-filament::input.wrapper prefix-icon="heroicon-m-magnifying-glass">
                             <x-filament::input
                                 type="search"
