@@ -43,7 +43,7 @@ class CommissionLogsRelationManager extends RelationManager
 
                 TextColumn::make('amount')
                     ->label('Komisi')
-                    ->money('IDR', locale: 'id'),
+                    ->money('IDR', locale: 'id', decimalPlaces: 2),
 
                 TextColumn::make('earned_at')
                     ->label('Diperoleh')
