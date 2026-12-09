@@ -23,6 +23,7 @@ use App\Models\Service;
 use App\Models\TenantPaymentMethod;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\MoneyFormatter;
 use Carbon\Carbon;
 use DomainException;
 use Filament\Facades\Filament;
