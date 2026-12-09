@@ -85,6 +85,6 @@ class CompanyFinancialSummary extends StatsOverviewWidget
         $value = (float) $amount;
         $prefix = $value < 0 ? '-Rp ' : 'Rp ';
 
-        return $prefix.number_format(abs($value), 0, ',', '.');
+        return $prefix.number_format(abs($value), 2, ',', '.');
     }
 }
