@@ -19,9 +19,6 @@
         .accounting-reports__filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; align-items: end; }
         .accounting-reports__field label { display: block; margin-bottom: .45rem; font-size: .875rem; font-weight: 500; }
         .accounting-reports__tabs { display: flex; flex-wrap: wrap; gap: .5rem; border-bottom: 1px solid var(--fi-border-color, #e5e7eb); padding-bottom: .75rem; }
-        .accounting-reports__tab { border: 1px solid var(--fi-border-color, #e5e7eb); border-radius: .5rem; padding: .55rem .9rem; color: var(--gray-600); font-size: .875rem; font-weight: 500; }
-        .accounting-reports__tab[aria-current="page"] { border-color: var(--primary-600); background: var(--primary-50); color: var(--primary-700); }
-        .dark .accounting-reports__tab[aria-current="page"] { background: rgb(245 158 11 / .12); color: var(--primary-300); }
         .accounting-reports__table-wrap { overflow-x: auto; }
         .accounting-reports__table { width: 100%; border-collapse: collapse; font-size: .875rem; }
         .accounting-reports__table th { padding: .75rem 1rem; text-align: left; color: var(--gray-500); font-size: .75rem; font-weight: 600; white-space: nowrap; }
@@ -100,14 +97,16 @@
         <x-filament::section>
             <div class="accounting-reports__tabs" role="tablist" aria-label="Jenis laporan akuntansi">
                 @foreach ($tabs as $key => $label)
-                    <button
+                    <x-filament::button
                         type="button"
-                        class="accounting-reports__tab"
-                        aria-current="{{ $reportType === $key ? 'page' : 'false' }}"
+                        size="sm"
+                        :color="$reportType === $key ? 'primary' : 'gray'"
+                        :outlined="$reportType !== $key"
+                        :aria-current="$reportType === $key ? 'page' : 'false'"
                         wire:click="$set('reportType', '{{ $key }}')"
                     >
                         {{ $label }}
-                    </button>
+                    </x-filament::button>
                 @endforeach
             </div>
 
