@@ -200,7 +200,7 @@ class PointOfSaleTest extends TestCase
             ->call('saveServiceToCart')
             ->assertHasNoErrors()
             ->assertSet('selectedServiceId', null)
-            ->assertSee('Pisahkan pakaian putih')
+            ->assertSee('Spesifikasi/foto tersimpan')
             ->assertNotified('Layanan ditambahkan ke keranjang');
     }
 
