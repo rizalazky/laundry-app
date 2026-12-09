@@ -54,7 +54,7 @@
                     </div>
 
                     <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                        <input type="checkbox" name="remember" value="1" class="rounded border-gray-300">
+                        <x-filament::input.checkbox name="remember" value="1" />
                         Ingat saya
                     </label>
 
