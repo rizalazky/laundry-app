@@ -89,14 +89,14 @@
                                             <span class="mt-1 text-xs font-normal text-gray-500 dark:text-gray-400">Spesifikasi/foto tersimpan · klik kartu untuk mengubah</span>
                                         @endif
                                         @unless ($primaryLine)
-                                            <span class="mt-1 text-sm font-semibold text-primary-600 dark:text-primary-400">Rp {{ number_format((float) $service->priceForBranch($this->currentBranch()), 0, ',', '.') }}</span>
+                                            <span class="mt-1 text-sm font-semibold text-primary-600 dark:text-primary-400">Rp {{ $this->formatMoney((float) $service->priceForBranch($this->currentBranch())) }}</span>
                                         @endunless
                                     </span>
                                 </x-filament::button>
 
                                 @if ($primaryLine)
                                     <div class="flex shrink-0 flex-col items-end gap-1">
-                                        <p class="text-sm font-semibold tabular-nums text-primary-600 dark:text-primary-400">Rp {{ number_format($unitPrice * $selectedQuantity, 0, ',', '.') }}</p>
+                                        <p class="text-sm font-semibold tabular-nums text-primary-600 dark:text-primary-400">Rp {{ $this->formatMoney($unitPrice * $selectedQuantity) }}</p>
                                         <div class="flex items-center gap-1.5">
                                             <x-filament::button type="button" size="xs" color="gray" outlined icon="heroicon-m-minus" wire:click="adjustServiceQuantity({{ $service->id }}, -1)" aria-label="Kurangi {{ $service->name }}" />
                                             <span class="min-w-8 text-center text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{{ rtrim(rtrim(number_format($selectedQuantity, 2, ',', '.'), '0'), ',') }}</span>
@@ -185,7 +185,7 @@
                             <div class="mx-auto w-full max-w-[32rem]">
                                 <div class="mb-3 flex items-center justify-between">
                                     <span class="font-semibold text-gray-900 dark:text-white">Subtotal</span>
-                                    <span class="text-xl font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $this->subtotal(), 0, ',', '.') }}</span>
+                                    <span class="text-xl font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ $this->formatMoney((float) $this->subtotal()) }}</span>
                                 </div>
                                 <x-filament::button type="button" size="xl" class="w-full" wire:click="continueToSummary" :disabled="count($this->cartLines()) === 0">Checkout</x-filament::button>
                             </div>
@@ -209,23 +209,23 @@
                             <div wire:key="pos-summary-{{ $line['line_key'] }}" class="flex flex-wrap items-start justify-between gap-3 py-3">
                                 <div>
                                     <p class="font-semibold text-gray-900 dark:text-white">{{ $line['name'] }}</p>
-                                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ $line['quantity'] }} {{ $line['unit_label'] }} × Rp {{ number_format((float) $line['price'], 0, ',', '.') }}</p>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ $line['quantity'] }} {{ $line['unit_label'] }} × Rp {{ $this->formatMoney((float) $line['price']) }}</p>
                                     @if (filled($line['notes']))
                                         <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Instruksi: {{ $line['notes'] }}</p>
                                     @endif
                                 </div>
-                                <p class="font-semibold tabular-nums text-gray-950 dark:text-white">Rp {{ number_format((float) $line['subtotal'], 0, ',', '.') }}</p>
+                                <p class="font-semibold tabular-nums text-gray-950 dark:text-white">Rp {{ $this->formatMoney((float) $line['subtotal']) }}</p>
                             </div>
                         @endforeach
                     </div>
                     <div class="mt-4 space-y-4 border-t border-gray-200 pt-4 dark:border-gray-700">                        <div class="flex items-center justify-between text-sm">
                             <span class="text-gray-600 dark:text-gray-300">Subtotal</span>
-                            <span class="font-medium tabular-nums">Rp {{ number_format((float) $this->subtotal(), 0, ',', '.') }}</span>
+                            <span class="font-medium tabular-nums">Rp {{ $this->formatMoney((float) $this->subtotal()) }}</span>
                         </div>
                         @if ($membership = $this->membershipDiscountDetails())
                             <div class="flex items-center justify-between gap-3 text-sm">
                                 <span class="text-gray-600 dark:text-gray-300">Diskon Membership · {{ $membership['tier_name'] }} ({{ rtrim(rtrim(number_format((float) $membership['discount_percent'], 2, ',', '.'), '0'), ',') }}%)</span>
-                                <span class="font-medium tabular-nums text-success-700 dark:text-success-400">− Rp {{ number_format((float) $this->membershipDiscountAmount(), 0, ',', '.') }}</span>
+                                <span class="font-medium tabular-nums text-success-700 dark:text-success-400">− Rp {{ $this->formatMoney((float) $this->membershipDiscountAmount()) }}</span>
                             </div>
                         @endif
                         <div class="space-y-1">
@@ -234,7 +234,7 @@
                             @if ($voucher = $this->voucherPreview())
                                 <div class="flex items-center justify-between gap-3 text-sm text-success-700 dark:text-success-400">
                                     <span>Voucher diterapkan · {{ $voucher['promo_name'] }} ({{ $voucher['voucher_code'] }})</span>
-                                    <span class="font-medium tabular-nums">− Rp {{ number_format((float) $this->promoDiscountAmount(), 0, ',', '.') }}</span>
+                                    <span class="font-medium tabular-nums">− Rp {{ $this->formatMoney((float) $this->promoDiscountAmount()) }}</span>
                                 </div>
                             @elseif ($error = $this->voucherPreviewError())
                                 <p class="text-xs text-danger-600">{{ $error }}</p>
@@ -247,11 +247,11 @@
                         </div>
                         <div class="flex items-center justify-between text-sm">
                             <span class="text-gray-600 dark:text-gray-300">Total diskon</span>
-                            <span class="font-semibold tabular-nums text-success-700 dark:text-success-400">− Rp {{ number_format((float) $this->totalDiscountAmount(), 0, ',', '.') }}</span>
+                            <span class="font-semibold tabular-nums text-success-700 dark:text-success-400">− Rp {{ $this->formatMoney((float) $this->totalDiscountAmount()) }}</span>
                         </div>
                         <div class="flex items-center justify-between border-t border-dashed border-gray-200 pt-3 dark:border-gray-700">
                             <span class="font-semibold text-gray-900 dark:text-white">Total tagihan</span>
-                            <span class="text-2xl font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $this->grandTotal(), 0, ',', '.') }}</span>
+                            <span class="text-2xl font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ $this->formatMoney((float) $this->grandTotal()) }}</span>
                         </div>
                     </div>
                 </div>
@@ -269,7 +269,7 @@
                 </div>
                 <div class="rounded-xl bg-gray-50 p-4 dark:bg-gray-800">
                     <p class="text-sm text-gray-500 dark:text-gray-400">Total tagihan</p>
-                    <p class="text-3xl font-bold tabular-nums text-gray-950 dark:text-white">Rp {{ number_format((float) $this->grandTotal(), 0, ',', '.') }}</p>
+                    <p class="text-3xl font-bold tabular-nums text-gray-950 dark:text-white">Rp {{ $this->formatMoney((float) $this->grandTotal()) }}</p>
                 </div>
                 <div class="space-y-3">
                     <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">Skema pembayaran</p>
@@ -329,7 +329,7 @@
                                     <div wire:key="pos-payment-line-{{ $index }}" class="flex items-center gap-3 p-3">
                                         <x-filament::button type="button" color="gray" outlined wire:click="openPaymentLineEditor({{ $index }})" class="min-w-0 flex-1 !justify-between !whitespace-normal">
                                             <span class="truncate text-sm font-medium">{{ $this->paymentMethods()[$line['method'] ?? ''] ?? 'Metode pembayaran' }}</span>
-                                            <span class="shrink-0 text-sm font-semibold tabular-nums">Rp {{ number_format((float) ($line['amount'] ?? 0), 0, ',', '.') }}</span>
+                                            <span class="shrink-0 text-sm font-semibold tabular-nums">Rp {{ $this->formatMoney((float) ($line['amount'] ?? 0)) }}</span>
                                         </x-filament::button>
                                         <x-filament::button type="button" size="sm" color="gray" outlined wire:click="openPaymentLineEditor({{ $index }})">Ubah</x-filament::button>
                                         <x-filament::button type="button" size="sm" color="danger" outlined wire:click="removePaymentLine({{ $index }})" aria-label="Hapus metode pembayaran"><x-filament::icon icon="heroicon-o-trash" class="h-4 w-4" /></x-filament::button>
@@ -340,7 +340,7 @@
                             <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
                                 <x-filament::button type="button" color="gray" outlined wire:click="openPaymentLineEditor(0)" class="w-full !justify-between !whitespace-normal">
                                     <span class="text-sm font-medium">{{ $this->selectedGatewayPaymentMethod()?->name ?? 'QRIS (Midtrans)' }}</span>
-                                    <span class="text-sm font-semibold tabular-nums">Rp {{ number_format((float) $gatewayPaymentAmount, 0, ',', '.') }}</span>
+                                    <span class="text-sm font-semibold tabular-nums">Rp {{ $this->formatMoney((float) $gatewayPaymentAmount) }}</span>
                                 </x-filament::button>
                                 <p class="mt-1 text-xs text-gray-500">Pembayaran QRIS akan ditampilkan setelah order dibuat.</p>
                             </div>
@@ -402,8 +402,8 @@
                 @endif
 
                 <div class="space-y-2 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
-                    <div class="flex justify-between text-sm text-gray-600 dark:text-gray-300"><span>Total dibayar / diajukan</span><span class="font-semibold tabular-nums">Rp {{ number_format((float) $this->paymentTotal(), 0, ',', '.') }}</span></div>
-                    <div class="flex justify-between text-sm text-gray-600 dark:text-gray-300"><span>Sisa tagihan</span><span class="font-semibold tabular-nums">Rp {{ number_format(max(0, (float) $this->paymentRemaining()), 0, ',', '.') }}</span></div>
+                    <div class="flex justify-between text-sm text-gray-600 dark:text-gray-300"><span>Total dibayar / diajukan</span><span class="font-semibold tabular-nums">Rp {{ $this->formatMoney((float) $this->paymentTotal()) }}</span></div>
+                    <div class="flex justify-between text-sm text-gray-600 dark:text-gray-300"><span>Sisa tagihan</span><span class="font-semibold tabular-nums">Rp {{ $this->formatMoney(max(0, (float) $this->paymentRemaining())) }}</span></div>
                     @error('paymentMode') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                     @error('paymentChannel') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                     @error('paymentLines') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror                    @error('paymentLines.*.amount') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
@@ -424,7 +424,7 @@
                 </div>
                 <div class="rounded-xl bg-gray-50 p-4 dark:bg-gray-800">
                     <p class="font-semibold text-gray-950 dark:text-white">{{ $this->selectedCustomer()?->name }}</p>
-                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ count($this->cartLines()) }} item · Total Rp {{ number_format((float) $this->grandTotal(), 0, ',', '.') }}</p>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">{{ count($this->cartLines()) }} item · Total Rp {{ $this->formatMoney((float) $this->grandTotal()) }}</p>
                 </div>
                 <div class="space-y-2">
                     <div class="flex justify-between text-sm"><span>Skema pembayaran</span><strong>{{ ['pay_later' => 'Pay Later', 'partial' => 'Partial / DP', 'full' => 'Full Settlement'][$paymentMode] ?? '—' }}</strong></div>
@@ -436,7 +436,7 @@
                                 @if ($gatewayMethod)
                                     <p class="mt-1 text-xs text-primary-700 dark:text-primary-400">Metode: {{ $gatewayMethod->name }}</p>
                                 @endif
-                                <p class="mt-1 text-sm text-primary-700 dark:text-primary-400">Nominal QRIS: Rp {{ number_format((float) $this->gatewayPaymentAmount, 0, ',', '.') }}</p>
+                                <p class="mt-1 text-sm text-primary-700 dark:text-primary-400">Nominal QRIS: Rp {{ $this->formatMoney((float) $this->gatewayPaymentAmount) }}</p>
                                 <p class="mt-2 text-xs text-primary-700 dark:text-primary-400">Order akan tersimpan terlebih dahulu. Order belum dianggap lunas sampai backend menerima dan memverifikasi notifikasi pembayaran dari Midtrans.</p>
                             </div>
                         @else
@@ -445,7 +445,7 @@
                                 <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
                                     <div class="flex justify-between gap-3 text-sm">
                                         <strong>{{ $method?->name ?? 'Metode tidak tersedia' }}</strong>
-                                        <span class="font-semibold tabular-nums">Rp {{ number_format((float) ($line['amount'] ?? 0), 0, ',', '.') }}</span>
+                                        <span class="font-semibold tabular-nums">Rp {{ $this->formatMoney((float) ($line['amount'] ?? 0)) }}</span>
                                     </div>
                                     @if ($method?->bank_name || $method?->account_number || $method?->account_holder)
                                         <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
@@ -464,8 +464,8 @@
                     @else
                         <p class="rounded-lg bg-gray-50 p-3 text-sm text-gray-600 dark:bg-gray-800 dark:text-gray-300">Tidak ada pembayaran yang dicatat saat order dibuat.</p>
                     @endif
-                    <div class="flex justify-between border-t border-gray-200 pt-3 text-sm dark:border-gray-700"><span>Total dibayar / diajukan</span><strong>Rp {{ number_format((float) $this->paymentTotal(), 0, ',', '.') }}</strong></div>
-                    <div class="flex justify-between text-sm"><span>Sisa tagihan</span><strong>Rp {{ number_format(max(0, (float) $this->paymentRemaining()), 0, ',', '.') }}</strong></div>
+                    <div class="flex justify-between border-t border-gray-200 pt-3 text-sm dark:border-gray-700"><span>Total dibayar / diajukan</span><strong>Rp {{ $this->formatMoney((float) $this->paymentTotal()) }}</strong></div>
+                    <div class="flex justify-between text-sm"><span>Sisa tagihan</span><strong>Rp {{ $this->formatMoney(max(0, (float) $this->paymentRemaining())) }}</strong></div>
                     @error('paymentMode') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                     @error('paymentLines') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                     @error('gatewayPaymentMethodId') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
@@ -492,17 +492,17 @@
                         <p class="mt-1 text-sm text-success-700 dark:text-success-400">{{ $order->invoice_no }}</p>
                     </div>
                     <div class="grid grid-cols-2 gap-3 rounded-xl bg-white/70 p-4 text-sm dark:bg-gray-900/50">
-                        <div><p class="text-gray-500 dark:text-gray-400">Total</p><p class="font-semibold">Rp {{ number_format((float) $order->total, 0, ',', '.') }}</p></div>
-                        <div><p class="text-gray-500 dark:text-gray-400">Dibayar</p><p class="font-semibold">Rp {{ number_format((float) $order->paid_amount, 0, ',', '.') }}</p></div>
+                        <div><p class="text-gray-500 dark:text-gray-400">Total</p><p class="font-semibold">Rp {{ $this->formatMoney((float) $order->total) }}</p></div>
+                        <div><p class="text-gray-500 dark:text-gray-400">Dibayar</p><p class="font-semibold">Rp {{ $this->formatMoney((float) $order->paid_amount) }}</p></div>
                         <div><p class="text-gray-500 dark:text-gray-400">Status pembayaran</p><p class="font-semibold">{{ $order->payment_status->label() }}</p></div>
-                        <div><p class="text-gray-500 dark:text-gray-400">Sisa tagihan</p><p class="font-semibold">Rp {{ number_format((float) $order->balanceDue(), 0, ',', '.') }}</p></div>
+                        <div><p class="text-gray-500 dark:text-gray-400">Sisa tagihan</p><p class="font-semibold">Rp {{ $this->formatMoney((float) $order->balanceDue()) }}</p></div>
                     </div>
                     @if ($this->lastCreatedGatewayMethodId !== null)
                         <div class="space-y-3 rounded-xl border border-primary-200 bg-primary-50 p-4 dark:border-primary-500/30 dark:bg-primary-400/10">
                             <div>
                                 <p class="font-semibold text-primary-800 dark:text-primary-300">Pembayaran QRIS Midtrans</p>
                                 @if ($attempt)
-                                    <p class="mt-1 text-sm text-primary-700 dark:text-primary-400">Status pembayaran: {{ ucfirst($attempt->status) }} · Rp {{ number_format((float) $attempt->amount, 0, ',', '.') }}</p>
+                                    <p class="mt-1 text-sm text-primary-700 dark:text-primary-400">Status pembayaran: {{ ucfirst($attempt->status) }} · Rp {{ $this->formatMoney((float) $attempt->amount) }}</p>
                                 @endif
                                 @if ($order->payment_status->value !== 'paid')
                                     <p class="mt-1 text-xs text-primary-700 dark:text-primary-400">Scan QRIS menggunakan aplikasi pembayaran. Order baru dianggap lunas setelah status pembayaran diverifikasi oleh backend.</p>
@@ -511,7 +511,7 @@
                             @if ($attempt?->status === 'pending' && filled($attempt->provider_transaction_id))
                                 <div class="flex flex-col items-center gap-3 rounded-xl bg-white p-4 dark:bg-gray-950">
                                     <img src="{{ route('payments.midtrans.qris', ['attempt' => $attempt->getKey()]) }}" alt="QRIS pembayaran {{ $order->invoice_no }}" class="h-64 w-64 max-w-full object-contain" />
-                                    <p class="text-center text-sm font-semibold text-gray-900 dark:text-white">Scan QRIS untuk membayar Rp {{ number_format((float) $attempt->amount, 0, ',', '.') }}</p>
+                                    <p class="text-center text-sm font-semibold text-gray-900 dark:text-white">Scan QRIS untuk membayar Rp {{ $this->formatMoney((float) $attempt->amount) }}</p>
                                     @if ($attempt->expires_at)
                                         <p class="text-xs text-gray-500 dark:text-gray-400">QR berlaku sampai {{ $attempt->expires_at->format('H:i') }} WIB</p>
                                     @endif
