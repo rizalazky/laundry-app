@@ -2,8 +2,8 @@
 
 namespace App\Filament\App\Resources\CashSettlements;
 
-
-use App\Filament\Forms\Components\IdrInput;use App\Filament\App\Resources\CashSettlements\Pages\CreateCashSettlement;
+use App\Filament\Forms\Components\IdrInput;
+use App\Filament\App\Resources\CashSettlements\Pages\CreateCashSettlement;
 use App\Filament\App\Resources\CashSettlements\Pages\ListCashSettlements;
 use App\Models\BankAccount;
 use App\Models\Branch;
