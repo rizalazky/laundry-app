@@ -17,21 +17,27 @@ class IdrInput extends TextInput
                 $money($input, ',', '.', 2)
             JS))
             ->mutateStateForValidationUsing(fn (mixed $state): mixed => $this->normalizeLocalizedValue($state))
-            ->mutateDehydratedStateUsing(fn (mixed $state): mixed => $this->normalizeDecimalSeparator($state))
+            ->mutateDehydratedStateUsing(fn (mixed $state): mixed => $this->normalizeLocalizedValue($state))
             ->formatStateUsing(fn (mixed $state): mixed => $this->formatLocalizedState($state));
     }
 
-    private function usesLocalizedThousandsSeparator(mixed $state): bool
+    private function normalizeLocalizedValue(mixed $state): mixed
     {
-        $value = trim((string) $state);
+        if (! is_string($state)) {
+            return $state;
+        }
 
-        return str_contains($value, ',')
-            || preg_match('/^\d{1,3}(?:\.\d{3})+$/', $value) === 1;
-    }
+        $value = trim($state);
 
-    private function normalizeDecimalSeparator(mixed $state): mixed
-    {
-        return is_string($state) ? str_replace(',', '.', $state) : $state;
+        if (str_contains($value, ',')) {
+            return str_replace(',', '.', str_replace('.', '', $value));
+        }
+
+        if (preg_match('/^\d{1,3}(?:\.\d{3})+$/', $value) === 1) {
+            return str_replace('.', '', $value);
+        }
+
+        return $value;
     }
 
     private function formatLocalizedState(mixed $state): mixed
