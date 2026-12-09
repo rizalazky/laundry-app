@@ -39,13 +39,11 @@
 
                             @if ($subscription && $subscription->current_period_start === null && $subscription->current_period_end === null)
                                 <label class="mt-4 flex cursor-pointer items-center gap-2 rounded-lg border border-primary-300 bg-primary-50 px-3 py-2 text-sm font-medium text-primary-700 dark:border-primary-700 dark:bg-primary-950 dark:text-primary-300">
-                                    <input
-                                        type="radio"
+                                    <x-filament::input.radio
                                         name="selectedPlanId"
                                         value="{{ $plan->id }}"
                                         wire:model="selectedPlanId"
-                                        class="border-gray-300 text-primary-600 focus:ring-primary-500"
-                                    >
+                                    />
                                     Pilih paket ini
                                 </label>
                             @endif
