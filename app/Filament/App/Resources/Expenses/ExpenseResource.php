@@ -78,7 +78,7 @@ class ExpenseResource extends Resource
     {
         return $schema->components([
             Section::make('Detail Pengeluaran')
-                ->columns(2)
+                ->columns(['default' => 1, 'md' => 2])
                 ->schema([
                     Select::make('branch_id')
                         ->label('Outlet / Workshop')
