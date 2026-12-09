@@ -1234,9 +1234,11 @@ class PointOfSale extends Page implements HasForms
     private function normalizeIdrIntegerInput(mixed $value): string
     {
         $value = trim((string) $value);
+        $isPlainInteger = preg_match('/^\\d+$/', $value) === 1;
+        $isGroupedInteger = preg_match('/^\\d{1,3}(?:\\.\\d{3})+$/', $value) === 1;
         $normalized = str_replace('.', '', $value);
 
-        if ($normalized === '' || ! preg_match('/^\\d+$/', $normalized)) {
+        if (! $isPlainInteger && ! $isGroupedInteger) {
             throw ValidationException::withMessages([
                 'paymentLineEditorData.amount' => 'Masukkan nominal Rupiah berupa bilangan bulat yang valid.',
             ]);
