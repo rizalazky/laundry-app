@@ -17,6 +17,7 @@ use App\Filament\Owner\Pages\RolePermissions;
 use App\Filament\Owner\Pages\TenantDataReset;
 use App\Filament\Owner\Resources\Orders\OrderResource as OwnerOrderResource;
 use App\Filament\Owner\Widgets\OutletAccountSummary;
+use App\Filament\Owner\Widgets\OutletCashDrawerSummary;
 use App\Http\Middleware\EnsureTenantOwnerEmailIsVerified;
 use App\Models\Tenant;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
@@ -64,18 +65,18 @@ class OwnerPanelProvider extends PanelProvider
             ->viteTheme('resources/css/filament/app/theme.css')
             ->discoverResources(in: app_path('Filament/Owner/Resources'), for: 'App\\Filament\\Owner\\Resources')
             ->resources([
-                \App\Filament\App\Resources\ActivityLogs\ActivityLogResource::class,
-                \App\Filament\App\Resources\AffiliateReferrals\AffiliateReferralResource::class,
-                \App\Filament\App\Resources\CourierTasks\CourierTaskResource::class,
-                \App\Filament\App\Resources\MassInvoiceSchedules\MassInvoiceScheduleResource::class,
-                \App\Filament\App\Resources\MassInvoices\MassInvoiceResource::class,
+                \\App\\Filament\\App\\Resources\\ActivityLogs\\ActivityLogResource::class,
+                \\App\\Filament\\App\\Resources\\AffiliateReferrals\\AffiliateReferralResource::class,
+                \\App\\Filament\\App\\Resources\\CourierTasks\\CourierTaskResource::class,
+                \\App\\Filament\\App\\Resources\\MassInvoiceSchedules\\MassInvoiceScheduleResource::class,
+                \\App\\Filament\\App\\Resources\\MassInvoices\\MassInvoiceResource::class,
                 OwnerOrderResource::class,
-                \App\Filament\App\Resources\PaymentMethods\PaymentMethodResource::class,
-                \App\Filament\App\Resources\Promos\PromoResource::class,
-                \App\Filament\App\Resources\RaffleTickets\RaffleTicketResource::class,
-                \App\Filament\App\Resources\Raffles\RaffleResource::class,
-                \App\Filament\App\Resources\Services\ServiceResource::class,
-                \App\Filament\App\Resources\Vouchers\VoucherResource::class,
+                \\App\\Filament\\App\\Resources\\PaymentMethods\\PaymentMethodResource::class,
+                \\App\\Filament\\App\\Resources\\Promos\\PromoResource::class,
+                \\App\\Filament\\App\\Resources\\RaffleTickets\\RaffleTicketResource::class,
+                \\App\\Filament\\App\\Resources\\Raffles\\RaffleResource::class,
+                \\App\\Filament\\App\\Resources\\Services\\ServiceResource::class,
+                \\App\\Filament\\App\\Resources\\Vouchers\\VoucherResource::class,
             ])
             ->pages([
                 Dashboard::class,
@@ -92,6 +93,7 @@ class OwnerPanelProvider extends PanelProvider
                 CompanyFinancialSummary::class,
                 TodayAttendanceSummary::class,
                 RecentOrderActivity::class,
+                OutletCashDrawerSummary::class,
                 OutletAccountSummary::class,
             ])
             ->middleware([
