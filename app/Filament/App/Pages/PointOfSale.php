@@ -314,10 +314,11 @@ class PointOfSale extends Page implements HasForms
             return;
         }
 
-        $minimum = $service->unit === ServiceUnit::Piece ? 1.0 : 0.01;
         $current = (float) $line['quantity'];
 
-        if ($current <= $minimum) {
+        // In the catalog, one unit is the removal threshold. Above that,
+        // decrement using the service's normal quantity step.
+        if ($current <= 1.0) {
             $this->removeFromCart($lineKey);
 
             return;
