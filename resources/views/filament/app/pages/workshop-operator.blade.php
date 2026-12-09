@@ -322,9 +322,15 @@
                                 </div>
                             </div>
                         @else
-                            <p class="rounded-lg bg-success-50 p-3 text-sm text-success-700 dark:bg-success-400/10 dark:text-success-400">
-                                Order sudah berada pada tahap akhir yang dapat dikerjakan di workshop.
-                            </p>
+                            @if ($this->canUpdateQueue())
+                                <p class="rounded-lg bg-success-50 p-3 text-sm text-success-700 dark:bg-success-400/10 dark:text-success-400">
+                                    Order sudah berada pada tahap akhir yang dapat dikerjakan di workshop.
+                                </p>
+                            @else
+                                <p class="rounded-lg bg-gray-50 p-3 text-sm text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                                    Anda memiliki akses lihat antrean. Minta owner memberikan permission "Ubah Status Pengerjaan" jika perlu memperbarui progres.
+                                </p>
+                            @endif
                         @endif
                     </div>
                 @else
