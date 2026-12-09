@@ -47,11 +47,11 @@
             </div>
 
             <section class="grid w-full min-w-0 gap-6 pb-32 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,0.85fr)]">
-                <div class="min-w-0 space-y-4">
+                <div class="w-full min-w-0 space-y-4">
                     <div class="w-full min-w-0">
-                        <x-filament::input.wrapper class="w-full" prefix-icon="heroicon-m-magnifying-glass">
+                        <x-filament::input.wrapper class="!w-full" prefix-icon="heroicon-m-magnifying-glass">
                             <x-filament::input
-                                class="w-full"
+                                class="!w-full"
                                 type="search"
                                 placeholder="Filter nama layanan..."
                                 wire:model.live.debounce.300ms="serviceSearch"
@@ -59,7 +59,7 @@
                         </x-filament::input.wrapper>
                     </div>
                     @php($cartLinesByService = collect($this->cartLines())->groupBy('id'))
-                    <div class="space-y-2">
+                    <div class="w-full space-y-2">
                         @forelse ($this->serviceCatalog() as $service)
                             @php($selectedLines = $cartLinesByService->get($service->id, collect()))
                             @php($selectedQuantity = $selectedLines->sum(fn (array $line): float => (float) $line['quantity']))
@@ -73,7 +73,7 @@
                                 @endif
                                 role="button"
                                 tabindex="0"
-                                class="flex cursor-pointer items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 transition hover:border-primary-300 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-gray-800"
+                                class="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 transition hover:border-primary-300 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-gray-800"
                             >
                                 <div class="min-w-0 flex-1">
                                     <p class="truncate font-semibold text-gray-950 dark:text-white">{{ $service->name }}</p>
