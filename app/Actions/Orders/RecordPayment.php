@@ -77,6 +77,19 @@ class RecordPayment
                     ->first();
 
                 if ($existing !== null) {
+                    $methodMatches = $method instanceof TenantPaymentMethod
+                        ? (int) $existing->payment_method_id === (int) $method->getKey()
+                        : $existing->method === $method;
+
+                    if (
+                        ! BigDecimal::of((string) $existing->amount)->isEqualTo($amount)
+                        || $existing->type !== $type
+                        || ! $methodMatches
+                        || $existing->reference !== $reference
+                    ) {
+                        throw new DomainException('Idempotency key sudah digunakan untuk transaksi dengan nominal, jenis, metode, atau referensi berbeda.');
+                    }
+
                     app(PostOrderRevenue::class)->handle($locked);
                     app(PostPaymentToAccounting::class)->handle($existing);
 

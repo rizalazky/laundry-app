@@ -293,6 +293,28 @@ class OrderActionsTest extends TestCase
         $this->assertSame('10000.00', $order->fresh()->paid_amount);
     }
 
+    public function test_reusing_payment_idempotency_key_with_a_different_amount_is_rejected(): void
+    {
+        $order = $this->createOrder();
+        $record = app(RecordPayment::class);
+
+        $record->handle($order, 10000, PaymentMethod::Cash, $this->cashier, idempotencyKey: 'payload-check-amount');
+
+        $this->expectException(DomainException::class);
+        $record->handle($order, 12000, PaymentMethod::Cash, $this->cashier, idempotencyKey: 'payload-check-amount');
+    }
+
+    public function test_reusing_payment_idempotency_key_with_a_different_method_is_rejected(): void
+    {
+        $order = $this->createOrder();
+        $record = app(RecordPayment::class);
+
+        $record->handle($order, 10000, PaymentMethod::Cash, $this->cashier, idempotencyKey: 'payload-check-method');
+
+        $this->expectException(DomainException::class);
+        $record->handle($order, 10000, PaymentMethod::Transfer, $this->cashier, idempotencyKey: 'payload-check-method');
+    }
+
     public function test_payment_ledger_entries_are_immutable(): void
     {
         $order = $this->createOrder(initialPayment: ['amount' => 10000, 'method' => PaymentMethod::Cash]);
