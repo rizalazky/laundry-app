@@ -2,7 +2,8 @@
 
 namespace App\Filament\App\Pages;
 
-use App\Actions\Accounting\CreateJournal;
+
+use App\Filament\Forms\Components\IdrInput;use App\Actions\Accounting\CreateJournal;
 use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\User;
@@ -160,9 +161,9 @@ class ManualJournal extends Page implements HasSchemas
                                     ->required()
                                     ->columnSpan(6),
 
-                                TextInput::make('debit')
+                                IdrInput::make('debit')
                                     ->label('Debit')
-                                    ->numeric()
+                                    ->rule('numeric')
                                     ->minValue(0)
                                     ->step('0.01')
                                     ->rules(['decimal:0,2'])
@@ -171,9 +172,9 @@ class ManualJournal extends Page implements HasSchemas
                                     ->live(onBlur: true)
                                     ->columnSpan(3),
 
-                                TextInput::make('credit')
+                                IdrInput::make('credit')
                                     ->label('Kredit')
-                                    ->numeric()
+                                    ->rule('numeric')
                                     ->minValue(0)
                                     ->step('0.01')
                                     ->rules(['decimal:0,2'])
