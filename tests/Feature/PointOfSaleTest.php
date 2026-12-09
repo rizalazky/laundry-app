@@ -137,7 +137,8 @@ class PointOfSaleTest extends TestCase
         $page = Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->assertSee('Cuci Kiloan')
-            ->assertSee('Pilih')
+            ->assertSee('Rp 7.000')
+            ->assertDontSee('Pilih')
             ->call('addToCart', $this->service->id)
             ->assertSee('Kurangi Cuci Kiloan')
             ->assertSee('Tambah Cuci Kiloan')
@@ -149,7 +150,8 @@ class PointOfSaleTest extends TestCase
             ->call('adjustServiceQuantity', $this->service->id, -1)
             ->assertSet('cart', []);
 
-        $page->assertSee('Pilih');
+        $page->assertSee('Rp 7.000');
+        $page->assertDontSee('Pilih');
         $page->assertDontSee('Keranjang masih kosong');
     }
 
