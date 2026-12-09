@@ -52,6 +52,7 @@ class CourierTasksRelationManager extends RelationManager
                     ->label('Selesai')
                     ->dateTime('d M Y H:i')
                     ->placeholder('—'),
-            ]);
+            ])
+            ->stackedOnMobile();
     }
 }
