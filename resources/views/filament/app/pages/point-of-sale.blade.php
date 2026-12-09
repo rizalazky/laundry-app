@@ -66,38 +66,46 @@
                             @php($primaryLine = $selectedLines->first())
                             <div
                                 wire:key="pos-catalog-service-{{ $service->id }}"
-                                @if ($primaryLine)
-                                    wire:click="editCartLine('{{ $primaryLine['line_key'] }}')"
-                                @else
-                                    wire:click="beginAddService({{ $service->id }})"
-                                @endif
-                                role="button"
-                                tabindex="0"
-                                class="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 transition hover:border-primary-300 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-gray-800"
+                                class="group flex w-full items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 transition hover:border-primary-300 hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:hover:bg-gray-800"
                             >
-                                <div class="min-w-0 flex-1">
-                                    <p class="truncate font-semibold text-gray-950 dark:text-white">{{ $service->name }}</p>
-                                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $service->unit->label() }}</p>
-                                    @if ($selectedLines->count() > 1)
-                                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ $selectedLines->count() }} item dengan spesifikasi berbeda</p>
-                                    @elseif ($primaryLine && (filled($primaryLine['notes']) || $primaryLine['photo_count'] > 0))
-                                        <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Spesifikasi/foto tersimpan · klik kartu untuk mengubah</p>
-                                    @endif
-                                </div>
                                 @if ($primaryLine)
                                     @php($unitPrice = (float) $service->priceForBranch($this->currentBranch()))
+                                @endif
+
+                                <x-filament::button
+                                    type="button"
+                                    color="gray"
+                                    outlined
+                                    @if ($primaryLine)
+                                        wire:click="editCartLine('{{ $primaryLine['line_key'] }}')"
+                                    @else
+                                        wire:click="beginAddService({{ $service->id }})"
+                                    @endif
+                                    class="min-w-0 flex-1 !justify-start !whitespace-normal !rounded-none !border-0 !bg-transparent !px-0 !py-0 !shadow-none hover:!bg-transparent"
+                                >
+                                    <span class="flex min-w-0 flex-1 flex-col items-start text-left">
+                                        <span class="max-w-full truncate font-semibold text-gray-950 dark:text-white">{{ $service->name }}</span>
+                                        <span class="mt-1 text-xs font-normal text-gray-500 dark:text-gray-400">{{ $service->unit->label() }}</span>
+                                        @if ($selectedLines->count() > 1)
+                                            <span class="mt-1 text-xs font-normal text-gray-500 dark:text-gray-400">{{ $selectedLines->count() }} item dengan spesifikasi berbeda</span>
+                                        @elseif ($primaryLine && (filled($primaryLine['notes']) || $primaryLine['photo_count'] > 0))
+                                            <span class="mt-1 text-xs font-normal text-gray-500 dark:text-gray-400">Spesifikasi/foto tersimpan · klik kartu untuk mengubah</span>
+                                        @endif
+                                        @unless ($primaryLine)
+                                            <span class="mt-1 text-sm font-semibold text-primary-600 dark:text-primary-400">Rp {{ number_format((float) $service->priceForBranch($this->currentBranch()), 0, ',', '.') }}</span>
+                                        @endunless
+                                    </span>
+                                </x-filament::button>
+
+                                @if ($primaryLine)
                                     <div class="flex shrink-0 flex-col items-end gap-1">
-                                        <div class="text-right">
-                                            <p class="text-sm font-semibold tabular-nums text-primary-600 dark:text-primary-400">Rp {{ number_format($unitPrice * $selectedQuantity, 0, ',', '.') }}</p>
-                                        </div>
+                                        <p class="text-sm font-semibold tabular-nums text-primary-600 dark:text-primary-400">Rp {{ number_format($unitPrice * $selectedQuantity, 0, ',', '.') }}</p>
                                         <div class="flex items-center gap-1.5">
-                                            <x-filament::button type="button" size="xs" color="gray" outlined icon="heroicon-m-minus" wire:click.stop="adjustServiceQuantity({{ $service->id }}, -1)" aria-label="Kurangi {{ $service->name }}" />
+                                            <x-filament::button type="button" size="xs" color="gray" outlined icon="heroicon-m-minus" wire:click="adjustServiceQuantity({{ $service->id }}, -1)" aria-label="Kurangi {{ $service->name }}" />
                                             <span class="min-w-8 text-center text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{{ rtrim(rtrim(number_format($selectedQuantity, 2, ',', '.'), '0'), ',') }}</span>
-                                            <x-filament::button type="button" size="xs" color="primary" icon="heroicon-m-plus" wire:click.stop="adjustServiceQuantity({{ $service->id }}, 1)" aria-label="Tambah {{ $service->name }}" />
+                                            <x-filament::button type="button" size="xs" color="primary" icon="heroicon-m-plus" wire:click="adjustServiceQuantity({{ $service->id }}, 1)" aria-label="Tambah {{ $service->name }}" />
                                         </div>
                                     </div>
-                                @else
-                                    <span class="shrink-0 text-sm font-semibold tabular-nums text-primary-600 dark:text-primary-400">Rp {{ number_format((float) $service->priceForBranch($this->currentBranch()), 0, ',', '.') }}</span>
                                 @endif
                             </div>
                         @empty
@@ -263,18 +271,27 @@
                 <div class="space-y-3">
                     <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">Skema pembayaran</p>
                     <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                        <button type="button" wire:click="setPaymentMode('pay_later')" @class(['rounded-xl border p-3 text-left transition', 'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-400/10' => $paymentMode === 'pay_later', 'border-gray-200 hover:border-primary-300 dark:border-gray-700' => $paymentMode !== 'pay_later'])>
-                            <span class="block text-sm font-semibold">Pay Later</span><span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Bayar nanti, tanpa pembayaran sekarang</span>
-                        </button>
+                        <x-filament::button type="button" color="primary" :outlined="$paymentMode !== 'pay_later'" wire:click="setPaymentMode('pay_later')" :aria-pressed="$paymentMode === 'pay_later'" class="h-full w-full !flex-col !items-start !justify-start !whitespace-normal !px-3 !py-3">
+                            <span class="flex flex-col items-start text-left">
+                                <span class="text-sm font-semibold">Pay Later</span>
+                                <span class="mt-1 text-xs font-normal opacity-75">Bayar nanti, tanpa pembayaran sekarang</span>
+                            </span>
+                        </x-filament::button>
                         @if ($this->canUsePartialPayment() && (float) $this->grandTotal() > 0)
-                            <button type="button" wire:click="setPaymentMode('partial')" @class(['rounded-xl border p-3 text-left transition', 'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-400/10' => $paymentMode === 'partial', 'border-gray-200 hover:border-primary-300 dark:border-gray-700' => $paymentMode !== 'partial'])>
-                                <span class="block text-sm font-semibold">Partial / DP</span><span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Bayar sebagian sekarang</span>
-                            </button>
+                            <x-filament::button type="button" color="primary" :outlined="$paymentMode !== 'partial'" wire:click="setPaymentMode('partial')" :aria-pressed="$paymentMode === 'partial'" class="h-full w-full !flex-col !items-start !justify-start !whitespace-normal !px-3 !py-3">
+                                <span class="flex flex-col items-start text-left">
+                                    <span class="text-sm font-semibold">Partial / DP</span>
+                                    <span class="mt-1 text-xs font-normal opacity-75">Bayar sebagian sekarang</span>
+                                </span>
+                            </x-filament::button>
                         @endif
                         @if (count($this->paymentMethods()) > 0 || count($this->gatewayPaymentMethods()) > 0 || (float) $this->grandTotal() === 0.0)
-                            <button type="button" wire:click="setPaymentMode('full')" @class(['rounded-xl border p-3 text-left transition', 'border-primary-500 bg-primary-50 ring-1 ring-primary-500 dark:bg-primary-400/10' => $paymentMode === 'full', 'border-gray-200 hover:border-primary-300 dark:border-gray-700' => $paymentMode !== 'full'])>
-                                <span class="block text-sm font-semibold">Full Settlement</span><span class="mt-1 block text-xs text-gray-500 dark:text-gray-400">Lunasi seluruh tagihan sekarang</span>
-                            </button>
+                            <x-filament::button type="button" color="primary" :outlined="$paymentMode !== 'full'" wire:click="setPaymentMode('full')" :aria-pressed="$paymentMode === 'full'" class="h-full w-full !flex-col !items-start !justify-start !whitespace-normal !px-3 !py-3">
+                                <span class="flex flex-col items-start text-left">
+                                    <span class="text-sm font-semibold">Full Settlement</span>
+                                    <span class="mt-1 text-xs font-normal opacity-75">Lunasi seluruh tagihan sekarang</span>
+                                </span>
+                            </x-filament::button>
                         @endif
                     </div>
                     @if ($paymentMode === 'pay_later' && (float) $this->grandTotal() > 0)
@@ -290,16 +307,16 @@
                         <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">Metode pembayaran</p>
                         <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                             @foreach ($this->paymentMethods() as $method => $label)
-                                <button type="button" wire:click="selectManualPaymentMethod('{{ $method }}')" class="flex items-center justify-between rounded-xl border border-gray-200 p-3 text-left text-sm transition hover:border-primary-400 dark:border-gray-700">
+                                <x-filament::button type="button" color="gray" outlined wire:click="selectManualPaymentMethod('{{ $method }}')" class="w-full !justify-between !whitespace-normal !py-3">
                                     <span class="font-medium">{{ $label }}</span>
                                     <x-filament::icon icon="heroicon-m-plus-circle" class="h-5 w-5 text-gray-400" />
-                                </button>
+                                </x-filament::button>
                             @endforeach
                             @foreach ($this->gatewayPaymentMethods() as $method => $label)
-                                <button type="button" wire:click="setPaymentChannel('gateway')" class="flex items-center justify-between rounded-xl border border-gray-200 p-3 text-left text-sm transition hover:border-primary-400 dark:border-gray-700">
+                                <x-filament::button type="button" color="gray" outlined wire:click="setPaymentChannel('gateway')" class="w-full !justify-between !whitespace-normal !py-3">
                                     <span class="font-medium">{{ $label }}</span>
                                     <x-filament::icon icon="heroicon-m-plus-circle" class="h-5 w-5 text-gray-400" />
-                                </button>
+                                </x-filament::button>
                             @endforeach
                         </div>
 
@@ -307,10 +324,10 @@
                             <div class="divide-y divide-gray-100 rounded-xl border border-gray-200 dark:divide-gray-800 dark:border-gray-700">
                                 @foreach ($paymentLines as $index => $line)
                                     <div wire:key="pos-payment-line-{{ $index }}" class="flex items-center gap-3 p-3">
-                                        <button type="button" wire:click="openPaymentLineEditor({{ $index }})" class="flex min-w-0 flex-1 items-center justify-between gap-3 text-left">
-                                            <span class="truncate text-sm font-medium text-gray-800 dark:text-gray-100">{{ $this->paymentMethods()[$line['method'] ?? ''] ?? 'Metode pembayaran' }}</span>
+                                        <x-filament::button type="button" color="gray" outlined wire:click="openPaymentLineEditor({{ $index }})" class="min-w-0 flex-1 !justify-between !whitespace-normal">
+                                            <span class="truncate text-sm font-medium">{{ $this->paymentMethods()[$line['method'] ?? ''] ?? 'Metode pembayaran' }}</span>
                                             <span class="shrink-0 text-sm font-semibold tabular-nums">Rp {{ number_format((float) ($line['amount'] ?? 0), 0, ',', '.') }}</span>
-                                        </button>
+                                        </x-filament::button>
                                         <x-filament::button type="button" size="sm" color="gray" outlined wire:click="openPaymentLineEditor({{ $index }})">Ubah</x-filament::button>
                                         <x-filament::button type="button" size="sm" color="danger" outlined wire:click="removePaymentLine({{ $index }})" aria-label="Hapus metode pembayaran"><x-filament::icon icon="heroicon-o-trash" class="h-4 w-4" /></x-filament::button>
                                     </div>
@@ -318,10 +335,10 @@
                             </div>
                         @elseif ($paymentChannel === 'gateway' && filled($gatewayPaymentMethodId))
                             <div class="rounded-xl border border-gray-200 p-3 dark:border-gray-700">
-                                <button type="button" wire:click="openPaymentLineEditor(0)" class="flex w-full items-center justify-between gap-3 text-left">
+                                <x-filament::button type="button" color="gray" outlined wire:click="openPaymentLineEditor(0)" class="w-full !justify-between !whitespace-normal">
                                     <span class="text-sm font-medium">{{ $this->selectedGatewayPaymentMethod()?->name ?? 'QRIS (Midtrans)' }}</span>
                                     <span class="text-sm font-semibold tabular-nums">Rp {{ number_format((float) $gatewayPaymentAmount, 0, ',', '.') }}</span>
-                                </button>
+                                </x-filament::button>
                                 <p class="mt-1 text-xs text-gray-500">Pembayaran QRIS akan ditampilkan setelah order dibuat.</p>
                             </div>
                         @endif
@@ -520,7 +537,7 @@
                                 <h3 class="font-semibold text-gray-950 dark:text-white">Pratinjau nota</h3>
                                 <p class="text-xs text-gray-500 dark:text-gray-400">Tampilan struk 80mm yang akan dibuka saat dicetak.</p>
                             </div>
-                            <a href="{{ $this->receiptUrl($order) }}" target="_blank" rel="noopener noreferrer" class="text-sm font-medium text-primary-600 hover:underline dark:text-primary-400">Buka nota penuh</a>
+                            <x-filament::button tag="a" :href="$this->receiptUrl($order)" target="_blank" rel="noopener noreferrer" color="gray" outlined size="sm">Buka nota penuh</x-filament::button>
                         </div>
                         <iframe
                             title="Pratinjau nota {{ $order->invoice_no }}"
@@ -577,9 +594,7 @@
 
                     <div class="flex flex-col-reverse justify-center gap-2 sm:flex-row">
                         <x-filament::button type="button" color="gray" outlined wire:click="startNewOrder">Buat order berikutnya</x-filament::button>
-                        <a href="{{ $this->receiptUrl($order) }}" target="_blank" rel="noopener" class="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-success-600 px-4 py-2 text-sm font-semibold text-white hover:bg-success-700">
-                            <x-filament::icon icon="heroicon-o-printer" class="h-4 w-4" /> Cetak Nota
-                        </a>
+                        <x-filament::button tag="a" :href="$this->receiptUrl($order)" target="_blank" rel="noopener" color="success" icon="heroicon-o-printer">Cetak Nota</x-filament::button>
                     </div>
                 </section>
             @else
