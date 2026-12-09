@@ -482,6 +482,10 @@ class PointOfSale extends Page implements HasForms
     {
         $this->ensureCustomerSelected();
 
+        if ($this->paymentChannel === 'gateway' && $this->paymentMode !== 'pay_later') {
+            $this->gatewayPaymentAmount = $this->normalizeIdrIntegerInput($this->gatewayPaymentAmount);
+        }
+
         if ($this->cartLines() === []) {
             throw ValidationException::withMessages(['cart' => 'Tambahkan minimal satu layanan aktif ke keranjang.']);
         }
@@ -1195,6 +1199,8 @@ class PointOfSale extends Page implements HasForms
     public function savePaymentLineEditor(): void
     {
         if ($this->paymentChannel === 'gateway') {
+            $this->paymentLineEditorData['amount'] = $this->normalizeIdrIntegerInput($this->paymentLineEditorData['amount'] ?? '');
+
             $this->validate([
                 'paymentLineEditorData.amount' => ['required', 'numeric', 'gt:0', 'decimal:0,0'],
             ]);
@@ -1223,6 +1229,20 @@ class PointOfSale extends Page implements HasForms
             'reference' => (string) ($this->paymentLineEditorData['reference'] ?? ''),
         ];
         $this->paymentLineEditorOpen = false;
+    }
+
+    private function normalizeIdrIntegerInput(mixed $value): string
+    {
+        $value = trim((string) $value);
+        $normalized = str_replace('.', '', $value);
+
+        if ($normalized === '' || ! preg_match('/^\\d+$/', $normalized)) {
+            throw ValidationException::withMessages([
+                'paymentLineEditorData.amount' => 'Masukkan nominal Rupiah berupa bilangan bulat yang valid.',
+            ]);
+        }
+
+        return $normalized;
     }
 
     public function closePaymentLineEditor(): void
