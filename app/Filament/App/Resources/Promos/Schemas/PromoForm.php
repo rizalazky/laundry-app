@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\Promos\Schemas;
 
 use App\Models\Promo;
+use App\Filament\Forms\Components\IdrInput;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\KeyValue;
 use Filament\Forms\Components\Select;
