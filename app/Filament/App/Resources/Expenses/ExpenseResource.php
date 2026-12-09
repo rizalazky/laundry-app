@@ -141,7 +141,7 @@ class ExpenseResource extends Resource
                         ->dehydrated(fn (Get $get): bool => $get('payment_source_type') === Expense::SOURCE_BANK),
                     IdrInput::make('amount')
                         ->label('Nominal Pengeluaran')
-                        ->numeric()
+                        ->rule('numeric')
                         ->minValue(0.01)
                         ->step('0.01')
                         ->prefix('Rp')
