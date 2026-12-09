@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Auth;
 
 class OutletAccountSummary extends TableWidget
 {
-    protected static ?int $sort = 3;
+    protected static ?int $sort = 4;
 
     protected int|string|array $columnSpan = 'full';
 
@@ -122,17 +122,20 @@ class OutletAccountSummary extends TableWidget
                         'revenue' => 'primary',
                         'expense' => 'danger',
                         default => 'gray',
-                    }),
+                    })
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('total_debit')
                     ->label('Total Debit')
                     ->alignEnd()
-                    ->formatStateUsing(fn ($state): string => $this->formatCurrency($state)),
+                    ->formatStateUsing(fn ($state): string => $this->formatCurrency($state))
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('total_credit')
                     ->label('Total Kredit')
                     ->alignEnd()
-                    ->formatStateUsing(fn ($state): string => $this->formatCurrency($state)),
+                    ->formatStateUsing(fn ($state): string => $this->formatCurrency($state))
+                    ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('balance')
                     ->label('Saldo')
