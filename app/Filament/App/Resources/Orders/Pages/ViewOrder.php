@@ -15,6 +15,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
 use App\Filament\App\Resources\Orders\OrderResource;
+use App\Filament\Forms\Components\IdrInput;
 use App\Models\Order;
 use App\Models\OrderCancellationRequest;
 use App\Models\TenantPaymentMethod;
@@ -23,6 +24,7 @@ use App\Models\OrderAdjustment;
 use App\Models\ChartOfAccount;
 use App\Models\BankAccount;
 use App\Models\User;
+use App\Support\MoneyFormatter;
 use Brick\Math\BigDecimal;
 use DomainException;
 use Filament\Actions\Action;
@@ -356,10 +358,10 @@ class ViewOrder extends ViewRecord
                 'idempotency_key' => (string) Str::uuid(),
             ])
             ->schema(fn (Order $record): array => [
-                TextInput::make('amount')
+                IdrInput::make('amount')
                     ->label('Nominal')
-                    ->helperText('Sisa tagihan: Rp '.number_format((float) $record->balanceDue(), 0, ',', '.'))
-                    ->numeric()
+                    ->helperText('Sisa tagihan: Rp '.MoneyFormatter::format($record->balanceDue()))
+                    ->rule('numeric')
                     ->minValue(0.01)
                     ->maxValue((float) $record->balanceDue())
                     ->prefix('Rp')
@@ -412,7 +414,7 @@ class ViewOrder extends ViewRecord
                     OrderAdjustment::TYPE_REFUND => 'Refund (pengembalian pembayaran)',
                     OrderAdjustment::TYPE_COMPENSATION => 'Kompensasi (ganti rugi)',
                 ])->required()->native(false),
-                TextInput::make('amount')->label('Nominal Pengajuan')->numeric()->minValue(0.01)->prefix('Rp')->required(),
+                IdrInput::make('amount')->label('Nominal Pengajuan')->rule('numeric')->minValue(0.01)->prefix('Rp')->required(),
                 TextInput::make('reason')->label('Alasan')->required()->maxLength(2000),
                 Textarea::make('notes')->label('Catatan Tambahan')->rows(2)->maxLength(2000),
             ])
@@ -433,9 +435,9 @@ class ViewOrder extends ViewRecord
             ->schema(fn (Order $record): array => [
                 Select::make('adjustment_id')->label('Pengajuan Pending')
                     ->options($record->adjustments()->where('status', OrderAdjustment::STATUS_PENDING)->orderBy('requested_at')->get()
-                        ->mapWithKeys(fn (OrderAdjustment $item): array => [$item->id => strtoupper($item->type).' — Rp '.number_format((float) $item->requested_amount, 0, ',', '.').' — '.$item->reason])->all())
+                        ->mapWithKeys(fn (OrderAdjustment $item): array => [$item->id => strtoupper($item->type).' — Rp '.MoneyFormatter::format($item->requested_amount).' — '.$item->reason])->all())
                     ->required()->searchable()->native(false),
-                TextInput::make('approved_amount')->label('Nominal Disetujui')->numeric()->minValue(0.01)->prefix('Rp')->required(),
+                IdrInput::make('approved_amount')->label('Nominal Disetujui')->rule('numeric')->minValue(0.01)->prefix('Rp')->required(),
             ])
             ->action(function (array $data, Order $record): void {
                 $adjustment = $record->adjustments()->findOrFail($data['adjustment_id']);
@@ -471,7 +473,7 @@ class ViewOrder extends ViewRecord
             ->schema(fn (Order $record): array => [
                 Select::make('adjustment_id')->label('Pengajuan Disetujui')
                     ->options($record->adjustments()->where('status', OrderAdjustment::STATUS_APPROVED)->orderBy('approved_at')->get()
-                        ->mapWithKeys(fn (OrderAdjustment $item): array => [$item->id => strtoupper($item->type).' — Rp '.number_format((float) $item->approved_amount, 0, ',', '.')])->all())
+                        ->mapWithKeys(fn (OrderAdjustment $item): array => [$item->id => strtoupper($item->type).' — Rp '.MoneyFormatter::format($item->approved_amount)])->all())
                     ->required()->searchable()->native(false),
                 Select::make('method')->label('Metode Refund')->options(PaymentMethod::options())->default(PaymentMethod::Cash->value)
                     ->native(false)->visible(fn (Get $get): bool => $get('adjustment_id') !== null
