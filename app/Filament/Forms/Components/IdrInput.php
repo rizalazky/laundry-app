@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Filament\\Forms\\Components;
+namespace App\Filament\Forms\Components;
 
-use Filament\\Forms\\Components\\TextInput;
-use Filament\\Support\\RawJs;
+use Filament\Forms\Components\TextInput;
+use Filament\Support\RawJs;
 
 class IdrInput extends TextInput
 {
@@ -27,7 +27,7 @@ class IdrInput extends TextInput
         $value = trim((string) $state);
 
         return str_contains($value, ',')
-            || preg_match('/^\\d{1,3}(?:\\.\\d{3})+$/', $value) === 1;
+            || preg_match('/^\d{1,3}(?:\.\d{3})+$/', $value) === 1;
     }
 
     private function normalizeDecimalSeparator(mixed $state): mixed
