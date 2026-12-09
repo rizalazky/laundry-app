@@ -130,6 +130,49 @@ class PointOfSaleTest extends TestCase
         $this->assertNotNull($page->get('lastCreatedOrderId'));
     }
 
+    public function test_pos_unifies_available_and_selected_services_in_one_catalog_with_quantity_controls(): void
+    {
+        $this->actAsCashier();
+
+        $page = Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->assertSee('Cuci Kiloan')
+            ->assertSee('Rp 7.000')
+            ->assertDontSee('Pilih')
+            ->call('addToCart', $this->service->id)
+            ->assertSee('Kurangi Cuci Kiloan')
+            ->assertSee('Tambah Cuci Kiloan')
+            ->assertSet('cart', fn (array $cart): bool => count($cart) === 1)
+            ->call('adjustServiceQuantity', $this->service->id, 1)
+            ->assertSet('cart', fn (array $cart): bool => (float) array_values($cart)[0]['quantity'] === 1.5)
+            ->call('adjustServiceQuantity', $this->service->id, -1)
+            ->assertSet('cart', fn (array $cart): bool => (float) array_values($cart)[0]['quantity'] === 1.0)
+            ->call('adjustServiceQuantity', $this->service->id, -1)
+            ->assertSet('cart', []);
+
+        $page->assertSee('Rp 7.000');
+        $page->assertDontSee('Pilih');
+        $page->assertDontSee('Keranjang masih kosong');
+    }
+
+    public function test_selected_services_appear_before_unselected_services_in_pos_catalog(): void
+    {
+        $this->actAsCashier();
+
+        $alphabeticallyEarlierService = Service::factory()->for($this->tenant)->create([
+            'name' => 'Aardvark Express',
+        ]);
+
+        $page = Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id);
+
+        $this->assertSame(
+            [$this->service->id, $alphabeticallyEarlierService->id],
+            $page->instance()->serviceCatalog()->pluck('id')->all(),
+        );
+    }
+
     public function test_pos_requires_a_customer_and_shows_service_catalog_immediately_after_customer_selection(): void
     {
         $this->actAsCashier();
@@ -157,7 +200,7 @@ class PointOfSaleTest extends TestCase
             ->call('saveServiceToCart')
             ->assertHasNoErrors()
             ->assertSet('selectedServiceId', null)
-            ->assertSee('Pisahkan pakaian putih')
+            ->assertSee('Spesifikasi/foto tersimpan')
             ->assertNotified('Layanan ditambahkan ke keranjang');
     }
 
@@ -174,8 +217,8 @@ class PointOfSaleTest extends TestCase
         $page = Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->assertSee('data-pos-cart-summary', false)
-            ->assertSee('sticky bottom-3 z-20', false)
-            ->assertDontSee('fixed inset-x-0 bottom-0', false)
+            ->assertSee('fixed inset-x-0 bottom-0', false)
+            ->assertDontSee('sticky bottom-3 z-20', false)
             ->assertDontSee('aria-label="Hapus ', false)
             ->call('addToCart', $this->service->id);
 
@@ -387,9 +430,9 @@ class PointOfSaleTest extends TestCase
         $this->actAsCashier();
 
         Livewire::test(PointOfSale::class)
-            ->assertDontSee('Keranjang')
+            ->assertDontSee('Checkout')
             ->call('selectCustomer', $this->customer->id)
-            ->assertSee('Keranjang');
+            ->assertSee('Checkout');
     }
 
     public function test_quick_add_customer_callback_creates_and_selects_a_customer_for_the_current_tenant(): void
@@ -559,7 +602,7 @@ class PointOfSaleTest extends TestCase
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
-            ->assertSee('Lanjut checkout')
+            ->assertSee('Checkout')
             ->call('continueToSummary')
             ->assertSet('checkoutStep', 'summary')
             ->assertSee('Ringkasan order')
