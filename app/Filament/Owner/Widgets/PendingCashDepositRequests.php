@@ -3,12 +3,12 @@
 namespace App\Filament\Owner\Widgets;
 
 use App\Actions\Accounting\ReviewCashDepositRequest;
+use App\Filament\Forms\Components\IdrInput;
 use App\Models\CashDepositRequest;
 use App\Models\User;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -52,7 +52,7 @@ class PendingCashDepositRequests extends TableWidget
                 TextColumn::make('requested_at')->label('Diajukan')->dateTime('d M Y H:i')->sortable(),
                 TextColumn::make('branch.name')->label('Outlet / Workshop'),
                 TextColumn::make('requester.name')->label('Kasir'),
-                TextColumn::make('amount')->label('Nominal')->money('IDR', locale: 'id', decimalPlaces: 0)->sortable(),
+                TextColumn::make('amount')->label('Nominal')->money('IDR', locale: 'id', decimalPlaces: 2)->sortable(),
                 TextColumn::make('targetAccount.code')->label('Kode COA'),
                 TextColumn::make('targetAccount.name')->label('Akun Tujuan'),
                 TextColumn::make('reference_number')->label('Referensi')->placeholder('—'),
@@ -65,9 +65,9 @@ class PendingCashDepositRequests extends TableWidget
                     ->color('success')
                     ->visible(fn (): bool => Auth::user()?->hasPermissionTo('finance.manage') === true)
                     ->schema([
-                        TextInput::make('verified_amount')
+                        IdrInput::make('verified_amount')
                             ->label('Nominal Fisik / Terverifikasi')
-                            ->numeric()
+                            ->rule('numeric')
                             ->minValue(0.01)
                             ->step('0.01')
                             ->prefix('Rp')
