@@ -43,7 +43,7 @@ class ServiceForm
                             ->required()
                             ->native(false),
 
-                        TextInput::make('price')
+                        IdrInput::make('price')
                             ->label('Harga Standar')
                             ->numeric()
                             ->minValue(0)
@@ -103,7 +103,7 @@ class ServiceForm
                                     ->distinct()
                                     ->disableOptionsWhenSelectedInSiblingRepeaterItems(),
 
-                                TextInput::make('price')
+                                IdrInput::make('price')
                                     ->label('Harga di Cabang Ini')
                                     ->numeric()
                                     ->minValue(0)
