@@ -2,8 +2,8 @@
 
 namespace App\Filament\App\Resources\StockMovements\Schemas;
 
-
-use App\Filament\Forms\Components\IdrInput;use App\Enums\StockMovementType;
+use App\Filament\Forms\Components\IdrInput;
+use App\Enums\StockMovementType;
 use App\Models\InventoryItem;
 use App\Models\Supplier;
 use Filament\Forms\Components\Select;
