@@ -2,8 +2,8 @@
 
 namespace App\Filament\Owner\Resources\BankTransfers;
 
-
-use App\Filament\Forms\Components\IdrInput;use App\Models\BankAccount;
+use App\Filament\Forms\Components\IdrInput;
+use App\Models\BankAccount;
 use App\Models\BankTransfer;
 use App\Models\Branch;
 use BackedEnum;
