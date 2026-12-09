@@ -62,7 +62,6 @@
                         @forelse ($this->serviceCatalog() as $service)
                             @php($selectedLines = $cartLinesByService->get($service->id, collect()))
                             @php($selectedQuantity = $selectedLines->sum(fn (array $line): float => (float) $line['quantity']))
-                            @php($selectedSubtotal = $selectedLines->sum(fn (array $line): float => (float) $line['subtotal']))
                             @php($primaryLine = $selectedLines->first())
                             <div wire:key="pos-catalog-service-{{ $service->id }}" class="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-900">
                                 <div class="min-w-0 flex-1">
