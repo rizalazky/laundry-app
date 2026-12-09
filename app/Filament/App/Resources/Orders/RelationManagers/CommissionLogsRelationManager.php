@@ -49,6 +49,7 @@ class CommissionLogsRelationManager extends RelationManager
                     ->label('Diperoleh')
                     ->dateTime('d M Y H:i')
                     ->sortable(),
-            ]);
+            ])
+            ->stackedOnMobile();
     }
 }

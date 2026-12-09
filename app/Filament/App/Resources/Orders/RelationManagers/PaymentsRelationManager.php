@@ -68,6 +68,7 @@ class PaymentsRelationManager extends RelationManager
                     ->label('Catatan')
                     ->placeholder('—')
                     ->limit(40),
-            ]);
+            ])
+            ->stackedOnMobile();
     }
 }
