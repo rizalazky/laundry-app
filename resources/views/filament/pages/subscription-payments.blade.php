@@ -58,7 +58,7 @@
                             </td>
                             <td class="px-4 py-3 font-mono text-xs">{{ $payment->provider_reference ?: '—' }}</td>
                             <td class="whitespace-nowrap px-4 py-3 text-right font-medium">
-                                {{ $payment->invoice?->currency ?? 'IDR' }} {{ \\App\\Support\\MoneyFormatter::format($payment->amount) }}
+                                {{ $payment->invoice?->currency ?? 'IDR' }} {{ \App\Support\MoneyFormatter::format($payment->amount) }}
                             </td>
                             <td class="whitespace-nowrap px-4 py-3">
                                 <x-filament::badge :color="match ($payment->status) {
