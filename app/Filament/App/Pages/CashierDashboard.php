@@ -6,6 +6,8 @@ use App\Filament\App\Dashboards\StaffDashboard;
 
 class CashierDashboard extends StaffDashboard
 {
+    protected Width|string|null $maxContentWidth = Width::Full;
+
     protected static string $role = 'cashier';
 
     protected static string $routePath = 'cashier-dashboard';
