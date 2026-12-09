@@ -5,7 +5,7 @@
             <h2 class="text-2xl font-bold tracking-tight text-gray-950 dark:text-white">{{ $cashier->name }}</h2>
             <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">{{ $branch->name }} · Dashboard Kasir</p>
         </div>
-        <x-filament::button tag="a" :href="\\App\\Filament\\App\\Pages\\PointOfSale::getUrl()" icon="heroicon-m-plus" size="lg">
+        <x-filament::button tag="a" :href="\App\Filament\App\Pages\PointOfSale::getUrl()" icon="heroicon-m-plus" size="lg">
             Buat Transaksi
         </x-filament::button>
     </div>
@@ -19,7 +19,7 @@
                 tag="a"
                 color="danger"
                 outlined
-                :href="\\App\\Filament\\App\\Resources\\Orders\\OrderResource::getUrl('index', ['filters' => ['deadline' => ['value' => 'overdue']]])"
+                :href="\App\Filament\App\Resources\Orders\OrderResource::getUrl('index', ['filters' => ['deadline' => ['value' => 'overdue']]])"
                 class="h-full w-full !items-start !justify-start !whitespace-normal !px-4 !py-3"
             >
                 <span class="flex w-full flex-col items-start gap-1 text-left">
@@ -33,7 +33,7 @@
                 tag="a"
                 color="warning"
                 outlined
-                :href="\\App\\Filament\\App\\Resources\\Orders\\OrderResource::getUrl('index', ['filters' => ['deadline' => ['value' => 'today']]])"
+                :href="\App\Filament\App\Resources\Orders\OrderResource::getUrl('index', ['filters' => ['deadline' => ['value' => 'today']]])"
                 class="h-full w-full !items-start !justify-start !whitespace-normal !px-4 !py-3"
             >
                 <span class="flex w-full flex-col items-start gap-1 text-left">
@@ -47,7 +47,7 @@
                 tag="a"
                 color="primary"
                 outlined
-                :href="\\App\\Filament\\App\\Resources\\Orders\\OrderResource::getUrl('index', ['filters' => ['status' => ['values' => ['received']]]])"
+                :href="\App\Filament\App\Resources\Orders\OrderResource::getUrl('index', ['filters' => ['status' => ['values' => ['received']]]])"
                 class="h-full w-full !items-start !justify-start !whitespace-normal !px-4 !py-3"
             >
                 <span class="flex w-full flex-col items-start gap-1 text-left">
@@ -61,7 +61,7 @@
                 tag="a"
                 color="success"
                 outlined
-                :href="\\App\\Filament\\App\\Resources\\Orders\\OrderResource::getUrl('index', ['filters' => ['status' => ['values' => ['ready']]]])"
+                :href="\App\Filament\App\Resources\Orders\OrderResource::getUrl('index', ['filters' => ['status' => ['values' => ['ready']]]])"
                 class="h-full w-full !items-start !justify-start !whitespace-normal !px-4 !py-3"
             >
                 <span class="flex w-full flex-col items-start gap-1 text-left">
@@ -116,7 +116,7 @@
             </div>
         @endif
         <div class="mt-4">
-            <x-filament::button tag="a" color="gray" outlined :href="\\App\\Filament\\App\\Resources\\Attendances\\AttendanceResource::getUrl('index')" icon="heroicon-m-clock">
+            <x-filament::button tag="a" color="gray" outlined :href="\App\Filament\App\Resources\Attendances\AttendanceResource::getUrl('index')" icon="heroicon-m-clock">
                 Buka Presensi
             </x-filament::button>
         </div>
