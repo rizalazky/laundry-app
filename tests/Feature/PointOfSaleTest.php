@@ -173,6 +173,22 @@ class PointOfSaleTest extends TestCase
         );
     }
 
+    public function test_service_catalog_uses_explicit_filament_actions_instead_of_nested_clickable_cards(): void
+    {
+        $this->actAsCashier();
+
+        $page = Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->assertSee('role="group"', false)
+            ->assertSee('aria-label="Layanan '.$this->service->name.'"', false)
+            ->assertSee('aria-label="Tambah layanan '.$this->service->name.'"', false)
+            ->assertDontSee('role="button" tabindex="0"', false)
+            ->call('addToCart', $this->service->id)
+            ->assertSee('aria-label="Ubah spesifikasi layanan '.$this->service->name.'"', false)
+            ->assertSee('aria-label="Kurangi '.$this->service->name.'"', false)
+            ->assertSee('aria-label="Tambah '.$this->service->name.'"', false);
+    }
+
     public function test_pos_requires_a_customer_and_shows_service_catalog_immediately_after_customer_selection(): void
     {
         $this->actAsCashier();
