@@ -46,7 +46,7 @@ class ServiceForm
 
                         IdrInput::make('price')
                             ->label('Harga Standar')
-                            ->numeric()
+                            ->rule('numeric')
                             ->minValue(0)
                             ->maxValue(9999999999)
                             ->prefix('Rp')
@@ -106,7 +106,7 @@ class ServiceForm
 
                                 IdrInput::make('price')
                                     ->label('Harga di Cabang Ini')
-                                    ->numeric()
+                                    ->rule('numeric')
                                     ->minValue(0)
                                     ->maxValue(9999999999)
                                     ->prefix('Rp')
@@ -115,6 +115,7 @@ class ServiceForm
                     ]),
             ]);
     }
+
     public static function branchOptions(?int $tenantId, mixed $selectedBranchId): array
     {
         if ($tenantId === null) {
@@ -137,5 +138,4 @@ class ServiceForm
             ])
             ->all();
     }
-
 }
