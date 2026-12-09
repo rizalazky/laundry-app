@@ -90,7 +90,7 @@ class InvestorResource extends Resource
         return $table->columns([
             TextColumn::make('name')->label('Nama Investor')->searchable()->sortable(),
             TextColumn::make('branch.name')->label('Cabang')->sortable(),
-            TextColumn::make('capital_amount')->label('Modal')->money('IDR')->sortable(),
+            TextColumn::make('capital_amount')->label('Modal')->money('IDR', locale: 'id', decimalPlaces: 0)->sortable(),
             TextColumn::make('share_percent')->label('Bagi Hasil')->suffix('%')->sortable(),
             TextColumn::make('is_active')->label('Status')->badge()
                 ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
