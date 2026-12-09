@@ -6,12 +6,10 @@
 
             <div class="mb-4 max-w-xs">
                 <label for="planBillingInterval" class="mb-2 block text-sm font-medium text-gray-950 dark:text-white">Periode pembelian</label>
-                <x-filament::input.wrapper>
-                    <select id="planBillingInterval" wire:model="billingInterval" class="w-full border-0 bg-transparent text-sm focus:ring-0">
-                        <option value="monthly">Bulanan</option>
-                        <option value="yearly">Tahunan</option>
-                    </select>
-                </x-filament::input.wrapper>
+                <x-filament::input.select id="planBillingInterval" wire:model="billingInterval">
+                    <option value="monthly">Bulanan</option>
+                    <option value="yearly">Tahunan</option>
+                </x-filament::input.select>
             </div>
 
             @if ($plans->isEmpty())
@@ -171,12 +169,10 @@
                 <form wire:submit="createInvoice" class="flex flex-col gap-4 sm:flex-row sm:items-end">
                     <div class="w-full sm:max-w-xs">
                         <label for="billingInterval" class="mb-2 block text-sm font-medium text-gray-950 dark:text-white">Periode tagihan</label>
-                        <x-filament::input.wrapper>
-                            <select id="billingInterval" wire:model="billingInterval" class="w-full border-0 bg-transparent text-sm focus:ring-0">
-                                <option value="monthly">Bulanan</option>
-                                <option value="yearly">Tahunan</option>
-                            </select>
-                        </x-filament::input.wrapper>
+                        <x-filament::input.select id="billingInterval" wire:model="billingInterval">
+                            <option value="monthly">Bulanan</option>
+                            <option value="yearly">Tahunan</option>
+                        </x-filament::input.select>
                         @error('billingInterval') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
                         @error('invoice') <p class="mt-1 text-sm text-danger-600">{{ $message }}</p> @enderror
                     </div>
