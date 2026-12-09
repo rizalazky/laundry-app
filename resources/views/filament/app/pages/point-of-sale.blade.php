@@ -48,9 +48,10 @@
 
             <section class="grid w-full min-w-0 gap-6 pb-32 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,0.85fr)]">
                 <div class="min-w-0 space-y-4">
-                    <div class="w-full">
-                        <x-filament::input.wrapper prefix-icon="heroicon-m-magnifying-glass">
+                    <div class="w-full min-w-0">
+                        <x-filament::input.wrapper class="w-full" prefix-icon="heroicon-m-magnifying-glass">
                             <x-filament::input
+                                class="w-full"
                                 type="search"
                                 placeholder="Filter nama layanan..."
                                 wire:model.live.debounce.300ms="serviceSearch"
