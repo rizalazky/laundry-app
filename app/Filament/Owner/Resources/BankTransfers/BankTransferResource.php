@@ -2,7 +2,8 @@
 
 namespace App\Filament\Owner\Resources\BankTransfers;
 
-use App\Models\BankAccount;
+
+use App\Filament\Forms\Components\IdrInput;use App\Models\BankAccount;
 use App\Models\BankTransfer;
 use App\Models\Branch;
 use BackedEnum;
@@ -95,9 +96,9 @@ class BankTransferResource extends Resource
                             ->all())
                         ->searchable()
                         ->nullable(),
-                    TextInput::make('amount')
+                    IdrInput::make('amount')
                         ->label('Nominal Transfer')
-                        ->numeric()
+                        ->rule('numeric')
                         ->minValue(0.01)
                         ->step('0.01')
                         ->prefix('Rp')
