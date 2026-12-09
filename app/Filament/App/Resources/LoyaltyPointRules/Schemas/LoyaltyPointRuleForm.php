@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\LoyaltyPointRules\Schemas;
 
+use App\Filament\Forms\Components\IdrInput;
 use App\Models\Branch;
 use App\Models\LoyaltyPointRule;
 use App\Models\MemberTier;
@@ -37,7 +38,7 @@ class LoyaltyPointRuleForm
                             ->where('is_active', true)->orderBy('name')->pluck('name', 'id')->all())
                         ->searchable()->required(fn ($get): bool => $get('target_type') === LoyaltyPointRule::TARGET_MEMBER_TIER)
                         ->visible(fn ($get): bool => $get('target_type') === LoyaltyPointRule::TARGET_MEMBER_TIER),
-                    TextInput::make('amount_step')->label('Setiap Transaksi Kelipatan')->numeric()->prefix('Rp')
+                    IdrInput::make('amount_step')->label('Setiap Transaksi Kelipatan')->rule('numeric')->prefix('Rp')
                         ->minValue(1)->maxValue(9999999999999.99)->required()
                         ->helperText('Poin dihitung dari total transaksi setelah diskon. Pecahan kelipatan tidak dihitung.'),
                     TextInput::make('points_per_step')->label('Poin per Kelipatan')->numeric()->integer()
