@@ -904,7 +904,7 @@ class PointOfSale extends Page implements HasForms
         $decimalPart = explode('.', (string) $value, 2)[1] ?? '';
         $decimals = rtrim($decimalPart, '0') === '' ? 0 : 2;
 
-        return number_format((float) $value, $decimals, ',', '.');
+        return number_format((float) (string) $value, $decimals, ',', '.');
     }
 
     public function discountAmount(): string
