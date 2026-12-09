@@ -153,6 +153,74 @@ class StockTransferTest extends TestCase
         $service->ship($owner, $transfer);
     }
 
+    public function test_transfer_cannot_be_received_twice(): void
+    {
+        [, $source, $destination, $owner, $item] = $this->context();
+        LocationStock::query()->create([
+            'tenant_id' => $source->tenant_id,
+            'branch_id' => $source->id,
+            'inventory_item_id' => $item->id,
+            'quantity' => '5.0000',
+        ]);
+
+        $service = app(ManageStockTransfer::class);
+        $transfer = $service->request($owner, $source, $destination, [
+            ['inventory_item_id' => $item->id, 'quantity' => '2'],
+        ]);
+        $service->ship($owner, $transfer);
+        $service->receive($owner, $transfer->fresh());
+
+        try {
+            $service->receive($owner, $transfer->fresh());
+            $this->fail('A received transfer must not be applied twice.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('status', $exception->errors());
+        }
+
+        $this->assertDatabaseHas('location_stocks', [
+            'branch_id' => $destination->id,
+            'inventory_item_id' => $item->id,
+            'quantity' => '2.0000',
+        ]);
+        $this->assertDatabaseCount('stock_movements', 2);
+    }
+
+    public function test_receiving_transfer_requires_access_to_the_destination_branch(): void
+    {
+        [, $source, $destination, $owner, $item] = $this->context();
+        LocationStock::query()->create([
+            'tenant_id' => $source->tenant_id,
+            'branch_id' => $source->id,
+            'inventory_item_id' => $item->id,
+            'quantity' => '5.0000',
+        ]);
+
+        $service = app(ManageStockTransfer::class);
+        $transfer = $service->request($owner, $source, $destination, [
+            ['inventory_item_id' => $item->id, 'quantity' => '2'],
+        ]);
+        $service->ship($owner, $transfer);
+
+        $sourceOnlyManager = User::factory()->for($owner->tenant)->withRole('branch_manager')->create();
+        $sourceOnlyManager->branches()->attach($source);
+
+        try {
+            $service->receive($sourceOnlyManager, $transfer->fresh());
+            $this->fail('A manager without destination access must not receive the transfer.');
+        } catch (\DomainException) {
+            $this->assertDatabaseHas('stock_transfers', [
+                'id' => $transfer->id,
+                'status' => 'shipped',
+            ]);
+        }
+
+        $this->assertDatabaseMissing('location_stocks', [
+            'branch_id' => $destination->id,
+            'inventory_item_id' => $item->id,
+        ]);
+        $this->assertDatabaseCount('stock_movements', 1);
+    }
+
     public function test_request_rejects_a_destination_branch_from_another_tenant(): void
     {
         [, $source, , $owner, $item] = $this->context();
