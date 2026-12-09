@@ -8,11 +8,11 @@ use App\Models\BankAccount;
 use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\Expense;
+use App\Filament\Forms\Components\IdrInput;
 use BackedEnum;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
@@ -139,9 +139,9 @@ class ExpenseResource extends Resource
                         ->visible(fn (Get $get): bool => $get('payment_source_type') === Expense::SOURCE_BANK)
                         ->required(fn (Get $get): bool => $get('payment_source_type') === Expense::SOURCE_BANK)
                         ->dehydrated(fn (Get $get): bool => $get('payment_source_type') === Expense::SOURCE_BANK),
-                    TextInput::make('amount')
+                    IdrInput::make('amount')
                         ->label('Nominal Pengeluaran')
-                        ->numeric()
+                        ->rule('numeric')
                         ->minValue(0.01)
                         ->step('0.01')
                         ->prefix('Rp')

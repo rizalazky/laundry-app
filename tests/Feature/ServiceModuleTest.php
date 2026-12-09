@@ -157,11 +157,11 @@ class ServiceModuleTest extends TestCase
             ->fillForm([
                 'name' => 'Cuci Karpet',
                 'unit' => ServiceUnit::SquareMeter->value,
-                'price' => 15000,
+                'price' => '15.000,25',
                 'estimated_hours' => 72,
                 'is_active' => true,
                 'branchPrices' => [
-                    ['branch_id' => $branch->id, 'price' => 17500],
+                    ['branch_id' => $branch->id, 'price' => '17.500,75'],
                 ],
             ])
             ->call('create')
@@ -173,7 +173,8 @@ class ServiceModuleTest extends TestCase
         $this->assertSame($tenant->id, $service->tenant_id);
         $this->assertSame($tenant->id, $branchPrice->tenant_id);
         $this->assertSame(ServiceUnit::SquareMeter, $service->unit);
-        $this->assertSame('17500.00', $service->priceForBranch($branch));
+        $this->assertSame('15000.25', $service->price);
+        $this->assertSame('17500.75', $service->priceForBranch($branch));
     }
 
     public function test_service_name_must_be_unique_within_a_tenant_but_can_repeat_across_tenants(): void
