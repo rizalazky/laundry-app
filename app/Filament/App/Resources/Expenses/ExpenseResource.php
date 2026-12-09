@@ -139,7 +139,7 @@ class ExpenseResource extends Resource
                         ->visible(fn (Get $get): bool => $get('payment_source_type') === Expense::SOURCE_BANK)
                         ->required(fn (Get $get): bool => $get('payment_source_type') === Expense::SOURCE_BANK)
                         ->dehydrated(fn (Get $get): bool => $get('payment_source_type') === Expense::SOURCE_BANK),
-                    TextInput::make('amount')
+                    IdrInput::make('amount')
                         ->label('Nominal Pengeluaran')
                         ->numeric()
                         ->minValue(0.01)
