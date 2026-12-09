@@ -55,6 +55,31 @@ class CustomerOrderTrackingTest extends TestCase
 
     }
 
+    public function test_tracking_page_preserves_fractional_amounts_for_total_paid_and_balance(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+        $service = Service::factory()->for($tenant)->create(['price' => '7000.50']);
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $order = app(CreateOrder::class)->handle(
+            branch: $branch,
+            user: $owner,
+            customerId: $customer->id,
+            items: [['service_id' => $service->id, 'quantity' => '1.5']],
+        );
+
+        Payment::factory()->for($order)->create(['amount' => '1000.25']);
+        $order->recalculatePayment();
+
+        $this->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee('Rp 10.500,75')
+            ->assertSee('Rp 1.000,25')
+            ->assertSee('Rp 9.500,50');
+    }
+
     public function test_tracking_page_shows_paid_status_and_never_displays_a_qris_for_a_paid_order(): void
     {
         $tenant = Tenant::factory()->create();

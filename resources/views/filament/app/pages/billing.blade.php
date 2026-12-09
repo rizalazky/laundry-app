@@ -69,7 +69,7 @@
                                         @if ((float) $plan->monthly_price <= 0)
                                             Gratis
                                         @else
-                                            {{ $plan->currency }} {{ number_format((float) $plan->monthly_price, 0, ',', '.') }}
+                                            {{ $plan->currency }} {{ \App\Support\MoneyFormatter::format($plan->monthly_price) }}
                                         @endif
                                     </p>
                                 </div>
@@ -81,7 +81,7 @@
                                         @elseif ((float) $plan->yearly_price <= 0)
                                             Gratis
                                         @else
-                                            {{ $plan->currency }} {{ number_format((float) $plan->yearly_price, 0, ',', '.') }}
+                                            {{ $plan->currency }} {{ \App\Support\MoneyFormatter::format($plan->yearly_price) }}
                                         @endif
                                     </p>
                                 </div>
@@ -219,7 +219,7 @@
                                     </td>
                                     <td class="whitespace-nowrap px-4 py-3">{{ $invoice->plan_name_snapshot }}</td>
                                     <td class="whitespace-nowrap px-4 py-3">{{ str($invoice->billing_interval)->title() }}</td>
-                                    <td class="whitespace-nowrap px-4 py-3 font-medium">{{ $invoice->currency }} {{ number_format((float) $invoice->total_amount, 0, ',', '.') }}</td>
+                                    <td class="whitespace-nowrap px-4 py-3 font-medium">{{ $invoice->currency }} {{ \App\Support\MoneyFormatter::format($invoice->total_amount) }}</td>
                                     <td class="whitespace-nowrap px-4 py-3">
                                         {{ str($invoice->status)->replace('_', ' ')->title() }}
                                         @if ($latestPayment)

@@ -137,6 +137,25 @@ class PlatformSubscriptionOperationsTest extends TestCase
             ->assertDontSee('Beta Laundry');
     }
 
+    public function test_platform_admin_subscription_invoice_and_payment_pages_preserve_fractional_amounts(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $records = $this->makeRecords('Fractional Laundry', 'fractional@example.test');
+
+        $records['invoice']->forceFill(['total_amount' => '250000.50'])->save();
+        $records['payment']->forceFill(['amount' => '250000.50'])->save();
+
+        Livewire::actingAs($admin)
+            ->test(SubscriptionInvoices::class)
+            ->assertOk()
+            ->assertSee('IDR 250.000,50');
+
+        Livewire::actingAs($admin)
+            ->test(SubscriptionPayments::class)
+            ->assertOk()
+            ->assertSee('IDR 250.000,50');
+    }
+
     public function test_platform_admin_can_search_and_filter_subscription_invoices(): void
     {
         $admin = User::factory()->superAdmin()->create();

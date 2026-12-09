@@ -128,6 +128,7 @@ class BillingPageTest extends TestCase
 
         $this->actingAs($ownerA);
         $invoiceA = app(SubscriptionInvoiceService::class)->createInitialInvoice($tenantA, $planA);
+        $invoiceA->update(['total_amount' => '250000.50']);
 
         $this->actingAs($ownerB);
         $invoiceB = app(SubscriptionInvoiceService::class)->createInitialInvoice($tenantB, $planB);
@@ -135,12 +136,14 @@ class BillingPageTest extends TestCase
         Livewire::actingAs($ownerA)
             ->test(Billing::class)
             ->assertSee($invoiceA->invoice_number)
+            ->assertSee('IDR 250.000,50')
             ->assertDontSee($invoiceB->invoice_number);
     }
 
     public function test_billing_page_displays_active_pricing_plans_with_prices_and_features(): void
     {
         [, $owner, $plan] = $this->makeTenantWithSubscription();
+        $plan->update(['monthly_price' => '250000.50']);
 
         PlanFeature::query()->create([
             'plan_id' => $plan->id,
@@ -167,7 +170,7 @@ class BillingPageTest extends TestCase
             ->assertOk()
             ->assertSee('Pricing & Paket', escape: false)
             ->assertSee('Professional')
-            ->assertSee('IDR 250.000')
+            ->assertSee('IDR 250.000,50')
             ->assertSee('Maksimal Outlet')
             ->assertSee('3')
             ->assertSee('Custom Reports')

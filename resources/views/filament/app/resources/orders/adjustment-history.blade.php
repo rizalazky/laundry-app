@@ -9,7 +9,7 @@
                     </span>
                 </div>
                 <div class="font-semibold tabular-nums">
-                    Rp {{ number_format((float) ($adjustment->approved_amount ?? $adjustment->requested_amount), 0, ',', '.') }}
+                    Rp {{ \App\Support\MoneyFormatter::format($adjustment->approved_amount ?? $adjustment->requested_amount) }}
                 </div>
             </div>
             <p class="mt-2 text-sm">{{ $adjustment->reason }}</p>
