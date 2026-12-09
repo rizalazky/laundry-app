@@ -35,11 +35,11 @@ class AffiliateReferralsTable
                     default => 'Menunggu',
                 }),
             TextColumn::make('payouts_sum_amount')->label('Total Payout')
-                ->sum('payouts', 'amount')->money('IDR'),
+                ->sum('payouts', 'amount')->money('IDR', locale: 'id', decimalPlaces: 0),
             TextColumn::make('payouts_paid_sum_amount')->label('Sudah Dibayar')
-                ->sum('payouts', 'amount', fn ($query) => $query->where('status', AffiliatePayout::STATUS_PAID))->money('IDR'),
+                ->sum('payouts', 'amount', fn ($query) => $query->where('status', AffiliatePayout::STATUS_PAID))->money('IDR', locale: 'id', decimalPlaces: 0),
             TextColumn::make('payouts_pending_sum_amount')->label('Menunggu Pembayaran')
-                ->sum('payouts', 'amount', fn ($query) => $query->where('status', AffiliatePayout::STATUS_PENDING))->money('IDR'),
+                ->sum('payouts', 'amount', fn ($query) => $query->where('status', AffiliatePayout::STATUS_PENDING))->money('IDR', locale: 'id', decimalPlaces: 0),
         ])->filters([
             SelectFilter::make('status')->options([
                 AffiliateReferral::STATUS_PENDING => 'Menunggu',
