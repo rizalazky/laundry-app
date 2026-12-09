@@ -2,7 +2,8 @@
 
 namespace App\Filament\App\Resources\CashDrawerRequests;
 
-use App\Filament\App\Resources\CashDrawerRequests\Pages\CreateCashDrawerRequest;
+
+use App\Filament\Forms\Components\IdrInput;use App\Filament\App\Resources\CashDrawerRequests\Pages\CreateCashDrawerRequest;
 use App\Filament\App\Resources\CashDrawerRequests\Pages\ListCashDrawerRequests;
 use App\Models\CashDrawerRequest;
 use App\Models\Branch;
@@ -63,9 +64,9 @@ class CashDrawerRequestResource extends Resource
     {
         return $schema->components([
             Section::make('Ajukan Dana Kas Laci')->columns(['default' => 1, 'md' => 2])->schema([
-                TextInput::make('amount')
+                IdrInput::make('amount')
                     ->label('Nominal yang Dibutuhkan')
-                    ->numeric()->minValue(0.01)->step('0.01')->prefix('Rp')->required(),
+                    ->rule('numeric')->minValue(0.01)->step('0.01')->prefix('Rp')->required(),
                 Textarea::make('purpose')
                     ->label('Keperluan Dana')
                     ->rows(4)->maxLength(2000)->columnSpanFull()->required(),
