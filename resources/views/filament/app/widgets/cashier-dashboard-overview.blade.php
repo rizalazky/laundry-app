@@ -14,7 +14,7 @@
         <x-slot name="heading">Pengingat Transaksi</x-slot>
         <x-slot name="description">Pantau order yang membutuhkan tindak lanjut hari ini.</x-slot>
 
-        <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div class="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 xl:grid-cols-4">
             <x-filament::button
                 tag="a"
                 color="danger"
