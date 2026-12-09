@@ -49,7 +49,7 @@
         </div>
 
         <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,0.85fr)]">
-            <section class="space-y-3">
+            <section @class(['space-y-3', 'hidden xl:block' => $selectedOrderId !== null])>
                 <div class="flex items-center justify-between">
                     <h2 class="text-base font-semibold text-gray-950 dark:text-white">Antrean pengerjaan</h2>
                     <span class="text-xs text-gray-500 dark:text-gray-400">Maks. 100 order</span>
@@ -90,7 +90,19 @@
                 @endforelse
             </section>
 
-            <section class="space-y-3">
+            <section @class(['space-y-3', 'hidden xl:block' => $selectedOrderId === null])>
+                <div class="flex items-center gap-2 xl:hidden">
+                    <x-filament::button
+                        type="button"
+                        color="gray"
+                        outlined
+                        size="sm"
+                        icon="heroicon-m-arrow-left"
+                        wire:click="$set('selectedOrderId', null)"
+                    >
+                        Kembali ke antrean
+                    </x-filament::button>
+                </div>
                 <h2 class="text-base font-semibold text-gray-950 dark:text-white">Detail pengerjaan</h2>
 
                 @php($selectedOrder = $this->selectedOrder())
