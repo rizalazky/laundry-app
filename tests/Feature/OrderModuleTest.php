@@ -420,17 +420,28 @@ class OrderModuleTest extends TestCase
 
         $page = Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()]);
 
-        $page->callAction('recordPayment', ['amount' => 20000, 'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->value('id'), 'idempotency_key' => 'k-1'])
+        $page->callAction('recordPayment', ['amount' => '20.000,50', 'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->value('id'), 'idempotency_key' => 'k-1'])
             ->assertNotified('Pembayaran dicatat');
         $this->assertSame(PaymentStatus::Partial, $order->fresh()->payment_status);
 
-        $page->callAction('recordPayment', ['amount' => 50000, 'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'transfer')->value('id'), 'reference' => 'TRX-9', 'idempotency_key' => 'k-2'])
+        $page->callAction('recordPayment', ['amount' => '49.999,50', 'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'transfer')->value('id'), 'reference' => 'TRX-9', 'idempotency_key' => 'k-2'])
             ->assertNotified('Pembayaran dicatat');
 
         $order->refresh();
         $this->assertSame(PaymentStatus::Paid, $order->payment_status);
         $this->assertSame(2, $order->payments()->count());
         $page->assertActionHidden('recordPayment');
+    }
+
+    public function test_order_payment_modal_displays_fractional_remaining_balance(): void
+    {
+        $cashier = $this->staff('cashier');
+        $this->service->update(['price' => '7000.50']);
+        $order = $this->makeOrder(by: $cashier, quantity: 1);
+        $this->actAsInPanel($cashier);
+
+        Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
+            ->assertSee('Rp 7.000,50');
     }
 
     public function test_payment_above_the_remaining_balance_is_blocked_by_the_form(): void
@@ -458,7 +469,7 @@ class OrderModuleTest extends TestCase
             ->assertActionVisible('requestAdjustment')
             ->callAction('requestAdjustment', [
                 'type' => 'refund',
-                'amount' => 10000,
+                'amount' => '10.000,50',
                 'reason' => 'Pelanggan meminta pengembalian dana',
             ])
             ->assertNotified('Pengajuan berhasil dikirim ke owner');
@@ -468,7 +479,7 @@ class OrderModuleTest extends TestCase
             'order_id' => $order->id,
             'type' => 'refund',
             'status' => 'pending',
-            'requested_amount' => '10000.00',
+            'requested_amount' => '10000.50',
             'requested_by' => $cashier->id,
         ]);
     }
