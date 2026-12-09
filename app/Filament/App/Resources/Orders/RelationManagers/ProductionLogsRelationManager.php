@@ -51,6 +51,7 @@ class ProductionLogsRelationManager extends RelationManager
                 TextColumn::make('machine_code')
                     ->label('Mesin')
                     ->placeholder('—'),
-            ]);
+            ])
+            ->stackedOnMobile();
     }
 }
