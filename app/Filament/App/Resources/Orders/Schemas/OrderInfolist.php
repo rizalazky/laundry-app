@@ -45,8 +45,8 @@ class OrderInfolist
                                 TextEntry::make('quantity')
                                     ->label('Jumlah')
                                     ->formatStateUsing(fn ($state, $record): string => rtrim(rtrim((string) $state, '0'), '.').' '.$record->unit->value),
-                                TextEntry::make('unit_price')->label('Harga')->money('IDR', locale: 'id'),
-                                TextEntry::make('subtotal')->label('Subtotal')->money('IDR', locale: 'id'),
+                                TextEntry::make('unit_price')->label('Harga')->money('IDR', locale: 'id', decimalPlaces: 2),
+                                TextEntry::make('subtotal')->label('Subtotal')->money('IDR', locale: 'id', decimalPlaces: 2),
                                 TextEntry::make('notes')->label('Instruksi khusus')->placeholder('—')->columnSpanFull(),
                                 ViewEntry::make('photos')
                                     ->label('Foto kondisi awal')
@@ -59,17 +59,17 @@ class OrderInfolist
                 Section::make('Tagihan')
                     ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
                     ->schema([
-                        TextEntry::make('subtotal')->label('Subtotal')->money('IDR', locale: 'id'),
-                        TextEntry::make('discount')->label('Total Diskon')->money('IDR', locale: 'id'),
+                        TextEntry::make('subtotal')->label('Subtotal')->money('IDR', locale: 'id', decimalPlaces: 2),
+                        TextEntry::make('discount')->label('Total Diskon')->money('IDR', locale: 'id', decimalPlaces: 2),
                         TextEntry::make('promo_name_snapshot')->label('Promo')->placeholder('—'),
                         TextEntry::make('voucher_code_snapshot')->label('Kode Voucher')->placeholder('—'),
-                        TextEntry::make('promo_discount')->label('Diskon Promo')->money('IDR', locale: 'id'),
-                        TextEntry::make('total')->label('Total')->money('IDR', locale: 'id')->weight('bold'),
-                        TextEntry::make('paid_amount')->label('Sudah Dibayar')->money('IDR', locale: 'id'),
+                        TextEntry::make('promo_discount')->label('Diskon Promo')->money('IDR', locale: 'id', decimalPlaces: 2),
+                        TextEntry::make('total')->label('Total')->money('IDR', locale: 'id', decimalPlaces: 2)->weight('bold'),
+                        TextEntry::make('paid_amount')->label('Sudah Dibayar')->money('IDR', locale: 'id', decimalPlaces: 2),
                         TextEntry::make('balance_due')
                             ->label('Sisa Tagihan')
                             ->state(fn (Order $record): string => $record->balanceDue())
-                            ->money('IDR', locale: 'id')
+                            ->money('IDR', locale: 'id', decimalPlaces: 2)
                             ->weight('bold'),
                         TextEntry::make('payment_status')
                             ->label('Status Pembayaran')
