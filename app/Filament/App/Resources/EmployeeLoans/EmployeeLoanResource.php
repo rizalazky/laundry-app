@@ -2,8 +2,8 @@
 
 namespace App\Filament\App\Resources\EmployeeLoans;
 
-
-use App\Filament\Forms\Components\IdrInput;use App\Actions\EmployeeLoans\RecordEmployeeLoanRepayment;
+use App\Filament\Forms\Components\IdrInput;
+use App\Actions\EmployeeLoans\RecordEmployeeLoanRepayment;
 use App\Filament\App\Resources\EmployeeLoans\Pages\ListEmployeeLoans;
 use App\Models\EmployeeLoan;
 use App\Models\User;
