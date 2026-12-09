@@ -68,15 +68,15 @@
         <div class="details">
             <div>
                 <span class="detail-label">Total tagihan</span>
-                <span class="detail-value">Rp {{ number_format((float) $order->total, 0, ',', '.') }}</span>
+                <span class="detail-value">Rp {{ \\App\\Support\\MoneyFormatter::format($order->total) }}</span>
             </div>
             <div>
                 <span class="detail-label">Sudah dibayar</span>
-                <span class="detail-value">Rp {{ number_format((float) $order->paid_amount, 0, ',', '.') }}</span>
+                <span class="detail-value">Rp {{ \\App\\Support\\MoneyFormatter::format($order->paid_amount) }}</span>
             </div>
             <div>
                 <span class="detail-label">Sisa tagihan</span>
-                <span class="detail-value">Rp {{ number_format(max(0, (float) $order->balanceDue()), 0, ',', '.') }}</span>
+                <span class="detail-value">Rp {{ \\App\\Support\\MoneyFormatter::format(max(0, (float) $order->balanceDue())) }}</span>
             </div>
         </div>
 
@@ -88,7 +88,7 @@
         @elseif ($qrisAttempt !== null && $qrisImageUrl !== null)
             <div class="qris-wrap" style="margin-top: 20px;">
                 <strong>Scan QRIS untuk membayar</strong>
-                <div class="amount">Rp {{ number_format((float) $qrisAttempt->amount, 0, ',', '.') }}</div>
+                <div class="amount">Rp {{ \\App\\Support\\MoneyFormatter::format($qrisAttempt->amount) }}</div>
                 <img class="qris-image" src="{{ $qrisImageUrl }}" alt="QRIS pembayaran pesanan">
                 <p class="muted" style="margin-bottom: 0;">Gunakan aplikasi pembayaran yang mendukung QRIS. QRIS hanya berlaku selama transaksi masih aktif.</p>
             </div>
