@@ -155,6 +155,24 @@ class PointOfSaleTest extends TestCase
         $page->assertDontSee('Keranjang masih kosong');
     }
 
+    public function test_selected_services_appear_before_unselected_services_in_pos_catalog(): void
+    {
+        $this->actAsCashier();
+
+        $alphabeticallyEarlierService = Service::factory()->for($this->tenant)->create([
+            'name' => 'Aardvark Express',
+        ]);
+
+        $page = Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id);
+
+        $this->assertSame(
+            [$this->service->id, $alphabeticallyEarlierService->id],
+            $page->instance()->serviceCatalog()->pluck('id')->all(),
+        );
+    }
+
     public function test_pos_requires_a_customer_and_shows_service_catalog_immediately_after_customer_selection(): void
     {
         $this->actAsCashier();
