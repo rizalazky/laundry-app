@@ -891,6 +891,22 @@ class PointOfSale extends Page implements HasForms
             ->toScale(2);
     }
 
+    /**
+     * Format IDR values without hiding supported fractional amounts.
+     */
+    public function formatMoney(mixed $amount): string
+    {
+        if (! is_numeric($amount)) {
+            return '0';
+        }
+
+        $value = BigDecimal::of((string) $amount)->toScale(2);
+        $decimalPart = explode('.', (string) $value, 2)[1] ?? '';
+        $decimals = rtrim($decimalPart, '0') === '' ? 0 : 2;
+
+        return number_format((float) $value, $decimals, ',', '.');
+    }
+
     public function discountAmount(): string
     {
         if (! is_numeric($this->discount)) {
