@@ -130,6 +130,28 @@ class PointOfSaleTest extends TestCase
         $this->assertNotNull($page->get('lastCreatedOrderId'));
     }
 
+    public function test_pos_unifies_available_and_selected_services_in_one_catalog_with_quantity_controls(): void
+    {
+        $this->actAsCashier();
+
+        $page = Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->assertSee('Cuci Kiloan')
+            ->assertSee('Pilih')
+            ->call('addToCart', $this->service->id)
+            ->assertSee('Kurangi Cuci Kiloan')
+            ->assertSee('Tambah Cuci Kiloan')
+            ->assertSet('cart', fn (array $cart): bool => count($cart) === 1)
+            ->call('adjustServiceQuantity', $this->service->id, 1)
+            ->assertSet('cart', fn (array $cart): bool => (float) array_values($cart)[0]['quantity'] === 2.0)
+            ->call('adjustServiceQuantity', $this->service->id, -1)
+            ->assertSet('cart', fn (array $cart): bool => (float) array_values($cart)[0]['quantity'] === 1.0)
+            ->call('adjustServiceQuantity', $this->service->id, -1)
+            ->assertSet('cart', []);
+
+        $page->assertSee('Keranjang masih kosong');
+    }
+
     public function test_pos_requires_a_customer_and_shows_service_catalog_immediately_after_customer_selection(): void
     {
         $this->actAsCashier();
