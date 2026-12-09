@@ -42,11 +42,7 @@ class StaffDashboardOverview extends StatsOverviewWidget
             default => 'Staf',
         };
 
-        return [
-            Stat::make('Selamat datang', $user->name)
-                ->description($roleLabel)
-                ->descriptionIcon('heroicon-m-user-circle'),
-        ];
+        return [];
     }
 
     private static function authenticatedActor(): ?User
