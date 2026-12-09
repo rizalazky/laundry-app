@@ -454,7 +454,7 @@ class ViewOrder extends ViewRecord
             ->schema(fn (Order $record): array => [
                 Select::make('adjustment_id')->label('Pengajuan Pending')
                     ->options($record->adjustments()->where('status', OrderAdjustment::STATUS_PENDING)->orderBy('requested_at')->get()
-                        ->mapWithKeys(fn (OrderAdjustment $item): array => [$item->id => strtoupper($item->type).' — Rp '.number_format((float) $item->requested_amount, 0, ',', '.').' — '.$item->reason])->all())
+                        ->mapWithKeys(fn (OrderAdjustment $item): array => [$item->id => strtoupper($item->type).' — Rp '.MoneyFormatter::format($item->requested_amount).' — '.$item->reason])->all())
                     ->required()->searchable()->native(false),
                 Textarea::make('rejection_reason')->label('Alasan Penolakan')->required()->rows(2)->maxLength(2000),
             ])
