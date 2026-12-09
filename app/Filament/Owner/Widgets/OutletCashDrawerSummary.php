@@ -80,7 +80,6 @@ class OutletCashDrawerSummary extends StatsOverviewWidget
             ->where('cash_group.tenant_id', $user->tenant_id)
             ->whereIn('account.branch_id', $branchIds)
             ->where('account.is_system', true)
-            ->where('account.is_active', true)
             ->where('account.is_group', false)
             ->where('account.account_type', 'asset')
             ->where('cash_group.code', 'G110')
