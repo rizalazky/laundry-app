@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\CashSettlements;
 
 use App\Filament\Forms\Components\IdrInput;
+use App\Support\MoneyFormatter;
 use App\Filament\App\Resources\CashSettlements\Pages\CreateCashSettlement;
 use App\Filament\App\Resources\CashSettlements\Pages\ListCashSettlements;
 use App\Models\BankAccount;
@@ -116,7 +117,7 @@ class CashSettlementResource extends Resource
                                     sourceType: (string) $sourceType,
                                 );
 
-                                return 'Rp '.number_format((float) $balance, 2, ',', '.');
+                                return 'Rp '.MoneyFormatter::format($balance);
                             } catch (\DomainException $exception) {
                                 return $exception->getMessage();
                             }
