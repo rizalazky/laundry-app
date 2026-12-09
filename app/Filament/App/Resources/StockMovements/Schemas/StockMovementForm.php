@@ -2,7 +2,8 @@
 
 namespace App\Filament\App\Resources\StockMovements\Schemas;
 
-use App\Enums\StockMovementType;
+
+use App\Filament\Forms\Components\IdrInput;use App\Enums\StockMovementType;
 use App\Models\InventoryItem;
 use App\Models\Supplier;
 use Filament\Forms\Components\Select;
@@ -68,9 +69,9 @@ class StockMovementForm
                         ->required()
                         ->helperText(fn (Get $get): string => self::quantityHelp($get, $tenantId)),
 
-                    TextInput::make('unit_cost')
+                    IdrInput::make('unit_cost')
                         ->label(fn (Get $get): string => $get('movement_type') === StockMovementType::Purchase->value ? 'Harga per Satuan Pembelian' : 'Biaya per Satuan Dasar')
-                        ->numeric()
+                        ->rule('numeric')
                         ->minValue(0)
                         ->default(0)
                         ->required(fn (Get $get): bool => $get('movement_type') === StockMovementType::Purchase->value)
