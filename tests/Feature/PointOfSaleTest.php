@@ -155,6 +155,18 @@ class PointOfSaleTest extends TestCase
         $page->assertSee('Keranjang masih kosong');
     }
 
+    public function test_pos_preserves_fractional_rupiah_in_catalog_and_cart_totals(): void
+    {
+        $this->service->update(['price' => '7000.50']);
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->assertSee('Rp 7.000,50')
+            ->call('addToCart', $this->service->id)
+            ->assertSee('Rp 7.000,50');
+    }
+
     public function test_selected_services_appear_before_unselected_services_in_pos_catalog(): void
     {
         $this->actAsCashier();
