@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\Orders\Schemas;
 
 use App\Filament\Forms\Components\IdrInput;
+use App\Support\MoneyFormatter;
 use App\Enums\ServiceUnit;
 use App\Models\Branch;
 use App\Models\Customer;
@@ -237,7 +238,13 @@ class OrderForm
 
         $discount = is_numeric($get('discount')) ? BigDecimal::of((string) $get('discount')) : BigDecimal::zero();
 
-        $set('estimated_subtotal', number_format((float) (string) $subtotal, 0, ',', '.'));
-        $set('estimated_total', number_format(max(0, (float) (string) $subtotal->minus($discount)), 0, ',', '.'));
+        $estimatedTotal = $subtotal->minus($discount);
+
+        if ($estimatedTotal->isLessThan(BigDecimal::zero())) {
+            $estimatedTotal = BigDecimal::zero();
+        }
+
+        $set('estimated_subtotal', MoneyFormatter::format($subtotal));
+        $set('estimated_total', MoneyFormatter::format($estimatedTotal));
     }
 }

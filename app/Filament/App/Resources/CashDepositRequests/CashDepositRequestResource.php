@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\CashDepositRequests;
 
 use App\Filament\Forms\Components\IdrInput;
+use App\Support\MoneyFormatter;
 use App\Actions\Accounting\GetFinancialClearingBalance;
 use App\Filament\App\Resources\CashDepositRequests\Pages\CreateCashDepositRequest;
 use App\Filament\App\Resources\CashDepositRequests\Pages\ListCashDepositRequests;
@@ -90,7 +91,7 @@ class CashDepositRequestResource extends Resource
                                     sourceType: $sourceType,
                                 );
 
-                                return 'Rp '.number_format((float) $balance, 2, ',', '.')
+                                return 'Rp '.MoneyFormatter::format($balance)
                                     .' — saldo buku, cocokkan dengan uang fisik sebelum mengajukan setoran.';
                             } catch (DomainException $exception) {
                                 return $exception->getMessage();

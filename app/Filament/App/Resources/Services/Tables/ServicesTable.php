@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\Services\Tables;
 
 use App\Enums\ServiceUnit;
+use App\Support\MoneyFormatter;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -29,14 +30,14 @@ class ServicesTable
 
                 TextColumn::make('price')
                     ->label('Harga Standar')
-                    ->money('IDR', locale: 'id')
+                    ->money('IDR', locale: 'id', decimalPlaces: 2)
                     ->sortable(),
 
                 TextColumn::make('commission_value')
                     ->label('Komisi')
                     ->formatStateUsing(fn ($state, $record): string => $record->commission_method === 'percentage'
                         ? number_format((float) $state, 2, ',', '.').' %'
-                        : 'Rp '.number_format((float) $state, 2, ',', '.').' / '.$record->unit->label()),
+                        : 'Rp '.MoneyFormatter::format($state).' / '.$record->unit->label()),
 
                 TextColumn::make('estimated_hours')
                     ->label('Estimasi')

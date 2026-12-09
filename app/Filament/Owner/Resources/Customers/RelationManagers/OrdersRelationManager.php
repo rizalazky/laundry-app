@@ -59,11 +59,11 @@ class OrdersRelationManager extends RelationManager
 
                 TextColumn::make('total')
                     ->label('Total')
-                    ->money('IDR', locale: 'id'),
+                    ->money('IDR', locale: 'id', decimalPlaces: 2),
 
                 TextColumn::make('paid_amount')
                     ->label('Dibayar')
-                    ->money('IDR', locale: 'id'),
+                    ->money('IDR', locale: 'id', decimalPlaces: 2),
 
                 TextColumn::make('order_date')
                     ->label('Tanggal')

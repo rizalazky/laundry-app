@@ -23,6 +23,7 @@ use App\Models\Service;
 use App\Models\TenantPaymentMethod;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\MoneyFormatter;
 use Carbon\Carbon;
 use DomainException;
 use Filament\Facades\Filament;
@@ -353,6 +354,20 @@ class OrderModuleTest extends TestCase
         $this->assertSame($cashier->id, $order->created_by);
     }
 
+    public function test_form_preview_preserves_fractional_rupiah_values(): void
+    {
+        $this->actAsInPanel($this->staff('cashier'));
+        $this->service->update(['price' => '7000.50']);
+
+        Livewire::test(CreateOrder::class)
+            ->fillForm([
+                'items' => [['service_id' => $this->service->id, 'quantity' => 5]],
+                'discount' => 5000,
+            ])
+            ->assertSet('data.estimated_subtotal', '35.002,50')
+            ->assertSet('data.estimated_total', '30.002,50');
+    }
+
     public function test_form_previews_subtotal_and_total_using_the_branch_price(): void
     {
         $this->actAsInPanel($this->staff('cashier'));
@@ -406,17 +421,31 @@ class OrderModuleTest extends TestCase
 
         $page = Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()]);
 
-        $page->callAction('recordPayment', ['amount' => 20000, 'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->value('id'), 'idempotency_key' => 'k-1'])
+        $page->callAction('recordPayment', ['amount' => '20.000,50', 'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->value('id'), 'idempotency_key' => 'k-1'])
             ->assertNotified('Pembayaran dicatat');
         $this->assertSame(PaymentStatus::Partial, $order->fresh()->payment_status);
 
-        $page->callAction('recordPayment', ['amount' => 50000, 'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'transfer')->value('id'), 'reference' => 'TRX-9', 'idempotency_key' => 'k-2'])
+        $page->callAction('recordPayment', ['amount' => '49.999,50', 'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'transfer')->value('id'), 'reference' => 'TRX-9', 'idempotency_key' => 'k-2'])
             ->assertNotified('Pembayaran dicatat');
 
         $order->refresh();
         $this->assertSame(PaymentStatus::Paid, $order->payment_status);
         $this->assertSame(2, $order->payments()->count());
         $page->assertActionHidden('recordPayment');
+    }
+
+    public function test_order_payment_balance_formatter_preserves_fractional_amounts(): void
+    {
+        $cashier = $this->staff('cashier');
+        $this->service->update(['price' => '7000.50']);
+        $order = $this->makeOrder(by: $cashier, quantity: 1);
+        $this->actAsInPanel($cashier);
+
+        $this->assertSame('7000.50', (string) $order->balanceDue());
+        $this->assertSame('7.000,50', MoneyFormatter::format($order->balanceDue()));
+
+        Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
+            ->assertActionVisible('recordPayment');
     }
 
     public function test_payment_above_the_remaining_balance_is_blocked_by_the_form(): void
@@ -444,7 +473,7 @@ class OrderModuleTest extends TestCase
             ->assertActionVisible('requestAdjustment')
             ->callAction('requestAdjustment', [
                 'type' => 'refund',
-                'amount' => 10000,
+                'amount' => '10.000,50',
                 'reason' => 'Pelanggan meminta pengembalian dana',
             ])
             ->assertNotified('Pengajuan berhasil dikirim ke owner');
@@ -454,7 +483,7 @@ class OrderModuleTest extends TestCase
             'order_id' => $order->id,
             'type' => 'refund',
             'status' => 'pending',
-            'requested_amount' => '10000.00',
+            'requested_amount' => '10000.50',
             'requested_by' => $cashier->id,
         ]);
     }

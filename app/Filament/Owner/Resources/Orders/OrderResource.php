@@ -129,15 +129,15 @@ class OrderResource extends Resource
                     ->color(fn ($state): string => $state?->color() ?? 'gray'),
                 TextColumn::make('total')
                     ->label('Total')
-                    ->money('IDR', locale: 'id')
+                    ->money('IDR', locale: 'id', decimalPlaces: 2)
                     ->sortable(),
                 TextColumn::make('paid_amount')
                     ->label('Dibayar')
-                    ->money('IDR', locale: 'id'),
+                    ->money('IDR', locale: 'id', decimalPlaces: 2),
                 TextColumn::make('balance_due')
                     ->label('Sisa Tagihan')
                     ->state(fn (Order $record): string => $record->balanceDue())
-                    ->money('IDR', locale: 'id'),
+                    ->money('IDR', locale: 'id', decimalPlaces: 2),
                 TextColumn::make('order_date')
                     ->label('Tanggal')
                     ->dateTime('d M Y H:i')
