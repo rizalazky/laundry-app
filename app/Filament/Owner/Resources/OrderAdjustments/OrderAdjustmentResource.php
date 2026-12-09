@@ -84,8 +84,8 @@ class OrderAdjustmentResource extends Resource
                         default => $state,
                     })
                     ->color(fn (string $state): string => $state === OrderAdjustment::TYPE_REFUND ? 'info' : 'warning'),
-                TextColumn::make('requested_amount')->label('Diajukan')->money('IDR')->sortable(),
-                TextColumn::make('approved_amount')->label('Disetujui')->money('IDR')->placeholder('—'),
+                TextColumn::make('requested_amount')->label('Diajukan')->money('IDR', locale: 'id', decimalPlaces: 0)->sortable(),
+                TextColumn::make('approved_amount')->label('Disetujui')->money('IDR', locale: 'id', decimalPlaces: 0)->placeholder('—'),
                 TextColumn::make('reason')->label('Alasan')->limit(60)->tooltip(fn (OrderAdjustment $record): string => $record->reason),
                 TextColumn::make('requester.name')->label('Diajukan Oleh'),
                 TextColumn::make('status')->label('Status')->badge()
