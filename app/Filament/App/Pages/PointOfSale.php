@@ -1204,6 +1204,7 @@ class PointOfSale extends Page implements HasForms
 
         $this->paymentLineEditorIndex = $index;
         $this->paymentLineEditorData = $this->paymentLines[$index];
+        $this->paymentLineEditorData['amount'] = $this->formatLocalizedIdrInput($this->paymentLineEditorData['amount'] ?? '');
         $this->paymentLineEditorOpen = true;
     }
 
@@ -1257,6 +1258,17 @@ class PointOfSale extends Page implements HasForms
         }
 
         return $value;
+    }
+
+    private function formatLocalizedIdrInput(mixed $value): string
+    {
+        $normalized = $this->normalizeLocalizedIdrInput($value);
+
+        if (! is_numeric($normalized)) {
+            return (string) $value;
+        }
+
+        return number_format((float) $normalized, 2, ',', '.');
     }
 
     private function normalizeIdrIntegerInput(mixed $value, string $errorKey = 'paymentLineEditorData.amount'): string
