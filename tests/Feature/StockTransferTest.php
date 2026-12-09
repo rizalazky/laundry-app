@@ -207,7 +207,7 @@ class StockTransferTest extends TestCase
         try {
             $service->receive($sourceOnlyManager, $transfer->fresh());
             $this->fail('A manager without destination access must not receive the transfer.');
-        } catch (\\DomainException) {
+        } catch (\DomainException) {
             $this->assertDatabaseHas('stock_transfers', [
                 'id' => $transfer->id,
                 'status' => 'shipped',
