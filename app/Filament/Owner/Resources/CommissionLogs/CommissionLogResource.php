@@ -56,7 +56,7 @@ class CommissionLogResource extends Resource
                 TextColumn::make('order.invoice_no')->label('No. Nota')->searchable(),
                 TextColumn::make('order.branch.name')->label('Outlet')->sortable(),
                 TextColumn::make('service.name')->label('Layanan')->placeholder('—'),
-                TextColumn::make('amount')->label('Komisi')->money('IDR', locale: 'id', decimalPlaces: 0)->sortable(),
+                TextColumn::make('amount')->label('Komisi')->money('IDR', locale: 'id', decimalPlaces: 2)->sortable(),
                 TextColumn::make('earned_at')->label('Diperoleh')->dateTime('d M Y H:i')->sortable(),
             ]);
     }
