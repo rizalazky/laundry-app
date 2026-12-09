@@ -99,7 +99,7 @@ class CapitalMovementResource extends Resource
                 ->formatStateUsing(fn (string $state): string => $state === CapitalMovement::TYPE_MODAL_IN ? 'Setoran Modal' : 'Pengambilan Prive')
                 ->color(fn (string $state): string => $state === CapitalMovement::TYPE_MODAL_IN ? 'success' : 'warning'),
             TextColumn::make('account.code')->label('Akun')->formatStateUsing(fn ($state, CapitalMovement $record): string => $state.' — '.$record->account?->name),
-            TextColumn::make('amount')->label('Nominal')->money('IDR')->sortable(),
+            TextColumn::make('amount')->label('Nominal')->money('IDR', locale: 'id', decimalPlaces: 0)->sortable(),
             TextColumn::make('notes')->label('Catatan')->placeholder('—')->limit(60),
             TextColumn::make('creator.name')->label('Dicatat Oleh')->placeholder('—'),
         ]);

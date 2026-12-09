@@ -125,7 +125,7 @@ class BankTransferResource extends Resource
                 TextColumn::make('sourceBank.account_number')->label('Rekening Sumber'),
                 TextColumn::make('destinationBank.bank_name')->label('Ke Bank'),
                 TextColumn::make('destinationBank.account_number')->label('Rekening Tujuan'),
-                TextColumn::make('amount')->label('Nominal')->money('IDR')->sortable(),
+                TextColumn::make('amount')->label('Nominal')->money('IDR', locale: 'id', decimalPlaces: 0)->sortable(),
                 TextColumn::make('reference_number')->label('Referensi')->searchable(),
                 TextColumn::make('creator.name')->label('Dicatat Oleh')->placeholder('System'),
             ])

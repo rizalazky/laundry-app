@@ -76,18 +76,18 @@ class OrdersTable
 
                 TextColumn::make('total')
                     ->label('Total')
-                    ->money('IDR', locale: 'id')
+                    ->money('IDR', locale: 'id', decimalPlaces: 0)
                     ->sortable(),
 
                 TextColumn::make('paid_amount')
                     ->label('Dibayar')
-                    ->money('IDR', locale: 'id')
+                    ->money('IDR', locale: 'id', decimalPlaces: 0)
                     ->visibleFrom('md'),
 
                 TextColumn::make('balance_due')
                     ->label('Sisa')
                     ->state(fn (Order $record): string => $record->balanceDue())
-                    ->money('IDR', locale: 'id')
+                    ->money('IDR', locale: 'id', decimalPlaces: 0)
                     ->visibleFrom('md'),
 
                 TextColumn::make('order_date')
