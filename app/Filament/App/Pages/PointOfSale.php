@@ -1540,7 +1540,7 @@ class PointOfSale extends Page implements HasForms
 
         Notification::make()
             ->title('Order berhasil dibuat')
-            ->body($order->invoice_no.' · Total Rp '.number_format((float) $order->total, 0, ',', '.'))
+            ->body($order->invoice_no.' · Total Rp '.number_format((float) $order->total, 2, ',', '.'))
             ->success()
             ->send();
     }

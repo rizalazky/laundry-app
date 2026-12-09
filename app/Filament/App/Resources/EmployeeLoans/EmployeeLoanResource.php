@@ -125,12 +125,12 @@ class EmployeeLoanResource extends Resource
 
                 TextColumn::make('amount')
                     ->label('Nominal Kasbon')
-                    ->formatStateUsing(fn ($state): string => 'Rp '.number_format((float) $state, 0, ',', '.'))
+                    ->formatStateUsing(fn ($state): string => 'Rp '.number_format((float) $state, 2, ',', '.'))
                     ->sortable(),
 
                 TextColumn::make('remaining_amount')
                     ->label('Sisa Kasbon')
-                    ->formatStateUsing(fn ($state): string => 'Rp '.number_format((float) $state, 0, ',', '.'))
+                    ->formatStateUsing(fn ($state): string => 'Rp '.number_format((float) $state, 2, ',', '.'))
                     ->sortable(),
 
                 TextColumn::make('repayments_count')
@@ -138,7 +138,7 @@ class EmployeeLoanResource extends Resource
 
                 TextColumn::make('repayments.amount')
                     ->label('Riwayat Nominal Cicilan')
-                    ->formatStateUsing(fn ($state): string => 'Rp '.number_format((float) $state, 0, ',', '.'))
+                    ->formatStateUsing(fn ($state): string => 'Rp '.number_format((float) $state, 2, ',', '.'))
                     ->listWithLineBreaks()
                     ->limitList(3),
 

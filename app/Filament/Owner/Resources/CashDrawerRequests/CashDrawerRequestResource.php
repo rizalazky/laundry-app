@@ -45,7 +45,7 @@ class CashDrawerRequestResource extends \App\Filament\App\Resources\CashDrawerRe
                 TextColumn::make('requested_at')->label('Tanggal Pengajuan')->dateTime('d M Y H:i')->sortable(),
                 TextColumn::make('branch.name')->label('Outlet / Workshop'),
                 TextColumn::make('requester.name')->label('Diajukan Oleh'),
-                TextColumn::make('amount')->label('Nominal')->money('IDR')->sortable(),
+                TextColumn::make('amount')->label('Nominal')->money('IDR', locale: 'id', decimalPlaces: 2)->sortable(),
                 TextColumn::make('purpose')->label('Keperluan')->limit(55),
                 TextColumn::make('status')->label('Status')->badge()
                     ->formatStateUsing(fn (string $state): string => match ($state) {
