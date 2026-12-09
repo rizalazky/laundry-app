@@ -353,6 +353,20 @@ class OrderModuleTest extends TestCase
         $this->assertSame($cashier->id, $order->created_by);
     }
 
+    public function test_form_preview_preserves_fractional_rupiah_values(): void
+    {
+        $this->actAsInPanel($this->staff('cashier'));
+        $this->service->update(['price' => '7000.50']);
+
+        Livewire::test(CreateOrder::class)
+            ->fillForm([
+                'items' => [['service_id' => $this->service->id, 'quantity' => 5]],
+                'discount' => '5.000,25',
+            ])
+            ->assertSet('data.estimated_subtotal', '35.002,50')
+            ->assertSet('data.estimated_total', '30.002,25');
+    }
+
     public function test_form_previews_subtotal_and_total_using_the_branch_price(): void
     {
         $this->actAsInPanel($this->staff('cashier'));
