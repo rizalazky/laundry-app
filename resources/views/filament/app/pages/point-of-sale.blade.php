@@ -9,21 +9,7 @@
                     @error('customerId') <p class="text-sm text-danger-600">{{ $message }}</p> @enderror
                 </div>
 
-                <x-filament::section>
-                    <x-slot name="heading">Daftar Pelanggan</x-slot>
-                    <x-slot name="description">Pilih pelanggan yang sudah terdaftar, atau gunakan pencarian untuk menyaring nama dan nomor HP.</x-slot>
-
-                    <div class="mb-4 max-w-xl">
-                        <x-filament::input.wrapper prefix-icon="heroicon-m-magnifying-glass">
-                            <x-filament::input
-                                type="search"
-                                placeholder="Filter nama atau nomor HP pelanggan..."
-                                wire:model.live.debounce.300ms="customerSearch"
-                            />
-                        </x-filament::input.wrapper>
-                    </div>
-
-                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                    
                         @forelse ($this->customerCatalog() as $customer)
                             <x-filament::button
                                 tag="button"
@@ -49,9 +35,6 @@
                                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Coba kata kunci lain atau tambahkan pelanggan baru melalui pilihan di atas.</p>
                             </div>
                         @endforelse
-                    </div>
-                    <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Menampilkan maksimal 50 pelanggan. Gunakan pencarian untuk menemukan pelanggan lainnya.</p>
-                </x-filament::section>
             </section>
 
         @elseif ($checkoutStep === 'cart')
@@ -74,40 +57,31 @@
                             />
                         </x-filament::input.wrapper>
                     </div>
-
-                    <x-filament::section>
-                        <x-slot name="heading">Katalog Layanan</x-slot>
-                        <x-slot name="description">Pilih layanan untuk menambahkannya ke keranjang. Pencarian hanya menyaring katalog.</x-slot>
-
-                        <div class="grid max-h-[min(65dvh,42rem)] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
-                            @forelse ($this->serviceCatalog() as $service)
-                                <x-filament::button
-                                    tag="button"
-                                    type="button"
-                                    color="gray"
-                                    outlined
-                                    wire:key="pos-catalog-service-{{ $service->id }}"
-                                    wire:click="beginAddService({{ $service->id }})"
-                                    class="w-full justify-start text-left"
-                                >
-                                    <span class="flex w-full min-w-0 items-center justify-between gap-3">
-                                        <span class="min-w-0">
-                                            <span class="block truncate font-semibold">{{ $service->name }}</span>
-                                            <span class="block text-xs font-normal text-gray-500 dark:text-gray-400">{{ $service->unit->label() }}</span>
-                                        </span>
-                                        <span class="shrink-0 text-sm font-semibold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $service->priceForBranch($this->currentBranch()), 0, ',', '.') }}</span>
-                                    </span>
-                                </x-filament::button>
-                            @empty
-                                <div class="col-span-full rounded-xl border border-dashed border-gray-300 px-4 py-8 text-center dark:border-gray-700">
-                                    <x-filament::icon icon="heroicon-o-squares-2x2" class="mx-auto h-8 w-8 text-gray-400" />
-                                    <p class="mt-2 text-sm font-medium text-gray-700 dark:text-gray-200">Layanan tidak ditemukan</p>
-                                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Coba kata kunci lain atau periksa status layanan.</p>
+                        @forelse ($this->serviceCatalog() as $service)
+                            <x-filament::button
+                                tag="button"
+                                type="button"
+                                color="gray"
+                                outlined
+                                wire:key="pos-catalog-service-{{ $service->id }}"
+                                wire:click="beginAddService({{ $service->id }})"
+                                class="w-full justify-start text-left"
+                            >
+                                <div class="flex w-full items-center justify-between">
+                                    <div class="min-w-0">
+                                        <span class="block truncate font-semibold">{{ $service->name }}</span>
+                                        <span class="block text-xs font-normal text-gray-500 dark:text-gray-400">{{ $service->unit->label() }}</span>
+                                    </div>
+                                    <div class="shrink-0 text-sm font-semibold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ number_format((float) $service->priceForBranch($this->currentBranch()), 0, ',', '.') }}</div>
                                 </div>
-                            @endforelse
-                        </div>
-                        <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Menampilkan maksimal 30 layanan aktif.</p>
-                    </x-filament::section>
+                            </x-filament::button>
+                        @empty
+                            <div class="col-span-full rounded-xl border border-dashed border-gray-300 px-4 py-8 text-center dark:border-gray-700">
+                                <x-filament::icon icon="heroicon-o-squares-2x2" class="mx-auto h-8 w-8 text-gray-400" />
+                                <p class="mt-2 text-sm font-medium text-gray-700 dark:text-gray-200">Layanan tidak ditemukan</p>
+                                <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Coba kata kunci lain atau periksa status layanan.</p>
+                            </div>
+                        @endforelse
                 </div>
 
                 @if ($selectedServiceId !== null)

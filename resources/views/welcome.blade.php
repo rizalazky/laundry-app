@@ -9,7 +9,7 @@
 <body class="min-h-screen bg-slate-50 font-sans text-slate-900 antialiased">
     <main class="mx-auto flex min-h-screen max-w-5xl flex-col justify-center px-6 py-16">
         <div class="max-w-2xl">
-            <p class="text-sm font-semibold uppercase tracking-[0.18em] text-amber-700">Smartlink Owner Platform</p>
+            <p class="text-sm font-semibold uppercase tracking-[0.18em] text-amber-700">{!! config('app.name', 'Laundry App') !!}</p>
             <h1 class="mt-4 text-4xl font-bold tracking-tight sm:text-5xl">Kelola bisnis laundry dengan lebih mudah.</h1>
             <p class="mt-5 max-w-xl text-lg leading-8 text-slate-600">
                 Satu platform untuk mengelola outlet, pelanggan, transaksi, produksi, inventori, karyawan, dan keuangan.

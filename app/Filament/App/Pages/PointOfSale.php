@@ -161,6 +161,7 @@ class PointOfSale extends Page implements HasForms
                     ->searchable()
                     ->allowHtml()
                     ->required()
+                    ->columnSpanFull()
                     ->live()
                     ->getSearchResultsUsing(function (string $search): array {
                         $branch = $this->currentBranch();
