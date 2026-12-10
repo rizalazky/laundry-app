@@ -122,7 +122,7 @@ return new class extends Migration
                 WHERE tenant_id = OLD.tenant_id
             )
             BEGIN
-                SELECT RAISE(ABORT, 'Payment ledger entries cannot be deleted outside an authorized tenant reset.');
+                SELECT RAISE(ABORT, 'Payment ledger entries cannot be deleted.');
             END;
         SQL);
     }
