@@ -11,6 +11,7 @@ use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use UnitEnum;
 
@@ -61,7 +62,9 @@ class SubscriptionManagement extends Page implements HasTable
                 TextColumn::make('tenant.name')
                     ->label('Tenant')
                     ->description(fn (Subscription $record): string => $record->tenant?->owner_email ?? 'Email owner tidak tersedia')
-                    ->searchable()
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('tenant', fn (Builder $tenantQuery) => $tenantQuery
+                        ->where('name', 'like', '%'.$search.'%')
+                        ->orWhere('owner_email', 'like', '%'.$search.'%')))
                     ->sortable(),
 
                 TextColumn::make('plan.name')
