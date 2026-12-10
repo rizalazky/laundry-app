@@ -19,6 +19,7 @@ use App\Filament\App\Resources\Orders\OrderResource;
 use App\Filament\Forms\Components\IdrInput;
 use App\Models\Order;
 use App\Models\OrderCancellationRequest;
+use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
 use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use App\Models\OrderAdjustment;
@@ -435,6 +436,8 @@ class ViewOrder extends ViewRecord
                     ->findOrFail((int) $data['method']);
 
                 if ($method->category === PaymentMethod::Transfer) {
+                    $requiresVerification = Tenant::query()->find($record->tenant_id)?->requiresTransferPaymentVerification() ?? false;
+
                     $this->runLedgerAction(fn () => app(SubmitTransferPayment::class)->handle(
                         order: $record,
                         amount: $data['amount'],
@@ -445,7 +448,7 @@ class ViewOrder extends ViewRecord
                         reference: $data['reference'] ?? null,
                         notes: $data['notes'] ?? null,
                         idempotencyKey: $data['idempotency_key'] ?? null,
-                    ), 'Pengajuan transfer menunggu verifikasi');
+                    ), $requiresVerification ? 'Pengajuan transfer menunggu verifikasi' : 'Pembayaran transfer berhasil dicatat');
 
                     return;
                 }
