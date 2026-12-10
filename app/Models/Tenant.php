@@ -26,6 +26,7 @@ class Tenant extends Model implements HasName, HasCurrentTenantLabel
         'invoice_prefix' => null,
         'default_estimation_hours' => 24,
         'allow_partial_payment' => true,
+        'require_transfer_payment_verification' => false,
     ];
 
     protected $fillable = [
@@ -117,6 +118,11 @@ class Tenant extends Model implements HasName, HasCurrentTenantLabel
     public function allowsPartialPayment(): bool
     {
         return (bool) $this->getGeneralSetting('allow_partial_payment', true);
+    }
+
+    public function requiresTransferPaymentVerification(): bool
+    {
+        return (bool) $this->getGeneralSetting('require_transfer_payment_verification', false);
     }
 
     public function branches(): HasMany
