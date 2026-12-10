@@ -373,6 +373,8 @@ class OrderActionsTest extends TestCase
             ->value('id');
 
         $order = $this->createOrder();
+        $manager = User::factory()->for($this->tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($this->branch);
 
         foreach ([
             OrderGatewayPaymentAttempt::STATUS_CREATING,
@@ -399,7 +401,7 @@ class OrderActionsTest extends TestCase
                 app(ChangeOrderStatus::class)->handle(
                     $order->fresh(),
                     OrderStatus::Cancelled,
-                    $this->cashier,
+                    $manager,
                 );
                 $this->fail('An order with an unresolved gateway attempt must not be cancelled.');
             } catch (DomainException $exception) {
