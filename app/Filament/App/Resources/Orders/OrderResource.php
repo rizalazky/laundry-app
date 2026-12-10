@@ -8,6 +8,7 @@ use App\Filament\App\Resources\Orders\Pages\CreateOrder;
 use App\Filament\App\Resources\Orders\Pages\ListOrders;
 use App\Filament\App\Resources\Orders\Pages\ViewOrder;
 use App\Filament\App\Resources\Orders\RelationManagers\PaymentsRelationManager;
+use App\Filament\App\Resources\Orders\RelationManagers\TransferPaymentSubmissionsRelationManager;
 use App\Filament\App\Resources\Orders\RelationManagers\CommissionLogsRelationManager;
 use App\Filament\App\Resources\Orders\RelationManagers\CourierTasksRelationManager;
 use App\Filament\App\Resources\Orders\RelationManagers\ProductionLogsRelationManager;
@@ -81,6 +82,7 @@ class OrderResource extends Resource
     {
         return [
             PaymentsRelationManager::class,
+            TransferPaymentSubmissionsRelationManager::class,
             CommissionLogsRelationManager::class,
             CourierTasksRelationManager::class,
             StatusLogsRelationManager::class,

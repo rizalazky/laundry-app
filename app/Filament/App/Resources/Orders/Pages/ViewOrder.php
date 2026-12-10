@@ -7,6 +7,7 @@ use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\ChangeOrderItemsStatus;
 use App\Actions\Orders\CompleteOrderHandover;
 use App\Actions\Orders\RecordPayment;
+use App\Actions\Orders\SubmitTransferPayment;
 use App\Actions\Orders\ManageOrderAdjustment;
 use App\Actions\Orders\ManageOrderPackages;
 use App\Actions\Orders\ManageOrderCancellationRequest;
@@ -29,6 +30,7 @@ use Brick\Math\BigDecimal;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Get;
@@ -368,6 +370,7 @@ class ViewOrder extends ViewRecord
                     ->required(),
                 Select::make('method')
                     ->label('Metode')
+                    ->live()
                     ->options(fn (): array => TenantPaymentMethod::query()
                         ->where('tenant_id', $record->tenant_id)
                         ->where('is_active', true)
@@ -383,19 +386,74 @@ class ViewOrder extends ViewRecord
                         ->value('id'))
                     ->native(false)
                     ->required(),
+                Select::make('bank_account_id')
+                    ->label('Akun Tujuan')
+                    ->options(fn (): array => BankAccount::query()
+                        ->where('tenant_id', $record->tenant_id)
+                        ->where('is_active', true)
+                        ->with('account')
+                        ->orderBy('bank_name')
+                        ->get()
+                        ->filter(fn (BankAccount $bank): bool => $bank->account !== null
+                            && $bank->account->is_active
+                            && $bank->account->account_type === 'asset'
+                            && ! $bank->account->is_group
+                            && $bank->account->branch_id === null)
+                        ->mapWithKeys(fn (BankAccount $bank): array => [
+                            $bank->getKey() => $bank->bank_name.' — '.$bank->account_number.' · '.$bank->account?->code,
+                        ])->all())
+                    ->searchable()
+                    ->native(false)
+                    ->required(fn (Get $get): bool => TenantPaymentMethod::query()
+                        ->whereKey((int) $get('method'))
+                        ->where('category', PaymentMethod::Transfer->value)
+                        ->exists())
+                    ->visible(fn (Get $get): bool => TenantPaymentMethod::query()
+                        ->whereKey((int) $get('method'))
+                        ->where('category', PaymentMethod::Transfer->value)
+                        ->exists()),
+                FileUpload::make('proof_path')
+                    ->label('Foto Bukti Pembayaran (opsional)')
+                    ->image()
+                    ->maxSize(5120)
+                    ->disk('local')
+                    ->directory('transfer-payment-proofs')
+                    ->visibility('private')
+                    ->visible(fn (Get $get): bool => TenantPaymentMethod::query()
+                        ->whereKey((int) $get('method'))
+                        ->where('category', PaymentMethod::Transfer->value)
+                        ->exists()),
                 TextInput::make('reference')->label('No. Referensi')->maxLength(255),
-                Textarea::make('notes')->label('Catatan')->rows(2)->maxLength(500),
+                Textarea::make('notes')->label('Keterangan')->rows(2)->maxLength(500),
                 Hidden::make('idempotency_key'),
             ])
             ->action(function (array $data, Order $record): void {
+                $method = TenantPaymentMethod::query()
+                    ->where('tenant_id', $record->tenant_id)
+                    ->where('is_active', true)
+                    ->where('processing_type', 'manual')
+                    ->findOrFail((int) $data['method']);
+
+                if ($method->category === PaymentMethod::Transfer) {
+                    $this->runLedgerAction(fn () => app(SubmitTransferPayment::class)->handle(
+                        order: $record,
+                        amount: $data['amount'],
+                        method: $method,
+                        bankAccountId: (int) ($data['bank_account_id'] ?? 0),
+                        user: Auth::user(),
+                        proofPath: $data['proof_path'] ?? null,
+                        reference: $data['reference'] ?? null,
+                        notes: $data['notes'] ?? null,
+                        idempotencyKey: $data['idempotency_key'] ?? null,
+                    ), 'Pengajuan transfer menunggu verifikasi');
+
+                    return;
+                }
+
                 $this->runLedgerAction(fn () => app(RecordPayment::class)->handle(
                     order: $record,
                     amount: $data['amount'],
-                    method: TenantPaymentMethod::query()
-                        ->where('tenant_id', $record->tenant_id)
-                        ->where('is_active', true)
-                        ->where('processing_type', 'manual')
-                        ->findOrFail((int) $data['method']),
+                    method: $method,
                     user: Auth::user(),
                     reference: $data['reference'] ?? null,
                     notes: $data['notes'] ?? null,

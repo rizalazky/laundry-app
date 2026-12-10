@@ -4,6 +4,7 @@ namespace App\Filament\App\Pages;
 
 use App\Actions\Orders\CreateOrder as CreateOrderAction;
 use App\Actions\Orders\RecordPayment;
+use App\Actions\Orders\SubmitTransferPayment;
 use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\TenantPaymentGatewayConfiguration;
 use App\Support\MoneyFormatter;
@@ -11,8 +12,10 @@ use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use App\Services\OrderItemPhotoService;
 use Closure;
 use App\Enums\ServiceUnit;
+use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
+use App\Models\BankAccount;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\CustomerMembership;
@@ -20,6 +23,7 @@ use App\Models\Order;
 use App\Models\OrderPackage;
 use App\Models\Service;
 use App\Models\TenantPaymentMethod;
+use App\Models\TransferPaymentSubmission;
 use App\Models\User;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -103,7 +107,11 @@ class PointOfSale extends Page implements HasForms
 
     public bool $paymentLineEditorOpen = false;
     public ?int $paymentLineEditorIndex = null;
-    public array $paymentLineEditorData = ['amount' => '', 'method' => '', 'reference' => ''];
+    public array $paymentLineEditorData = ['amount' => '', 'method' => '', 'bank_account_id' => '', 'reference' => '', 'notes' => ''];
+
+    public $paymentLineProof = null;
+
+    public array $paymentLineProofs = [];
 
     public ?int $lastCreatedOrderId = null;
 
@@ -502,7 +510,9 @@ class PointOfSale extends Page implements HasForms
                 'paymentLines' => ['array'],
                 'paymentLines.*.amount' => ['required_if:paymentChannel,manual', 'numeric', 'gt:0', 'decimal:0,2'],
                 'paymentLines.*.method' => ['required_if:paymentChannel,manual', 'integer', 'min:1'],
+                'paymentLines.*.bank_account_id' => ['nullable', 'integer', 'min:1'],
                 'paymentLines.*.reference' => ['nullable', 'string', 'max:255'],
+                'paymentLines.*.notes' => ['nullable', 'string', 'max:500'],
                 'gatewayPaymentMethodId' => $this->paymentChannel === 'gateway'
                     ? ['required', 'integer', 'min:1']
                     : ['nullable'],
@@ -522,7 +532,17 @@ class PointOfSale extends Page implements HasForms
                     $this->resolveGatewayPaymentMethod($this->gatewayPaymentMethodId);
                 } else {
                     foreach ($this->paymentLines as $line) {
-                        $this->resolvePaymentMethod($line['method'] ?? null);
+                        $method = $this->resolvePaymentMethod($line['method'] ?? null);
+
+                        if ($method->category === PaymentMethod::Transfer) {
+                            $bankAccount = $this->availableBankAccounts()->first(
+                                fn (BankAccount $account): bool => (int) $account->getKey() === (int) ($line['bank_account_id'] ?? 0),
+                            );
+
+                            if ($bankAccount === null) {
+                                throw new DomainException('Pilih rekening tujuan untuk pembayaran Transfer Bank.');
+                            }
+                        }
                     }
                 }
             } catch (DomainException $exception) {
@@ -587,6 +607,8 @@ class PointOfSale extends Page implements HasForms
         $this->discount = '0';
         $this->voucherCode = '';
         $this->paymentLines = [];
+        $this->paymentLineProof = null;
+        $this->paymentLineProofs = [];
         $this->paymentMode = 'pay_later';
         $this->paymentChannel = 'manual';
         $this->gatewayPaymentMethodId = null;
@@ -1065,7 +1087,9 @@ class PointOfSale extends Page implements HasForms
             ? [[
                 'amount' => $this->grandTotal(),
                 'method' => $defaultMethodId,
+                'bank_account_id' => '',
                 'reference' => '',
+                'notes' => '',
             ]]
             : [];
 
@@ -1145,12 +1169,16 @@ class PointOfSale extends Page implements HasForms
             'partial' => [[
                 'amount' => '',
                 'method' => $defaultMethodId,
+                'bank_account_id' => '',
                 'reference' => '',
+                'notes' => '',
             ]],
             'full' => BigDecimal::of($this->grandTotal())->isZero() ? [] : [[
                 'amount' => $this->grandTotal(),
                 'method' => $defaultMethodId,
+                'bank_account_id' => '',
                 'reference' => '',
+                'notes' => '',
             ]],
         };
     }
@@ -1179,7 +1207,9 @@ class PointOfSale extends Page implements HasForms
         $this->paymentLines[] = [
             'amount' => max(0, (float) $this->paymentRemaining()),
             'method' => (string) $method->getKey(),
+            'bank_account_id' => '',
             'reference' => '',
+            'notes' => '',
         ];
         $this->openPaymentLineEditor(array_key_last($this->paymentLines));
     }
@@ -1191,8 +1221,11 @@ class PointOfSale extends Page implements HasForms
             $this->paymentLineEditorData = [
                 'amount' => $this->gatewayPaymentAmount,
                 'method' => (string) ($this->gatewayPaymentMethodId ?? ''),
+                'bank_account_id' => '',
                 'reference' => '',
+                'notes' => '',
             ];
+            $this->paymentLineProof = null;
             $this->paymentLineEditorOpen = true;
 
             return;
@@ -1203,8 +1236,11 @@ class PointOfSale extends Page implements HasForms
         }
 
         $this->paymentLineEditorIndex = $index;
-        $this->paymentLineEditorData = $this->paymentLines[$index];
+        $this->paymentLineEditorData = array_merge([
+            'amount' => '', 'method' => '', 'bank_account_id' => '', 'reference' => '', 'notes' => '',
+        ], $this->paymentLines[$index]);
         $this->paymentLineEditorData['amount'] = $this->formatLocalizedIdrInput($this->paymentLineEditorData['amount'] ?? '');
+        $this->paymentLineProof = $this->paymentLineProofs[$index] ?? null;
         $this->paymentLineEditorOpen = true;
     }
 
@@ -1227,7 +1263,10 @@ class PointOfSale extends Page implements HasForms
         $this->validate([
             'paymentLineEditorData.amount' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
             'paymentLineEditorData.method' => ['required', 'integer', 'min:1'],
+            'paymentLineEditorData.bank_account_id' => ['nullable', 'integer', 'min:1'],
             'paymentLineEditorData.reference' => ['nullable', 'string', 'max:255'],
+            'paymentLineEditorData.notes' => ['nullable', 'string', 'max:500'],
+            'paymentLineProof' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
         ]);
 
         $method = $this->resolvePaymentMethod($this->paymentLineEditorData['method']);
@@ -1237,11 +1276,34 @@ class PointOfSale extends Page implements HasForms
             throw ValidationException::withMessages(['paymentLineEditorData' => 'Item pembayaran tidak ditemukan.']);
         }
 
+        $bankAccountId = null;
+
+        if ($method->category === PaymentMethod::Transfer) {
+            $bankAccount = $this->availableBankAccounts()
+                ->first(fn (BankAccount $account): bool => (int) $account->getKey() === (int) ($this->paymentLineEditorData['bank_account_id'] ?? 0));
+
+            if ($bankAccount === null) {
+                throw ValidationException::withMessages([
+                    'paymentLineEditorData.bank_account_id' => 'Pilih rekening tujuan yang aktif.',
+                ]);
+            }
+
+            $bankAccountId = (string) $bankAccount->getKey();
+        }
+
         $this->paymentLines[$index] = [
             'amount' => (string) $this->paymentLineEditorData['amount'],
             'method' => (string) $method->getKey(),
+            'bank_account_id' => $bankAccountId,
             'reference' => (string) ($this->paymentLineEditorData['reference'] ?? ''),
+            'notes' => (string) ($this->paymentLineEditorData['notes'] ?? ''),
         ];
+
+        if ($this->paymentLineProof !== null) {
+            $this->paymentLineProofs[$index] = $this->paymentLineProof;
+        }
+
+        $this->paymentLineProof = null;
         $this->paymentLineEditorOpen = false;
     }
 
@@ -1295,6 +1357,7 @@ class PointOfSale extends Page implements HasForms
     {
         $this->paymentLineEditorOpen = false;
         $this->paymentLineEditorIndex = null;
+        $this->paymentLineProof = null;
     }
 
     public function addPaymentLine(): void
@@ -1343,20 +1406,25 @@ class PointOfSale extends Page implements HasForms
             'partial' => [[
                 'amount' => '',
                 'method' => $defaultMethodId,
+                'bank_account_id' => '',
                 'reference' => '',
+                'notes' => '',
             ]],
             'full' => BigDecimal::of($this->grandTotal())->isZero() ? [] : [[
                 'amount' => $this->grandTotal(),
                 'method' => $defaultMethodId,
+                'bank_account_id' => '',
                 'reference' => '',
+                'notes' => '',
             ]],
         };
     }
 
     public function removePaymentLine(int $index): void
     {
-        unset($this->paymentLines[$index]);
+        unset($this->paymentLines[$index], $this->paymentLineProofs[$index]);
         $this->paymentLines = array_values($this->paymentLines);
+        $this->paymentLineProofs = array_values($this->paymentLineProofs);
     }
 
     public function closePaymentModal(): void
@@ -1392,7 +1460,9 @@ class PointOfSale extends Page implements HasForms
             'paymentLines' => ['array'],
             'paymentLines.*.amount' => ['required_if:paymentMode,partial,full', 'numeric', 'gt:0', 'decimal:0,2'],
             'paymentLines.*.method' => ['required_if:paymentMode,partial,full', 'integer', 'min:1'],
+            'paymentLines.*.bank_account_id' => ['nullable', 'integer', 'min:1'],
             'paymentLines.*.reference' => ['nullable', 'string', 'max:255'],
+            'paymentLines.*.notes' => ['nullable', 'string', 'max:500'],
             'gatewayPaymentMethodId' => $this->paymentChannel === 'gateway'
                 ? ['required', 'integer', 'min:1']
                 : ['nullable'],
@@ -1483,8 +1553,9 @@ class PointOfSale extends Page implements HasForms
             }
 
             $storedPhotoPaths = [];
+            $storedProofPaths = [];
 
-            $order = DB::transaction(function () use ($branch, $customer, $lines, $discount, $paymentMode, $paymentChannel, $paymentTotal, &$storedPhotoPaths): Order {
+            $order = DB::transaction(function () use ($branch, $customer, $lines, $discount, $paymentMode, $paymentChannel, $paymentTotal, &$storedPhotoPaths, &$storedProofPaths): Order {
                 $order = app(CreateOrderAction::class)->handle(
                     branch: $branch,
                     user: Auth::user(),
@@ -1519,19 +1590,50 @@ class PointOfSale extends Page implements HasForms
                 }
 
                 if ($paymentChannel === 'manual') {
-                    foreach ($this->paymentLines as $line) {
-                        if (BigDecimal::of((string) $line['amount'])->isGreaterThan(0)) {
-                            app(RecordPayment::class)->handle(
+                    $paymentLines = collect($this->paymentLines)
+                        ->sortBy(fn (array $line): int => $this->resolvePaymentMethod($line['method'])->category === PaymentMethod::Transfer ? 1 : 0);
+
+                    foreach ($paymentLines as $lineIndex => $line) {
+                        if (! BigDecimal::of((string) $line['amount'])->isGreaterThan(0)) {
+                            continue;
+                        }
+
+                        $method = $this->resolvePaymentMethod($line['method']);
+
+                        if ($method->category === PaymentMethod::Transfer) {
+                            $proofUpload = $this->paymentLineProofs[$lineIndex] ?? null;
+                            $proofPath = $proofUpload?->store('transfer-payment-proofs', 'local');
+
+                            if ($proofPath !== null) {
+                                $storedProofPaths[] = $proofPath;
+                            }
+
+                            app(SubmitTransferPayment::class)->handle(
                                 order: $order,
                                 amount: $line['amount'],
-                                method: $this->resolvePaymentMethod($line['method']),
+                                method: $method,
+                                bankAccountId: (int) $line['bank_account_id'],
                                 user: Auth::user(),
+                                proofPath: $proofPath,
                                 reference: filled($line['reference'] ?? null) ? $line['reference'] : null,
-                                notes: 'Pembayaran melalui Kasir POS',
+                                notes: filled($line['notes'] ?? null) ? $line['notes'] : 'Pembayaran melalui Kasir POS',
                                 idempotencyKey: (string) Str::uuid(),
                                 partOfFullSettlement: $paymentMode === 'full',
                             );
+
+                            continue;
                         }
+
+                        app(RecordPayment::class)->handle(
+                            order: $order,
+                            amount: $line['amount'],
+                            method: $method,
+                            user: Auth::user(),
+                            reference: filled($line['reference'] ?? null) ? $line['reference'] : null,
+                            notes: filled($line['notes'] ?? null) ? $line['notes'] : 'Pembayaran melalui Kasir POS',
+                            idempotencyKey: (string) Str::uuid(),
+                            partOfFullSettlement: $paymentMode === 'full',
+                        );
                     }
                 }
 
@@ -1540,6 +1642,9 @@ class PointOfSale extends Page implements HasForms
         } catch (DomainException $exception) {
             if (($storedPhotoPaths ?? []) !== []) {
                 Storage::disk('local')->delete($storedPhotoPaths);
+            }
+            if (($storedProofPaths ?? []) !== []) {
+                Storage::disk('local')->delete($storedProofPaths);
             }
 
             Notification::make()
@@ -1552,6 +1657,9 @@ class PointOfSale extends Page implements HasForms
         } catch (\Throwable $exception) {
             if (($storedPhotoPaths ?? []) !== []) {
                 Storage::disk('local')->delete($storedPhotoPaths);
+            }
+            if (($storedProofPaths ?? []) !== []) {
+                Storage::disk('local')->delete($storedProofPaths);
             }
 
             throw $exception;
@@ -1572,6 +1680,8 @@ class PointOfSale extends Page implements HasForms
         $this->customerId = null;
         $this->customerForm = ['customerId' => null];
         $this->paymentLines = [];
+        $this->paymentLineProof = null;
+        $this->paymentLineProofs = [];
         $this->paymentMode = 'pay_later';
         $this->paymentChannel = 'manual';
         $this->gatewayPaymentMethodId = null;
@@ -1800,6 +1910,40 @@ class PointOfSale extends Page implements HasForms
     }
 
     /** @return array<int, string> */
+    /** @return \Illuminate\Support\Collection<int, BankAccount> */
+    public function availableBankAccounts(): \Illuminate\Support\Collection
+    {
+        return BankAccount::query()
+            ->where('tenant_id', $this->currentBranch()->tenant_id)
+            ->where('is_active', true)
+            ->with('account')
+            ->orderBy('bank_name')
+            ->get()
+            ->filter(fn (BankAccount $bank): bool => $bank->account !== null
+                && $bank->account->is_active
+                && $bank->account->account_type === 'asset'
+                && ! $bank->account->is_group
+                && $bank->account->branch_id === null)
+            ->values();
+    }
+
+    public function pendingTransferSubmissions(Order $order): \Illuminate\Database\Eloquent\Collection
+    {
+        $this->receiptUrl($order);
+
+        return TransferPaymentSubmission::query()
+            ->where('tenant_id', $order->tenant_id)
+            ->where('order_id', $order->getKey())
+            ->whereIn('status', [
+                TransferPaymentSubmission::STATUS_PENDING,
+                TransferPaymentSubmission::STATUS_VERIFIED,
+                TransferPaymentSubmission::STATUS_REJECTED,
+            ])
+            ->with('bankAccount')
+            ->orderBy('submitted_at')
+            ->get();
+    }
+
     public function gatewayPaymentMethods(): array
     {
         return $this->availableGatewayPaymentMethods()

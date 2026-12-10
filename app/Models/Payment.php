@@ -26,8 +26,11 @@ class Payment extends Model
         'type',
         'method',
         'payment_method_id',
+        'bank_account_id',
+        'bank_coa_id',
         'method_name_snapshot',
         'method_details_snapshot',
+        'bank_details_snapshot',
         'amount',
         'change_amount',
         'paid_at',
@@ -53,6 +56,7 @@ class Payment extends Model
             'type' => PaymentType::class,
             'method' => PaymentMethod::class,
             'method_details_snapshot' => 'array',
+            'bank_details_snapshot' => 'array',
             'amount' => 'decimal:2',
             'change_amount' => 'decimal:2',
             'paid_at' => 'datetime',
@@ -77,6 +81,11 @@ class Payment extends Model
     public function paymentMethod(): BelongsTo
     {
         return $this->belongsTo(TenantPaymentMethod::class, 'payment_method_id');
+    }
+
+    public function bankAccount(): BelongsTo
+    {
+        return $this->belongsTo(BankAccount::class);
     }
 
     public function methodDisplayName(): string
