@@ -89,7 +89,14 @@ class SubmitTransferPayment
                         throw new DomainException('Idempotency key sudah digunakan untuk pengajuan transfer berbeda.');
                     }
 
-                    return $existing;
+                    if (
+                        $existing->status === TransferPaymentSubmission::STATUS_PENDING
+                        && ! $locked->tenant?->requiresTransferPaymentVerification()
+                    ) {
+                        app(VerifyTransferPayment::class)->handle($existing, $user, automatic: true);
+                    }
+
+                    return $existing->fresh();
                 }
             }
 
@@ -188,7 +195,11 @@ class SubmitTransferPayment
                 'reference' => $submission->reference,
             ]);
 
-            return $submission;
+            if (! $tenant?->requiresTransferPaymentVerification()) {
+                app(VerifyTransferPayment::class)->handle($submission, $user, automatic: true);
+            }
+
+            return $submission->fresh();
         });
     }
 }
