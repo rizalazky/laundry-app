@@ -50,9 +50,9 @@ class SubscriptionService
             ->first();
     }
 
-    public function startTrial(Tenant $tenant): ?Subscription
+    public function startTrial(Tenant $tenant, ?Plan $selectedPlan = null): ?Subscription
     {
-        return DB::transaction(function () use ($tenant): ?Subscription {
+        return DB::transaction(function () use ($tenant, $selectedPlan): ?Subscription {
             $lockedTenant = Tenant::query()
                 ->whereKey($tenant->getKey())
                 ->lockForUpdate()
@@ -66,17 +66,23 @@ class SubscriptionService
                 return $existing;
             }
 
-            $plan = $this->defaultPlan();
+            $plan = $selectedPlan === null
+                ? $this->defaultPlan()
+                : Plan::query()
+                    ->whereKey($selectedPlan->getKey())
+                    ->where('is_active', true)
+                    ->first();
 
             if ($plan === null) {
-                // Fail closed: a missing or inactive default plan must never
-                // leave a verified tenant with an unlimited legacy expiry.
+                // Fail closed: a missing or inactive plan must never leave a
+                // verified tenant with an unlimited legacy expiry.
                 $lockedTenant->forceFill([
                     'subscription_ends_at' => now(),
                 ])->save();
 
-                Log::warning('Tenant trial could not be provisioned because no active default plan is configured.', [
+                Log::warning('Tenant trial could not be provisioned because no active subscription plan is available.', [
                     'tenant_id' => $lockedTenant->getKey(),
+                    'requested_plan_id' => $selectedPlan?->getKey(),
                 ]);
 
                 return null;

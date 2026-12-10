@@ -2,13 +2,16 @@
 
 namespace App\Filament\Resources\Tenants\Schemas;
 
-use Filament\Forms\Components\DateTimePicker;
+use App\Models\Plan;
+use App\Models\Tenant;
+use App\Models\User;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class TenantForm
 {
@@ -28,52 +31,49 @@ class TenantForm
 
                         TextInput::make('slug')
                             ->required()
-                            ->unique(ignoreRecord: true)
+                            ->unique(table: Tenant::class, column: 'slug', ignoreRecord: true)
                             ->maxLength(255),
 
                         TextInput::make('owner_email')
                             ->label('Email Owner')
                             ->email()
                             ->required()
-                            ->unique(ignoreRecord: true),
+                            ->visibleOn('create')
+                            ->unique(table: Tenant::class, column: 'owner_email')
+                            ->rules([Rule::unique(User::class, 'email')]),
 
                         TextInput::make('phone')
                             ->label('No. WhatsApp Bisnis')
                             ->tel()
                             ->maxLength(25),
                     ]),
+
                 Section::make('Paket & Langganan')
+                    ->description('Tenant baru akan langsung mendapatkan subscription sesuai paket dan konfigurasi trial platform.')
+                    ->columns(2)
+                    ->visibleOn('create')
+                    ->schema([
+                        Select::make('plan_id')
+                            ->label('Paket SaaS')
+                            ->options(fn (): array => Plan::query()
+                                ->where('is_active', true)
+                                ->orderBy('sort_order')
+                                ->orderBy('name')
+                                ->pluck('name', 'id')
+                                ->all())
+                            ->default(fn (): ?int => app(\App\Services\SubscriptionService::class)->defaultPlan()?->getKey())
+                            ->rules([
+                                'required',
+                                Rule::exists('plans', 'id')->where('is_active', true),
+                            ])
+                            ->searchable()
+                            ->native(false)
+                            ->required(),
+                    ]),
+
+                Section::make('Status Tenant')
                     ->columns(2)
                     ->schema([
-                        Select::make('plan')
-                            ->label('Paket SaaS')
-                            ->options([
-                                'starter' => 'Starter (1 Cabang)',
-                                'pro' => 'Pro (Maks 5 Cabang)',
-                                'enterprise' => 'Enterprise (Unlimited)',
-                            ])
-                            ->default('starter')
-                            ->required()
-                            ->live()
-                            ->afterStateUpdated(function ($state, callable $set) {
-                                $set('max_branches', match ($state) {
-                                    'starter' => 1,
-                                    'pro' => 5,
-                                    'enterprise' => 999,
-                                    default => 1,
-                                });
-                            }),
-
-                        TextInput::make('max_branches')
-                            ->label('Maksimal Cabang')
-                            ->numeric()
-                            ->default(1)
-                            ->required(),
-
-                        DateTimePicker::make('subscription_ends_at')
-                            ->label('Masa Aktif Hingga')
-                            ->default(now()->addDays(30)),
-
                         Toggle::make('is_active')
                             ->label('Status Aktif')
                             ->default(true)
@@ -86,19 +86,22 @@ class TenantForm
                     ->schema([
                         TextInput::make('owner_name')
                             ->label('Nama Lengkap Owner')
-                            ->required(),
+                            ->required()
+                            ->maxLength(255),
 
                         TextInput::make('owner_password')
                             ->label('Password Login Owner')
                             ->password()
                             ->revealable()
                             ->required()
-                            ->minLength(8),
+                            ->minLength(8)
+                            ->dehydrated(),
 
                         TextInput::make('initial_branch_name')
                             ->label('Nama Cabang Pertama')
                             ->default('Cabang Pusat')
-                            ->required(),
+                            ->required()
+                            ->maxLength(255),
 
                         TextInput::make('initial_branch_code')
                             ->label('Kode Cabang (URL & Invoice)')
@@ -107,7 +110,6 @@ class TenantForm
                             ->maxLength(15)
                             ->required(),
                     ]),
-
             ]);
     }
 }
