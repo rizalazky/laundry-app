@@ -3,21 +3,18 @@
 namespace App\Filament\Resources\Tenants\Pages;
 
 use App\Filament\Resources\Tenants\TenantResource;
-use Filament\Actions\DeleteAction;
-use Filament\Actions\ForceDeleteAction;
-use Filament\Actions\RestoreAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditTenant extends EditRecord
 {
     protected static string $resource = TenantResource::class;
 
+    /**
+     * Tenant deletion is intentionally unavailable from the edit screen.
+     * Use the tenant's active status to suspend access.
+     */
     protected function getHeaderActions(): array
     {
-        return [
-            DeleteAction::make(),
-            ForceDeleteAction::make(),
-            RestoreAction::make(),
-        ];
+        return [];
     }
 }
