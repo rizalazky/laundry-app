@@ -23,6 +23,7 @@ use App\Models\User;
 use App\Services\EnsureTenantPaymentMethods;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 use Tests\TestCase;
 
