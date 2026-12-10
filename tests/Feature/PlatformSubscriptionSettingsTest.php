@@ -68,7 +68,7 @@ class PlatformSubscriptionSettingsTest extends TestCase
             ->test(SubscriptionSettings::class)
             ->set('data.defaultPlanCode', 'inactive')
             ->call('save')
-            ->assertHasErrors(['defaultPlanCode']);
+            ->assertHasErrors(['data.defaultPlanCode']);
 
         $this->assertSame(
             'starter',
