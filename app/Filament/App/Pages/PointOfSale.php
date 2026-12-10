@@ -74,6 +74,14 @@ class PointOfSale extends Page implements HasForms
 
     public array $cart = [];
 
+    public bool $packageGroupingEnabled = false;
+
+    /** @var array<string, string> */
+    public array $packageAssignments = [];
+
+    /** @var array<string, string> */
+    public array $packageNames = ['1' => 'Paket 1'];
+
     public bool $serviceSearchOpen = false;
     public string $serviceSearch = '';
     public ?int $selectedServiceId = null;
@@ -601,6 +609,9 @@ class PointOfSale extends Page implements HasForms
         $this->customerForm = ['customerId' => null];
         $this->cart = [];
         $this->cartPhotos = [];
+        $this->packageGroupingEnabled = false;
+        $this->packageAssignments = [];
+        $this->packageNames = ['1' => 'Paket 1'];
         $this->serviceSearchOpen = false;
         $this->serviceSearch = '';
         $this->resetServiceEditor();
@@ -1433,6 +1444,94 @@ class PointOfSale extends Page implements HasForms
         $this->checkoutStep = 'summary';
     }
 
+    public function canGroupPackagesInPos(): bool
+    {
+        $branch = $this->currentBranch();
+
+        return ! $branch->is_workshop
+            && ($branch->package_grouping_mode ?? 'operator') === 'cashier';
+    }
+
+    public function enablePackageGrouping(): void
+    {
+        abort_unless($this->canGroupPackagesInPos(), 403);
+
+        $this->packageGroupingEnabled = true;
+        $this->packageNames = ['1' => 'Paket 1'];
+
+        foreach ($this->cartLines() as $line) {
+            $this->packageAssignments[$line['line_key']] = '1';
+        }
+    }
+
+    public function disablePackageGrouping(): void
+    {
+        $this->packageGroupingEnabled = false;
+        $this->packageAssignments = [];
+        $this->packageNames = ['1' => 'Paket Utama'];
+    }
+
+    public function addPackageGroup(): void
+    {
+        abort_unless($this->canGroupPackagesInPos() && $this->packageGroupingEnabled, 403);
+
+        if (count($this->packageNames) >= 50) {
+            throw ValidationException::withMessages([
+                'packageNames' => 'Maksimal 50 paket dalam satu order.',
+            ]);
+        }
+
+        $nextId = (string) (max(array_map('intval', array_keys($this->packageNames) ?: [0])) + 1);
+        $this->packageNames[$nextId] = 'Paket '.$nextId;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $lines
+     * @return list<array{name: string, item_indexes: list<int>}>|null
+     */
+    private function packageGroupsForOrder(array $lines): ?array
+    {
+        if (! $this->packageGroupingEnabled) {
+            return null;
+        }
+
+        if (! $this->canGroupPackagesInPos()) {
+            throw ValidationException::withMessages([
+                'packageGroupingEnabled' => 'Pengelompokan paket di POS tidak aktif untuk outlet ini.',
+            ]);
+        }
+
+        $groups = [];
+
+        foreach ($lines as $index => $line) {
+            $lineKey = (string) $line['line_key'];
+            $groupId = (string) ($this->packageAssignments[$lineKey] ?? '1');
+
+            if (! array_key_exists($groupId, $this->packageNames)) {
+                throw ValidationException::withMessages([
+                    'packageAssignments.'.$lineKey => 'Pilih paket produksi yang tersedia.',
+                ]);
+            }
+
+            $groups[$groupId]['item_indexes'][] = $index;
+        }
+
+        $packages = [];
+
+        foreach ($this->packageNames as $groupId => $name) {
+            if (! isset($groups[(string) $groupId])) {
+                continue;
+            }
+
+            $packages[] = [
+                'name' => trim((string) $name),
+                'item_indexes' => $groups[(string) $groupId]['item_indexes'],
+            ];
+        }
+
+        return $packages;
+    }
+
     public function createOrder(): void
     {
         abort_unless(static::canAccess(), 403);
@@ -1479,6 +1578,7 @@ class PointOfSale extends Page implements HasForms
         }
 
         $lines = $this->cartLines();
+        $packageGroups = $this->packageGroupsForOrder($lines);
 
         if ($lines === []) {
             throw ValidationException::withMessages(['cart' => 'Tambahkan minimal satu layanan aktif ke keranjang.']);
@@ -1555,7 +1655,7 @@ class PointOfSale extends Page implements HasForms
             $storedPhotoPaths = [];
             $storedProofPaths = [];
 
-            $order = DB::transaction(function () use ($branch, $customer, $lines, $discount, $paymentMode, $paymentChannel, $paymentTotal, &$storedPhotoPaths, &$storedProofPaths): Order {
+            $order = DB::transaction(function () use ($branch, $customer, $lines, $discount, $paymentMode, $paymentChannel, $paymentTotal, $packageGroups, &$storedPhotoPaths, &$storedProofPaths): Order {
                 $order = app(CreateOrderAction::class)->handle(
                     branch: $branch,
                     user: Auth::user(),
@@ -1570,6 +1670,7 @@ class PointOfSale extends Page implements HasForms
                     ),
                     discount: (string) $discount,
                     voucherCode: filled($this->voucherCode) ? $this->voucherCode : null,
+                    packages: $packageGroups,
                 );
 
                 if ($paymentMode === 'full' && ! BigDecimal::of((string) $order->total)->isEqualTo($paymentTotal)) {

@@ -589,6 +589,51 @@ class PointOfSaleTest extends TestCase
             ->assertDontSee($foreign->name);
     }
 
+    public function test_cashier_can_optionally_group_cart_items_into_production_packages_when_outlet_mode_is_cashier(): void
+    {
+        $this->branch->forceFill(['package_grouping_mode' => 'cashier'])->save();
+        $this->actAsCashier();
+
+        $page = Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('addToCart', $this->service->id)
+            ->call('continueToSummary')
+            ->assertSee('Paket produksi')
+            ->call('enablePackageGrouping')
+            ->call('addPackageGroup');
+
+        $lineKeys = array_keys($page->get('cart'));
+
+        $page->set('packageNames.1', 'Pakaian')
+            ->set('packageNames.2', 'Sepatu')
+            ->set('packageAssignments.'.$lineKeys[1], '2')
+            ->call('continueToPayment')
+            ->call('setPaymentMode', 'pay_later')
+            ->call('continueToConfirmation')
+            ->call('createOrder')
+            ->assertHasNoErrors()
+            ->assertSet('checkoutStep', 'result');
+
+        $order = Order::query()->sole();
+        $packages = $order->packages()->with('items')->orderBy('id')->get();
+
+        $this->assertSame('cashier', $order->package_grouping_mode_snapshot);
+        $this->assertSame(['Pakaian', 'Sepatu'], $packages->pluck('name')->all());
+        $this->assertSame([1, 1], $packages->map(fn ($package): int => $package->items->count())->all());
+    }
+
+    public function test_cashier_pos_does_not_show_package_grouping_when_outlet_mode_is_operator(): void
+    {
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('continueToSummary')
+            ->assertDontSee('Paket produksi');
+    }
+
     public function test_cashier_can_create_an_order_with_two_payment_methods_and_open_its_receipt(): void
     {
         $cashier = $this->actAsCashier();

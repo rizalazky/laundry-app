@@ -204,6 +204,53 @@
                         </div>
                         <x-filament::button type="button" color="gray" outlined wire:click="backToCart">Ubah keranjang</x-filament::button>
                     </div>
+                    @if ($this->canGroupPackagesInPos())
+                        <div class="mt-4 rounded-xl border border-gray-200 p-4 dark:border-gray-700">
+                            <div class="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                    <h3 class="font-semibold text-gray-950 dark:text-white">Paket produksi</h3>
+                                    <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Opsional. Jika tidak diaktifkan, seluruh item masuk ke satu Paket Utama.</p>
+                                </div>
+                                @if (! $packageGroupingEnabled)
+                                    <x-filament::button type="button" size="sm" color="gray" outlined wire:click="enablePackageGrouping">Kelompokkan item</x-filament::button>
+                                @else
+                                    <x-filament::button type="button" size="sm" color="gray" outlined wire:click="disablePackageGrouping">Gunakan satu paket</x-filament::button>
+                                @endif
+                            </div>
+
+                            @if ($packageGroupingEnabled)
+                                <div class="mt-4 space-y-3">
+                                    @foreach ($packageNames as $groupId => $packageName)
+                                        <div wire:key="pos-package-name-{{ $groupId }}">
+                                            <label class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Nama Paket {{ $groupId }}</label>
+                                            <x-filament::input type="text" maxlength="100" wire:model.live="packageNames.{{ $groupId }}" />
+                                        </div>
+                                    @endforeach
+
+                                    <div class="space-y-2 border-t border-gray-100 pt-3 dark:border-gray-800">
+                                        <p class="text-sm font-semibold text-gray-800 dark:text-gray-100">Masukkan setiap item ke paket</p>
+                                        @foreach ($this->cartLines() as $line)
+                                            <div wire:key="pos-package-assignment-{{ $line['line_key'] }}" class="flex flex-wrap items-center justify-between gap-2">
+                                                <span class="min-w-0 flex-1 text-sm text-gray-700 dark:text-gray-200">{{ $line['name'] }} · {{ $line['quantity'] }} {{ $line['unit_label'] }}</span>
+                                                <div class="w-full sm:w-44">
+                                                    <x-filament::input.select wire:model.live="packageAssignments.{{ $line['line_key'] }}">
+                                                        @foreach ($packageNames as $groupId => $packageName)
+                                                            <option value="{{ $groupId }}">{{ $packageName }}</option>
+                                                        @endforeach
+                                                    </x-filament::input.select>
+                                                </div>
+                                            </div>
+                                            @error('packageAssignments.'.$line['line_key']) <p class="text-xs text-danger-600">{{ $message }}</p> @enderror
+                                        @endforeach
+                                    </div>
+
+                                    <x-filament::button type="button" size="sm" color="gray" outlined icon="heroicon-m-plus" wire:click="addPackageGroup">Tambah Paket</x-filament::button>
+                                    @error('packageNames') <p class="text-xs text-danger-600">{{ $message }}</p> @enderror
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+
                     <div class="mt-4 divide-y divide-gray-100 dark:divide-gray-800">
                         @foreach ($this->cartLines() as $line)
                             <div wire:key="pos-summary-{{ $line['line_key'] }}" class="flex flex-wrap items-start justify-between gap-3 py-3">

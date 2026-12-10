@@ -68,7 +68,7 @@ class OrderProductionPackageTest extends TestCase
     /**
      * @return array{order: Order, items: list<\App\Models\OrderItem>}
      */
-    private function makeOrder(): array
+    private function makeOrder(?array $packages = null): array
     {
         $services = collect([
             ['name' => 'Cuci Kiloan', 'price' => 7000],
@@ -85,6 +85,7 @@ class OrderProductionPackageTest extends TestCase
                 ['service_id' => $services[1]->getKey(), 'quantity' => 1, 'notes' => 'Jangan dilipat'],
                 ['service_id' => $services[2]->getKey(), 'quantity' => 1, 'notes' => 'Periksa noda bagian depan'],
             ],
+            packages: $packages,
         );
 
         return ['order' => $order, 'items' => $order->items()->orderBy('id')->get()->all()];
@@ -116,6 +117,7 @@ class OrderProductionPackageTest extends TestCase
 
         $this->assertSame('PKG-01', $package->code);
         $this->assertSame('Paket Utama', $package->name);
+        $this->assertSame('operator', $order->package_grouping_mode_snapshot);
         $this->assertSame($this->owner->getKey(), $package->created_by);
         $this->assertSame(
             collect($items)->map(fn ($item): int => (int) $item->getKey())->all(),
@@ -308,6 +310,63 @@ class OrderProductionPackageTest extends TestCase
         $this->expectExceptionMessage('Seluruh item dalam paket harus berstatus Siap Diambil.');
 
         app(CompleteOrderPackageHandover::class)->handle($order->fresh(), $order->packages()->firstOrFail(), $cashier);
+    }
+
+    public function test_cashier_grouping_mode_allows_optional_package_groups_at_order_creation_and_snapshots_the_mode(): void
+    {
+        $this->branch->forceFill(['package_grouping_mode' => 'cashier'])->save();
+
+        $services = collect([
+            Service::factory()->for($this->tenant)->create(['name' => 'Cuci Kiloan']),
+            Service::factory()->for($this->tenant)->create(['name' => 'Setrika']),
+            Service::factory()->for($this->tenant)->create(['name' => 'Cuci Sepatu']),
+        ]);
+
+        $order = app(CreateOrder::class)->handle(
+            branch: $this->branch->fresh(),
+            user: $this->owner,
+            customerId: (int) $this->customer->getKey(),
+            items: [
+                ['service_id' => $services[0]->getKey(), 'quantity' => 2],
+                ['service_id' => $services[1]->getKey(), 'quantity' => 1],
+                ['service_id' => $services[2]->getKey(), 'quantity' => 1],
+            ],
+            packages: [
+                ['name' => 'Pakaian Harian', 'item_indexes' => [0, 1]],
+                ['name' => 'Sepatu', 'item_indexes' => [2]],
+            ],
+        );
+
+        $packages = $order->packages()->with('items')->orderBy('id')->get();
+
+        $this->assertSame('cashier', $order->package_grouping_mode_snapshot);
+        $this->assertSame(['Pakaian Harian', 'Sepatu'], $packages->pluck('name')->all());
+        $this->assertSame(2, $packages[0]->items->count());
+        $this->assertSame(1, $packages[1]->items->count());
+
+        $this->branch->forceFill(['package_grouping_mode' => 'operator'])->save();
+        $this->assertSame('cashier', $order->fresh()->package_grouping_mode_snapshot);
+    }
+
+    public function test_operator_mode_rejects_cashier_side_package_grouping(): void
+    {
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('Pengelompokan paket di POS tidak aktif untuk outlet ini.');
+
+        $this->makeOrder([
+            ['name' => 'Paket A', 'item_indexes' => [0]],
+            ['name' => 'Paket B', 'item_indexes' => [1, 2]],
+        ]);
+    }
+
+    public function test_cashier_mode_can_skip_grouping_and_keeps_one_default_package(): void
+    {
+        $this->branch->forceFill(['package_grouping_mode' => 'cashier'])->save();
+        ['order' => $order] = $this->makeOrder();
+
+        $this->assertSame('cashier', $order->package_grouping_mode_snapshot);
+        $this->assertSame('Paket Utama', $order->packages()->sole()->name);
+        $this->assertSame(3, $order->packages()->sole()->items()->count());
     }
 
 }
