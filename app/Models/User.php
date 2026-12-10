@@ -89,7 +89,7 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
         }
 
         return match ($panel->getId()) {
-            'admin' => $this->role === 'super_admin',
+            'admin' => $this->role === 'super_admin' && $this->tenant_id === null,
             'owner' => $this->role === 'tenant_owner' && $this->tenant_id !== null,
             'app' => in_array($this->role, ['branch_manager', 'cashier', 'operator', 'courier'], true)
                 && $this->tenant_id !== null,
