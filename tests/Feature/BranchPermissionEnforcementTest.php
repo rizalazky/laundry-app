@@ -130,6 +130,7 @@ class BranchPermissionEnforcementTest extends TestCase
             'permission_id' => $permission->id,
         ]);
     }
+
     public function test_branch_manager_with_branch_management_permission_can_update_package_grouping_mode(): void
     {
         [, $branch, $manager] = $this->context();
@@ -138,7 +139,7 @@ class BranchPermissionEnforcementTest extends TestCase
         $this->actingAs($manager);
 
         $page = new EditBranchProfile();
-        $method = new \\ReflectionMethod(EditBranchProfile::class, 'handleRecordUpdate');
+        $method = new \ReflectionMethod(EditBranchProfile::class, 'handleRecordUpdate');
         $method->invoke($page, $branch, [
             'name' => $branch->name,
             'package_grouping_mode' => 'cashier',
@@ -154,9 +155,9 @@ class BranchPermissionEnforcementTest extends TestCase
         $this->actingAs($manager);
 
         $page = new EditBranchProfile();
-        $method = new \\ReflectionMethod(EditBranchProfile::class, 'handleRecordUpdate');
+        $method = new \ReflectionMethod(EditBranchProfile::class, 'handleRecordUpdate');
 
-        $this->expectException(\\Illuminate\\Auth\\Access\\AuthorizationException::class);
+        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
         $method->invoke($page, $branch, [
             'name' => $branch->name,
             'package_grouping_mode' => 'cashier',
