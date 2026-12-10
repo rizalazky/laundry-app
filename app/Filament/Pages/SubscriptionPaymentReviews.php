@@ -28,7 +28,7 @@ class SubscriptionPaymentReviews extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Payment Reviews';
 
-    protected static string|\\BackedEnum|null $navigationIcon = 'heroicon-o-exclamation-triangle';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-exclamation-triangle';
 
     protected static string|UnitEnum|null $navigationGroup = 'SaaS Platform';
 
