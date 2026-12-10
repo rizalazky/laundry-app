@@ -113,9 +113,9 @@ class PlatformSubscriptionOperationsTest extends TestCase
 
         User::query()->whereKey($admin->id)->update(['is_active' => false]);
 
-        $subscriptionPage->set('search', 'tenant')->assertForbidden();
-        $invoicePage->set('search', 'invoice')->assertForbidden();
-        $paymentPage->set('search', 'payment')->assertForbidden();
+        $subscriptionPage->searchTable('tenant')->assertForbidden();
+        $invoicePage->searchTable('invoice')->assertForbidden();
+        $paymentPage->searchTable('payment')->assertForbidden();
     }
 
     public function test_platform_admin_can_search_and_filter_tenant_subscriptions(): void
@@ -128,11 +128,11 @@ class PlatformSubscriptionOperationsTest extends TestCase
             ->test(SubscriptionManagement::class)
             ->assertSee('Alpha Laundry')
             ->assertSee('Beta Laundry')
-            ->set('search', 'alpha@example.test')
+            ->searchTable('alpha@example.test')
             ->assertSee('Alpha Laundry')
             ->assertDontSee('Beta Laundry')
-            ->set('search', '')
-            ->set('status', 'active')
+            ->searchTable('')
+            ->filterTable('status', 'active')
             ->assertSee('Alpha Laundry')
             ->assertDontSee('Beta Laundry');
     }
@@ -166,11 +166,11 @@ class PlatformSubscriptionOperationsTest extends TestCase
             ->test(SubscriptionInvoices::class)
             ->assertSee($alpha['invoice']->invoice_number)
             ->assertSee($beta['invoice']->invoice_number)
-            ->set('search', $alpha['invoice']->invoice_number)
+            ->searchTable($alpha['invoice']->invoice_number)
             ->assertSee($alpha['invoice']->invoice_number)
             ->assertDontSee($beta['invoice']->invoice_number)
-            ->set('search', '')
-            ->set('status', 'paid')
+            ->searchTable('')
+            ->filterTable('status', 'paid')
             ->assertSee($alpha['invoice']->invoice_number)
             ->assertDontSee($beta['invoice']->invoice_number);
     }
@@ -185,11 +185,11 @@ class PlatformSubscriptionOperationsTest extends TestCase
             ->test(SubscriptionPayments::class)
             ->assertSee($alpha['payment']->provider_reference)
             ->assertSee($beta['payment']->provider_reference)
-            ->set('search', $alpha['payment']->provider_reference)
+            ->searchTable($alpha['payment']->provider_reference)
             ->assertSee($alpha['payment']->provider_reference)
             ->assertDontSee($beta['payment']->provider_reference)
-            ->set('search', '')
-            ->set('status', 'succeeded')
+            ->searchTable('')
+            ->filterTable('status', 'succeeded')
             ->assertSee($alpha['payment']->provider_reference)
             ->assertDontSee($beta['payment']->provider_reference);
     }
