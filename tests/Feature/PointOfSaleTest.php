@@ -672,6 +672,30 @@ class PointOfSaleTest extends TestCase
             ->assertSee('Rp 5.000,50');
     }
 
+    public function test_pos_full_settlement_rolls_back_when_order_total_changes_before_payment_recording(): void
+    {
+        $this->actAsCashier();
+        $cash = $this->paymentMethod('cash');
+
+        Order::creating(function (Order $order): void {
+            $order->total = '8000.00';
+        });
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->getKey())
+            ->call('addToCart', $this->service->getKey())
+            ->call('openPaymentModal')
+            ->set('paymentLines', [[
+                'amount' => '7000',
+                'method' => (string) $cash->getKey(),
+                'reference' => '',
+            ]])
+            ->call('createOrder');
+
+        $this->assertSame(0, Order::query()->count());
+        $this->assertSame(0, Payment::query()->count());
+    }
+
     public function test_manual_discount_accepts_localized_rupiah_input(): void
     {
         $this->actAsCashier();
