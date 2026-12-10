@@ -677,8 +677,8 @@ class PointOfSaleTest extends TestCase
         $this->actAsCashier();
         $cash = $this->paymentMethod('cash');
 
-        Order::created(function (Order $order): void {
-            $order->forceFill(['total' => '8000.00'])->saveQuietly();
+        Order::creating(function (Order $order): void {
+            $order->total = '8000.00';
         });
 
         Livewire::test(PointOfSale::class)
