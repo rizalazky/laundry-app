@@ -63,7 +63,7 @@ class EditBranchProfile extends EditTenantProfile
                 ->native(false)
                 ->required()
                 ->helperText('Operator Produksi: paket dikelompokkan setelah order diterima. Kasir: kasir dapat mengelompokkan item saat membuat order, tetapi boleh melewati langkah ini.')
-                ->visible(fn (): bool => ! (bool) Filament::getTenant()?->is_workshop
+                ->visible(fn (Get $get): bool => ! (bool) $get('is_workshop')
                     && (Auth::user()?->role === 'tenant_owner'
                         || (Auth::user()?->role === 'branch_manager' && Auth::user()?->hasPermissionTo('branches.manage')))),
 
@@ -119,7 +119,7 @@ class EditBranchProfile extends EditTenantProfile
 
         $isTenantOwner = Auth::user()?->role === 'tenant_owner';
 
-        if ($record->is_workshop) {
+        if ($record->is_workshop || (bool) ($data['is_workshop'] ?? false)) {
             unset($data['package_grouping_mode']);
         } elseif (array_key_exists('package_grouping_mode', $data)
             && ! in_array($data['package_grouping_mode'], ['operator', 'cashier'], true)) {

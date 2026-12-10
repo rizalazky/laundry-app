@@ -37,6 +37,7 @@ class CreateOrder
     /**
      * @param  list<array{service_id: int|string, quantity: int|string|float, notes?: string|null}>  $items
      * @param  array{amount: int|string|float, method: TenantPaymentMethod, reference?: string|null}|null  $initialPayment
+     * @param  list<array{name: string, item_indexes: list<int|string>}>|null  $packages
      *
      * @throws DomainException
      */
@@ -400,11 +401,13 @@ class CreateOrder
             }
 
             $indexes = array_map(static function ($index) use ($itemCount): int {
-                if (! is_numeric($index) || (int) $index < 0 || (int) $index >= $itemCount) {
+                $validatedIndex = filter_var($index, FILTER_VALIDATE_INT);
+
+                if ($validatedIndex === false || $validatedIndex < 0 || $validatedIndex >= $itemCount) {
                     throw new DomainException('Daftar item paket tidak valid.');
                 }
 
-                return (int) $index;
+                return $validatedIndex;
             }, $indexes);
 
             if (count($indexes) !== count(array_unique($indexes))) {
