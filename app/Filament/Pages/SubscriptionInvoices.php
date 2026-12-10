@@ -11,6 +11,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use UnitEnum;
 
@@ -68,13 +69,16 @@ class SubscriptionInvoices extends Page implements HasTable
                 TextColumn::make('tenant.name')
                     ->label('Tenant')
                     ->description(fn (SubscriptionInvoice $record): string => $record->tenant?->owner_email ?? '—')
-                    ->searchable()
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('tenant', fn (Builder $tenantQuery) => $tenantQuery
+                        ->where('name', 'like', '%'.$search.'%')
+                        ->orWhere('owner_email', 'like', '%'.$search.'%')))
                     ->sortable(),
 
                 TextColumn::make('type')
                     ->label('Jenis')
                     ->formatStateUsing(fn (?string $state): string => str($state ?? '—')->replace('_', ' ')->title())
-                    ->description(fn (SubscriptionInvoice $record): string => $record->plan_name_snapshot.' · '.str($record->billing_interval)->title()),
+                    ->description(fn (SubscriptionInvoice $record): string => $record->plan_name_snapshot.' · '.str($record->billing_interval)->title())
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->where('plan_name_snapshot', 'like', '%'.$search.'%')),
 
                 TextColumn::make('total_amount')
                     ->label('Total')
