@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use App\Actions\CourierTasks\CreateCourierTask;
 use App\Actions\Orders\ChangeOrderItemsStatus;
+use App\Actions\Orders\CompleteOrderPackageHandover;
+use App\Actions\Orders\RecordPayment;
 use App\Actions\Orders\CreateOrder;
 use App\Actions\Orders\ManageOrderPackages;
 use App\Enums\CourierTaskType;
 use App\Enums\OrderStatus;
+use App\Enums\PaymentMethod;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Order;
@@ -247,4 +250,64 @@ class OrderProductionPackageTest extends TestCase
             user: $manager,
         );
     }
+
+    public function test_ready_packages_can_be_handed_over_independently_and_complete_the_order_after_the_last_package(): void
+    {
+        ['order' => $order, 'items' => $items] = $this->makeOrder();
+        $this->saveTwoPackages($order, $items);
+        $cashier = $this->staff('cashier', 'orders.handover');
+
+        app(RecordPayment::class)->handle($order, $order->total, PaymentMethod::Cash, $cashier);
+        app(ChangeOrderItemsStatus::class)->handle(order: $order, to: OrderStatus::Ready, user: $this->owner);
+
+        $packages = $order->packages()->orderBy('code')->get();
+        $first = app(CompleteOrderPackageHandover::class)->handle($order->fresh(), $packages[0], $cashier);
+
+        $this->assertSame(2, $first['updated']);
+        $this->assertFalse($first['order_completed']);
+        $this->assertSame(OrderStatus::Ready, $order->fresh()->status);
+        $this->assertNotNull($packages[0]->fresh()->handed_over_at);
+        $this->assertNull($packages[1]->fresh()->handed_over_at);
+
+        $second = app(CompleteOrderPackageHandover::class)->handle($order->fresh(), $packages[1], $cashier);
+
+        $this->assertSame(1, $second['updated']);
+        $this->assertTrue($second['order_completed']);
+        $this->assertSame(OrderStatus::Completed, $order->fresh()->status);
+        $this->assertDatabaseCount('order_package_handovers', 2);
+        $this->assertDatabaseCount('order_package_handover_items', 3);
+    }
+
+    public function test_a_package_cannot_be_handed_over_twice(): void
+    {
+        ['order' => $order, 'items' => $items] = $this->makeOrder();
+        $this->saveTwoPackages($order, $items);
+        $cashier = $this->staff('cashier', 'orders.handover');
+
+        app(RecordPayment::class)->handle($order, $order->total, PaymentMethod::Cash, $cashier);
+        app(ChangeOrderItemsStatus::class)->handle(order: $order, to: OrderStatus::Ready, user: $this->owner);
+
+        $package = $order->packages()->firstOrFail();
+        app(CompleteOrderPackageHandover::class)->handle($order->fresh(), $package, $cashier);
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('Paket ini sudah pernah diserahkan kepada pelanggan.');
+
+        app(CompleteOrderPackageHandover::class)->handle($order->fresh(), $package->fresh(), $cashier);
+    }
+
+    public function test_a_package_cannot_be_handed_over_before_all_its_items_are_ready(): void
+    {
+        ['order' => $order, 'items' => $items] = $this->makeOrder();
+        $this->saveTwoPackages($order, $items);
+        $cashier = $this->staff('cashier', 'orders.handover');
+
+        app(RecordPayment::class)->handle($order, $order->total, PaymentMethod::Cash, $cashier);
+
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('Seluruh item dalam paket harus berstatus Siap Diambil.');
+
+        app(CompleteOrderPackageHandover::class)->handle($order->fresh(), $order->packages()->firstOrFail(), $cashier);
+    }
+
 }
