@@ -27,8 +27,10 @@ class TransferPaymentSubmissionsRelationManager extends RelationManager
                 TextColumn::make('submitted_at')->label('Diajukan')->dateTime('d M Y H:i')->sortable(),
                 TextColumn::make('bank_details_snapshot.bank_name')->label('Bank Tujuan'),
                 TextColumn::make('bank_details_snapshot.account_number')->label('No. Rekening'),
+                TextColumn::make('bank_details_snapshot.coa_code')->label('COA'),
                 TextColumn::make('amount')->label('Nominal')->money('IDR', locale: 'id', decimalPlaces: 2),
                 TextColumn::make('reference')->label('No. Referensi')->placeholder('—'),
+                TextColumn::make('notes')->label('Keterangan')->placeholder('—')->limit(80),
                 TextColumn::make('status')->label('Status')->badge()
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         TransferPaymentSubmission::STATUS_PENDING => 'Menunggu Verifikasi',
