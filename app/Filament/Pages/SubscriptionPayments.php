@@ -11,6 +11,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use UnitEnum;
 
@@ -66,7 +67,9 @@ class SubscriptionPayments extends Page implements HasTable
                 TextColumn::make('tenant.name')
                     ->label('Tenant')
                     ->description(fn (SubscriptionPayment $record): string => $record->tenant?->owner_email ?? '—')
-                    ->searchable()
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('tenant', fn (Builder $tenantQuery) => $tenantQuery
+                        ->where('name', 'like', '%'.$search.'%')
+                        ->orWhere('owner_email', 'like', '%'.$search.'%')))
                     ->sortable(),
 
                 TextColumn::make('invoice.invoice_number')
@@ -78,6 +81,7 @@ class SubscriptionPayments extends Page implements HasTable
                     ->label('Provider')
                     ->formatStateUsing(fn (?string $state): string => strtoupper($state ?? '—'))
                     ->description(fn (SubscriptionPayment $record): string => $record->payment_method ?: 'Metode belum tersedia')
+                    ->searchable()
                     ->sortable(),
 
                 TextColumn::make('provider_reference')
