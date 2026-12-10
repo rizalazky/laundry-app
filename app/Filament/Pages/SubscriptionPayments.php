@@ -4,15 +4,19 @@ namespace App\Filament\Pages;
 
 use App\Models\SubscriptionPayment;
 use App\Models\User;
+use App\Support\MoneyFormatter;
 use Filament\Pages\Page;
-use Illuminate\Database\Eloquent\Builder;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
-use Livewire\WithPagination;
 use UnitEnum;
 
-class SubscriptionPayments extends Page
+class SubscriptionPayments extends Page implements HasTable
 {
-    use WithPagination;
+    use InteractsWithTable;
 
     protected string $view = 'filament.pages.subscription-payments';
 
@@ -25,10 +29,6 @@ class SubscriptionPayments extends Page
     protected static string|UnitEnum|null $navigationGroup = 'SaaS Platform';
 
     protected static ?int $navigationSort = 40;
-
-    public string $search = '';
-
-    public string $status = 'all';
 
     public static function canAccess(): bool
     {
@@ -51,39 +51,77 @@ class SubscriptionPayments extends Page
         abort_unless(static::canAccess(), 403);
     }
 
-    public function updatedSearch(): void
-    {
-        $this->resetPage();
-    }
-
-    public function updatedStatus(): void
-    {
-        $this->resetPage();
-    }
-
-    protected function getViewData(): array
+    public function table(Table $table): Table
     {
         abort_unless(static::canAccess(), 403);
 
-        $payments = SubscriptionPayment::query()
-            ->with(['tenant', 'invoice'])
-            ->when($this->status !== 'all', fn (Builder $query) => $query->where('status', $this->status))
-            ->when(trim($this->search) !== '', function (Builder $query): void {
-                $term = '%'.trim($this->search).'%';
+        return $table
+            ->query(SubscriptionPayment::query()->with(['tenant', 'invoice']))
+            ->columns([
+                TextColumn::make('created_at')
+                    ->label('Waktu')
+                    ->dateTime('d M Y H:i')
+                    ->sortable(),
 
-                $query->where(function (Builder $query) use ($term): void {
-                    $query->where('provider_reference', 'like', $term)
-                        ->orWhere('provider', 'like', $term)
-                        ->orWhereHas('invoice', fn (Builder $invoiceQuery) => $invoiceQuery
-                            ->where('invoice_number', 'like', $term))
-                        ->orWhereHas('tenant', fn (Builder $tenantQuery) => $tenantQuery
-                            ->where('name', 'like', $term)
-                            ->orWhere('owner_email', 'like', $term));
-                });
-            })
-            ->latest('created_at')
-            ->paginate(25);
+                TextColumn::make('tenant.name')
+                    ->label('Tenant')
+                    ->description(fn (SubscriptionPayment $record): string => $record->tenant?->owner_email ?? '—')
+                    ->searchable()
+                    ->sortable(),
 
-        return ['payments' => $payments];
+                TextColumn::make('invoice.invoice_number')
+                    ->label('Invoice')
+                    ->description(fn (SubscriptionPayment $record): string => $record->invoice?->status ?? 'Invoice unavailable')
+                    ->searchable(),
+
+                TextColumn::make('provider')
+                    ->label('Provider')
+                    ->formatStateUsing(fn (?string $state): string => strtoupper($state ?? '—'))
+                    ->description(fn (SubscriptionPayment $record): string => $record->payment_method ?: 'Metode belum tersedia')
+                    ->sortable(),
+
+                TextColumn::make('provider_reference')
+                    ->label('Referensi Provider')
+                    ->searchable()
+                    ->copyable()
+                    ->placeholder('—'),
+
+                TextColumn::make('amount')
+                    ->label('Nominal')
+                    ->alignEnd()
+                    ->formatStateUsing(fn ($state, SubscriptionPayment $record): string => ($record->invoice?->currency ?? 'IDR').' '.MoneyFormatter::format($state))
+                    ->sortable(),
+
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->badge()
+                    ->color(fn (?string $state): string => match ($state) {
+                        'succeeded' => 'success',
+                        'pending' => 'warning',
+                        'failed', 'expired' => 'danger',
+                        default => 'gray',
+                    })
+                    ->formatStateUsing(fn (?string $state): string => str($state ?? 'unknown')->replace('_', ' ')->title())
+                    ->sortable(),
+
+                TextColumn::make('paid_at')
+                    ->label('Waktu Bayar')
+                    ->dateTime('d M Y H:i')
+                    ->placeholder('—')
+                    ->sortable(),
+            ])
+            ->filters([
+                SelectFilter::make('status')
+                    ->label('Status pembayaran')
+                    ->options([
+                        'pending' => 'Menunggu',
+                        'succeeded' => 'Berhasil',
+                        'failed' => 'Gagal',
+                        'expired' => 'Kedaluwarsa',
+                    ]),
+            ])
+            ->defaultSort('created_at', 'desc')
+            ->searchable()
+            ->paginated([10, 25, 50]);
     }
 }
