@@ -144,7 +144,7 @@ class PaymentGatewayConfiguration extends Page implements HasSchemas
                         TextEntry::make('environmentVariables')
                             ->label('Environment variables')
                             ->state('PAYMENT_GATEWAY_DRIVER · MIDTRANS_SERVER_KEY · MIDTRANS_SIGNATURE_SECRET_KEY · MIDTRANS_CLIENT_KEY')
-                            ->fontFamily('mono')
+                            ->fontFamily(FontFamily::Mono)
                             ->copyable(),
                     ]),
             ]);
