@@ -5,15 +5,24 @@ namespace App\Filament\Pages;
 use App\Models\Plan;
 use App\Models\PlatformSetting;
 use App\Models\User;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Concerns\InteractsWithSchemas;
+use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use UnitEnum;
 
-class SubscriptionSettings extends Page
+class SubscriptionSettings extends Page implements HasSchemas
 {
+    use InteractsWithSchemas;
+
     protected string $view = 'filament.pages.subscription-settings';
 
     protected static ?string $slug = 'subscription-settings';
@@ -22,19 +31,11 @@ class SubscriptionSettings extends Page
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-adjustments-horizontal';
 
-    protected static string|UnitEnum|null $navigationGroup = 'Platform';
+    protected static string|UnitEnum|null $navigationGroup = 'SaaS Platform';
 
-    protected static ?int $navigationSort = 70;
+    protected static ?int $navigationSort = 80;
 
-    public bool $registrationEnabled = true;
-
-    public bool $trialEnabled = true;
-
-    public int $trialDays = 30;
-
-    public int $gracePeriodDays = 3;
-
-    public string $defaultPlanCode = 'starter';
+    public ?array $data = [];
 
     /** @var array<string, string> */
     public array $planOptions = [];
@@ -61,11 +62,13 @@ class SubscriptionSettings extends Page
             ->pluck('name', 'code')
             ->all();
 
-        $this->registrationEnabled = (bool) $this->setting('registration_enabled', true);
-        $this->trialEnabled = (bool) $this->setting('trial_enabled', true);
-        $this->trialDays = max(0, (int) $this->setting('trial_days', 30));
-        $this->gracePeriodDays = max(0, (int) $this->setting('grace_period_days', 3));
-        $this->defaultPlanCode = (string) $this->setting('default_plan_code', 'starter');
+        $this->form->fill([
+            'registrationEnabled' => (bool) $this->setting('registration_enabled', true),
+            'trialEnabled' => (bool) $this->setting('trial_enabled', true),
+            'trialDays' => max(0, (int) $this->setting('trial_days', 30)),
+            'gracePeriodDays' => max(0, (int) $this->setting('grace_period_days', 3)),
+            'defaultPlanCode' => (string) $this->setting('default_plan_code', 'starter'),
+        ]);
     }
 
     public function hydrate(): void
@@ -73,21 +76,71 @@ class SubscriptionSettings extends Page
         abort_unless(static::canAccess(), 403);
     }
 
+    public function form(Schema $schema): Schema
+    {
+        abort_unless(static::canAccess(), 403);
+
+        return $schema
+            ->components([
+                Section::make('Registrasi & Trial')
+                    ->description('Pengaturan ini berlaku untuk tenant baru. Perubahan durasi dan paket default tidak mengubah snapshot subscription tenant yang sudah berjalan.')
+                    ->columns(2)
+                    ->schema([
+                        Toggle::make('registrationEnabled')
+                            ->label('Buka pendaftaran tenant baru')
+                            ->helperText('Jika dinonaktifkan, pengunjung tidak dapat membuat akun bisnis baru.')
+                            ->default(true)
+                            ->columnSpanFull(),
+
+                        Toggle::make('trialEnabled')
+                            ->label('Aktifkan masa trial')
+                            ->helperText('Jika dinonaktifkan, tenant baru tidak mendapatkan masa trial.')
+                            ->default(true)
+                            ->columnSpanFull(),
+
+                        TextInput::make('trialDays')
+                            ->label('Durasi Trial (Hari)')
+                            ->helperText('Isi 0 untuk tidak memberikan durasi trial.')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->maxValue(3650)
+                            ->required(),
+
+                        TextInput::make('gracePeriodDays')
+                            ->label('Grace Period (Hari)')
+                            ->helperText('Masa toleransi setelah periode berbayar berakhir.')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(0)
+                            ->maxValue(3650)
+                            ->required(),
+
+                        Select::make('defaultPlanCode')
+                            ->label('Paket Default Tenant Baru')
+                            ->options(fn (): array => Plan::query()
+                                ->where('is_active', true)
+                                ->orderBy('sort_order')
+                                ->orderBy('name')
+                                ->pluck('name', 'code')
+                                ->all())
+                            ->searchable()
+                            ->required()
+                            ->rules([
+                                Rule::exists('plans', 'code')->where('is_active', true),
+                            ])
+                            ->helperText('Hanya paket yang masih aktif yang dapat dipilih sebagai paket default.')
+                            ->columnSpanFull(),
+                    ]),
+            ])
+            ->statePath('data');
+    }
+
     public function save(): void
     {
         abort_unless(static::canAccess(), 403);
 
-        $validated = $this->validate([
-            'registrationEnabled' => ['required', 'boolean'],
-            'trialEnabled' => ['required', 'boolean'],
-            'trialDays' => ['required', 'integer', 'min:0', 'max:3650'],
-            'gracePeriodDays' => ['required', 'integer', 'min:0', 'max:3650'],
-            'defaultPlanCode' => [
-                'required',
-                'string',
-                Rule::exists('plans', 'code')->where('is_active', true),
-            ],
-        ]);
+        $validated = $this->form->getState();
 
         DB::transaction(function () use ($validated): void {
             foreach ([
