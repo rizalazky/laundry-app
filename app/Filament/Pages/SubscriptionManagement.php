@@ -69,7 +69,9 @@ class SubscriptionManagement extends Page implements HasTable
                 TextColumn::make('plan.name')
                     ->label('Paket')
                     ->description(fn (Subscription $record): string => $record->plan?->code ?? 'Paket tidak tersedia')
-                    ->searchable()
+                    ->searchable(query: fn (Builder $query, string $search): Builder => $query->whereHas('plan', fn (Builder $planQuery) => $planQuery
+                        ->where('name', 'like', '%'.$search.'%')
+                        ->orWhere('code', 'like', '%'.$search.'%')))
                     ->sortable(),
 
                 TextColumn::make('status')
