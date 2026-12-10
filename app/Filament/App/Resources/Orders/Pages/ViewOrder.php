@@ -6,6 +6,7 @@ use App\Actions\CourierTasks\CreateCourierTask;
 use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\ChangeOrderItemsStatus;
 use App\Actions\Orders\CompleteOrderHandover;
+use App\Actions\Orders\CompleteOrderPackageHandover;
 use App\Actions\Orders\RecordPayment;
 use App\Actions\Orders\SubmitTransferPayment;
 use App\Actions\Orders\ManageOrderAdjustment;
@@ -717,33 +718,61 @@ class ViewOrder extends ViewRecord
     private function completeHandoverAction(): Action
     {
         return Action::make('completeHandover')
-            ->label('Serahkan Pesanan')
+            ->label('Serahkan Paket')
             ->icon('heroicon-o-check-circle')
             ->color('success')
             ->authorize('completeHandover')
-            ->visible(fn (Order $record): bool => $record->status === OrderStatus::Ready)
+            ->visible(fn (Order $record): bool => $record->packages()->exists()
+                ? $this->readyProductionPackages($record)->isNotEmpty()
+                : $record->status === OrderStatus::Ready)
             ->requiresConfirmation()
-            ->modalHeading('Konfirmasi Penyerahan Pesanan')
-            ->modalDescription('Pastikan seluruh cucian sudah diserahkan kepada pelanggan. Semua item harus siap, pembayaran harus lunas, dan tugas delivery harus selesai.')
-            ->action(function (Order $record): void {
+            ->modalHeading('Konfirmasi Penyerahan Paket')
+            ->modalDescription('Paket hanya dapat diserahkan jika seluruh item di dalamnya sudah siap. Pembayaran order harus lunas dan tugas delivery harus selesai.')
+            ->schema(fn (Order $record): array => $record->packages()->exists() ? [
+                Select::make('package_id')
+                    ->label('Paket Siap Diambil')
+                    ->options($this->readyProductionPackages($record)->mapWithKeys(fn ($package): array => [
+                        $package->getKey() => $package->code.' — '.$package->name.' ('.$package->items->count().' item)',
+                    ])->all())
+                    ->required()
+                    ->native(false),
+            ] : [])
+            ->action(function (array $data, Order $record): void {
                 try {
-                    $result = app(CompleteOrderHandover::class)->handle($record, Auth::user());
+                    if ($record->packages()->exists()) {
+                        $package = $record->packages()->findOrFail((int) ($data['package_id'] ?? 0));
+                        $result = app(CompleteOrderPackageHandover::class)->handle($record, $package, Auth::user());
+                        $title = $result['order_completed'] ? 'Seluruh pesanan berhasil diserahkan' : 'Paket berhasil diserahkan';
+                        $body = $package->code.' diserahkan ('.$result['updated'].' item).';
+                        if ($result['order_completed']) {
+                            $body .= ' Order telah selesai.';
+                        }
+                    } else {
+                        $result = app(CompleteOrderHandover::class)->handle($record, Auth::user());
+                        $title = 'Pesanan berhasil diserahkan';
+                        $body = $result['updated'].' item ditandai selesai.';
+                    }
 
                     $this->record->refresh();
-
-                    Notification::make()
-                        ->success()
-                        ->title('Pesanan berhasil diserahkan')
-                        ->body($result['updated'].' item ditandai selesai.')
-                        ->send();
+                    Notification::make()->success()->title($title)->body($body)->send();
                 } catch (DomainException $exception) {
-                    Notification::make()
-                        ->danger()
-                        ->title('Pesanan belum dapat diserahkan')
+                    Notification::make()->danger()
+                        ->title('Paket belum dapat diserahkan')
                         ->body($exception->getMessage())
                         ->send();
                 }
             });
+    }
+
+    private function readyProductionPackages(Order $record): \Illuminate\Support\Collection
+    {
+        return $record->packages()
+            ->with('items.progress')
+            ->get()
+            ->filter(fn ($package): bool => $package->handed_over_at === null
+                && $package->items->isNotEmpty()
+                && $package->items->every(fn ($item): bool => $item->progress?->status === OrderStatus::Ready))
+            ->values();
     }
 
     private function changeStatusAction(): Action

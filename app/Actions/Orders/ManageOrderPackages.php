@@ -117,6 +117,14 @@ class ManageOrderPackages
                 ->get()
                 ->keyBy('id');
 
+            if ($existing->contains(fn (OrderPackage $package): bool => $package->handed_over_at !== null)) {
+                throw new DomainException('Paket tidak dapat diubah setelah ada paket yang diserahkan kepada pelanggan.');
+            }
+
+            if (count($allItemIds) !== count($orderItemIds) || array_diff($orderItemIds, $allItemIds) !== []) {
+                throw new DomainException('Semua item order harus masuk ke salah satu paket produksi.');
+            }
+
             foreach ($submittedPackageIds as $packageId) {
                 if (! $existing->has($packageId)) {
                     throw new DomainException('Paket tidak ditemukan pada order ini.');
