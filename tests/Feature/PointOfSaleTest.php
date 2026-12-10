@@ -826,6 +826,7 @@ class PointOfSaleTest extends TestCase
 
     public function test_cashier_can_submit_a_partial_transfer_payment_for_owner_verification(): void
     {
+        $this->tenant->updateGeneralSettings(['require_transfer_payment_verification' => true]);
         $this->actAsCashier();
         $bankAccount = $this->createBankAccount();
 
@@ -1310,7 +1311,7 @@ class PointOfSaleTest extends TestCase
             ->assertSee('1234567890')
             ->assertSee('Laundry Owner')
             ->assertSee('Cantumkan nomor invoice pada berita transfer.')
-            ->assertSee('Pembayaran akan menunggu verifikasi owner');
+            ->assertSee('Pembayaran akan langsung dicatat ke rekening tujuan');
     }
 
     public function test_qris_status_404_keeps_gateway_attempt_pending(): void
