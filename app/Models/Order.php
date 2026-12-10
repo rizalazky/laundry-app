@@ -45,6 +45,7 @@ class Order extends Model
     protected $fillable = [
         'tenant_id',
         'branch_id',
+        'package_grouping_mode_snapshot',
         'workshop_id',
         'customer_id',
         'created_by',

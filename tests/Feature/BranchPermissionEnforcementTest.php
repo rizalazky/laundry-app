@@ -130,4 +130,38 @@ class BranchPermissionEnforcementTest extends TestCase
             'permission_id' => $permission->id,
         ]);
     }
+
+    public function test_branch_manager_with_branch_management_permission_can_update_package_grouping_mode(): void
+    {
+        [, $branch, $manager] = $this->context();
+        $this->grantPermission($manager, 'branches.view');
+        $this->grantPermission($manager, 'branches.manage');
+        $this->actingAs($manager);
+
+        $page = new EditBranchProfile();
+        $method = new \ReflectionMethod(EditBranchProfile::class, 'handleRecordUpdate');
+        $method->invoke($page, $branch, [
+            'name' => $branch->name,
+            'package_grouping_mode' => 'cashier',
+        ]);
+
+        $this->assertSame('cashier', $branch->fresh()->package_grouping_mode);
+    }
+
+    public function test_branch_manager_without_branch_management_permission_cannot_change_package_grouping_mode(): void
+    {
+        [, $branch, $manager] = $this->context();
+        $this->grantPermission($manager, 'branches.view');
+        $this->actingAs($manager);
+
+        $page = new EditBranchProfile();
+        $method = new \ReflectionMethod(EditBranchProfile::class, 'handleRecordUpdate');
+
+        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
+        $method->invoke($page, $branch, [
+            'name' => $branch->name,
+            'package_grouping_mode' => 'cashier',
+        ]);
+    }
+
 }

@@ -46,6 +46,7 @@ class BranchForm
                         ])
                         ->default(0)
                         ->required()
+                        ->live()
                         ->native(false)
                         ->disabled(fn (?Branch $record): bool => $record !== null)
                         ->dehydrated(),
@@ -64,6 +65,22 @@ class BranchForm
                         ->label('Lokasi Aktif')
                         ->default(true)
                         ->inline(false),
+                ]),
+
+            Section::make('Pengaturan Paket Produksi')
+                ->description('Tentukan siapa yang mengelompokkan item order menjadi paket produksi.')
+                ->visible(fn (Get $get): bool => ! (bool) $get('is_workshop'))
+                ->schema([
+                    Select::make('package_grouping_mode')
+                        ->label('Pengelompokan Paket Produksi')
+                        ->options([
+                            'operator' => 'Operator Produksi',
+                            'cashier' => 'Kasir',
+                        ])
+                        ->default('operator')
+                        ->required()
+                        ->native(false)
+                        ->helperText('Mode Kasir menampilkan kontrol grouping opsional saat membuat order. Jika dilewati, sistem tetap membuat satu Paket Utama.'),
                 ]),
 
             Section::make('Pengaturan Workshop')

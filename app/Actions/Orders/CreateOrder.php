@@ -37,6 +37,7 @@ class CreateOrder
     /**
      * @param  list<array{service_id: int|string, quantity: int|string|float, notes?: string|null}>  $items
      * @param  array{amount: int|string|float, method: TenantPaymentMethod, reference?: string|null}|null  $initialPayment
+     * @param  list<array{name: string, item_indexes: list<int|string>}>|null  $packages
      *
      * @throws DomainException
      */
@@ -52,6 +53,7 @@ class CreateOrder
         ?string $voucherCode = null,
         OrderSource $source = OrderSource::Pos,
         ?int $workshopId = null,
+        ?array $packages = null,
     ): Order {
         if ($items === []) {
             throw new DomainException('Order harus memiliki minimal satu layanan.');
@@ -63,7 +65,7 @@ class CreateOrder
             ['tenant_owner', 'branch_manager', 'cashier'],
         );
 
-        return DB::transaction(function () use ($branch, $user, $customerId, $items, $discount, $notes, $dueAt, $initialPayment, $voucherCode, $source, $workshopId): Order {
+        return DB::transaction(function () use ($branch, $user, $customerId, $items, $discount, $notes, $dueAt, $initialPayment, $voucherCode, $source, $workshopId, $packages): Order {
             // Read the latest outlet configuration while holding a row lock so a
             // concurrent settings change cannot route this order inconsistently.
             $branch = Branch::withoutGlobalScope('tenant')
@@ -74,6 +76,8 @@ class CreateOrder
             if ($branch === null) {
                 throw new DomainException('Outlet transaksi tidak ditemukan.');
             }
+
+            $packageGroups = $this->normalizePackageGroups($packages, count($items), (string) ($branch->package_grouping_mode ?? 'operator'));
 
             $mappedWorkshops = $branch->is_workshop
                 ? collect()
@@ -259,6 +263,7 @@ class CreateOrder
             $order = Order::query()->create([
                 'tenant_id' => $branch->tenant_id,
                 'branch_id' => $branch->getKey(),
+                'package_grouping_mode_snapshot' => $branch->package_grouping_mode ?? 'operator',
                 'workshop_id' => $workshopId,
                 'customer_id' => $customer->getKey(),
                 'created_by' => $user->getKey(),
@@ -291,28 +296,38 @@ class CreateOrder
 
             $orderItems = $order->items()->createMany($lines);
 
-            // Every new order starts with one production package so its label
-            // is available immediately from the POS result screen.
-            $package = OrderPackage::query()->create([
-                'tenant_id' => $branch->tenant_id,
-                'order_id' => $order->getKey(),
-                'created_by' => $user->getKey(),
-                'code' => 'PKG-01',
+            // Every order keeps one default package unless cashier-side
+            // grouping is explicitly submitted for an outlet configured for it.
+            $packageGroups ??= [[
                 'name' => 'Paket Utama',
-            ]);
+                'item_indexes' => array_keys($orderItems->all()),
+            ]];
 
-            $now = now();
-
-            DB::table('order_package_items')->insert(
-                $orderItems->map(fn ($item): array => [
+            foreach ($packageGroups as $packageIndex => $packageGroup) {
+                $package = OrderPackage::query()->create([
                     'tenant_id' => $branch->tenant_id,
                     'order_id' => $order->getKey(),
-                    'order_package_id' => $package->getKey(),
-                    'order_item_id' => $item->getKey(),
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ])->all(),
-            );
+                    'created_by' => $user->getKey(),
+                    'code' => 'PKG-'.str_pad((string) ($packageIndex + 1), 2, '0', STR_PAD_LEFT),
+                    'name' => $packageGroup['name'],
+                ]);
+
+                $now = now();
+                $itemIds = collect($packageGroup['item_indexes'])
+                    ->map(fn (int $index): int => (int) $orderItems[$index]->getKey())
+                    ->all();
+
+                DB::table('order_package_items')->insert(
+                    array_map(fn (int $itemId): array => [
+                        'tenant_id' => $branch->tenant_id,
+                        'order_id' => $order->getKey(),
+                        'order_package_id' => $package->getKey(),
+                        'order_item_id' => $itemId,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ], $itemIds),
+                );
+            }
 
             if ($promotion !== null) {
                 $promotion['voucher']->increment('used_count');
@@ -349,5 +364,70 @@ class CreateOrder
 
             return $order->refresh();
         });
+    }
+
+    /**
+     * @param  list<array{name: string, item_indexes: list<int|string>}>|null  $packages
+     * @return list<array{name: string, item_indexes: list<int>}>|null
+     */
+    private function normalizePackageGroups(?array $packages, int $itemCount, string $mode): ?array
+    {
+        if ($packages === null) {
+            return null;
+        }
+
+        if ($mode !== 'cashier') {
+            throw new DomainException('Pengelompokan paket di POS tidak aktif untuk outlet ini.');
+        }
+
+        if ($packages === [] || count($packages) > 50) {
+            throw new DomainException('Order harus memiliki 1 sampai 50 paket produksi.');
+        }
+
+        $normalized = [];
+        $assignedIndexes = [];
+
+        foreach (array_values($packages) as $package) {
+            $name = trim((string) ($package['name'] ?? ''));
+
+            if ($name === '' || mb_strlen($name) > 100) {
+                throw new DomainException('Nama setiap paket wajib diisi dan maksimal 100 karakter.');
+            }
+
+            $indexes = $package['item_indexes'] ?? [];
+
+            if (! is_array($indexes) || $indexes === []) {
+                throw new DomainException('Setiap paket harus memiliki minimal satu item.');
+            }
+
+            $indexes = array_map(static function ($index) use ($itemCount): int {
+                $validatedIndex = filter_var($index, FILTER_VALIDATE_INT);
+
+                if ($validatedIndex === false || $validatedIndex < 0 || $validatedIndex >= $itemCount) {
+                    throw new DomainException('Daftar item paket tidak valid.');
+                }
+
+                return $validatedIndex;
+            }, $indexes);
+
+            if (count($indexes) !== count(array_unique($indexes))) {
+                throw new DomainException('Item yang sama tidak boleh ditambahkan berulang dalam satu paket.');
+            }
+
+            if (array_intersect($assignedIndexes, $indexes) !== []) {
+                throw new DomainException('Satu item hanya boleh masuk ke satu paket produksi.');
+            }
+
+            array_push($assignedIndexes, ...$indexes);
+            $normalized[] = ['name' => $name, 'item_indexes' => $indexes];
+        }
+
+        $expectedIndexes = range(0, $itemCount - 1);
+
+        if (count($assignedIndexes) !== $itemCount || array_diff($expectedIndexes, $assignedIndexes) !== []) {
+            throw new DomainException('Semua item order harus masuk ke salah satu paket produksi.');
+        }
+
+        return $normalized;
     }
 }

@@ -27,6 +27,7 @@ class Branch extends Model implements HasCurrentTenantLabel, HasName
         'phone',
         'address',
         'is_workshop',
+        'package_grouping_mode',
         'default_workshop_id',
         'receipt_footer',
         'is_active',
@@ -36,6 +37,7 @@ class Branch extends Model implements HasCurrentTenantLabel, HasName
     {
         return [
             'is_workshop' => 'boolean',
+            'package_grouping_mode' => 'string',
             'default_workshop_id' => 'integer',
             'is_active' => 'boolean',
         ];

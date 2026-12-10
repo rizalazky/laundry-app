@@ -53,6 +53,20 @@ class EditBranchProfile extends EditTenantProfile
                 ->label('Alamat Lengkap')
                 ->rows(2),
 
+            Select::make('package_grouping_mode')
+                ->label('Pengelompokan Paket Produksi')
+                ->options([
+                    'operator' => 'Operator Produksi',
+                    'cashier' => 'Kasir',
+                ])
+                ->default('operator')
+                ->native(false)
+                ->required()
+                ->helperText('Operator Produksi: paket dikelompokkan setelah order diterima. Kasir: kasir dapat mengelompokkan item saat membuat order, tetapi boleh melewati langkah ini.')
+                ->visible(fn (Get $get): bool => ! (bool) $get('is_workshop')
+                    && (Auth::user()?->role === 'tenant_owner'
+                        || (Auth::user()?->role === 'branch_manager' && Auth::user()?->hasPermissionTo('branches.manage')))),
+
             Textarea::make('receipt_footer')
                 ->label('Catatan Bawah Struk')
                 ->placeholder('Contoh: Komplain maksimal 1x24 jam dengan menyertakan nota.')
@@ -104,6 +118,15 @@ class EditBranchProfile extends EditTenantProfile
         unset($data['workshop_ids']);
 
         $isTenantOwner = Auth::user()?->role === 'tenant_owner';
+
+        if ($record->is_workshop || (bool) ($data['is_workshop'] ?? false)) {
+            unset($data['package_grouping_mode']);
+        } elseif (array_key_exists('package_grouping_mode', $data)
+            && ! in_array($data['package_grouping_mode'], ['operator', 'cashier'], true)) {
+            throw ValidationException::withMessages([
+                'data.package_grouping_mode' => 'Pilih mode pengelompokan paket yang valid.',
+            ]);
+        }
 
         if (! $isTenantOwner) {
             unset($data['is_workshop'], $data['default_workshop_id']);
@@ -165,6 +188,7 @@ class EditBranchProfile extends EditTenantProfile
     protected function mutateFormDataBeforeFill(array $data): array
     {
         $data['default_workshop_id'] = Filament::getTenant()?->default_workshop_id;
+        $data['package_grouping_mode'] = Filament::getTenant()?->package_grouping_mode ?? 'operator';
         $data['workshop_ids'] = Filament::getTenant()?->workshops()
             ->pluck('branches.id')
             ->map(fn ($id): int => (int) $id)
