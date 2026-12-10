@@ -683,9 +683,9 @@ class PointOfSaleTest extends TestCase
             ->call('continueToSummary')
             ->assertSee('id="pos-discount" type="text" inputmode="decimal"', false)
             ->assertSee('− Rp 1.000,50')
+            ->assertSet('discount', '1.000,50')
             ->call('createOrder')
-            ->assertHasNoErrors()
-            ->assertSet('discount', '1000.50');
+            ->assertHasNoErrors();
 
         $this->assertSame('5999.50', Order::query()->sole()->total);
     }
