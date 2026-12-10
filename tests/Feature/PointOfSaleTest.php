@@ -664,11 +664,30 @@ class PointOfSaleTest extends TestCase
             ->assertDontSee('+ Tambah metode pembayaran')
             ->call('openPaymentLineEditor', 0)
             ->assertSee('Detail pembayaran')
-            ->set('paymentLineEditorData.amount', '5000')
+            ->assertSee('type="text" inputmode="decimal"', false)
+            ->set('paymentLineEditorData.amount', '5.000,50')
             ->call('savePaymentLineEditor')
             ->assertSet('paymentLineEditorOpen', false)
-            ->assertSet('paymentLines.0.amount', '5000')
-            ->assertSee('Rp 5.000');
+            ->assertSet('paymentLines.0.amount', '5000.50')
+            ->assertSee('Rp 5.000,50');
+    }
+
+    public function test_manual_discount_accepts_localized_rupiah_input(): void
+    {
+        $this->actAsCashier();
+
+        $page = Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->getKey())
+            ->call('addToCart', $this->service->getKey())
+            ->set('discount', '1.000,50')
+            ->call('continueToSummary')
+            ->assertSee('id="pos-discount" type="text" inputmode="decimal"', false)
+            ->assertSee('− Rp 1.000,50')
+            ->assertSet('discount', '1.000,50')
+            ->call('createOrder')
+            ->assertHasNoErrors();
+
+        $this->assertSame('5999.50', Order::query()->sole()->total);
     }
 
     public function test_gateway_availability_message_explains_inactive_midtrans_method(): void
