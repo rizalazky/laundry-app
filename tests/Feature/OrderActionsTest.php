@@ -15,10 +15,12 @@ use App\Models\Branch;
 use App\Models\BranchServicePrice;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\Payment;
 use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\EnsureTenantPaymentMethods;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use LogicException;
@@ -358,6 +360,56 @@ class OrderActionsTest extends TestCase
             $this->fail('An order with ledger entries must not be physically deleted.');
         } catch (\Illuminate\Database\QueryException) {
             $this->assertDatabaseHas('payments', ['id' => $payment->id]);
+        }
+    }
+
+    public function test_order_cannot_be_cancelled_while_a_gateway_payment_is_pending(): void
+    {
+        app(EnsureTenantPaymentMethods::class)->handle($this->tenant);
+        $methodId = DB::table('payment_methods')
+            ->where('tenant_id', $this->tenant->getKey())
+            ->where('code', 'midtrans')
+            ->value('id');
+
+        $order = $this->createOrder();
+
+        foreach ([
+            OrderGatewayPaymentAttempt::STATUS_CREATING,
+            OrderGatewayPaymentAttempt::STATUS_PENDING,
+            OrderGatewayPaymentAttempt::STATUS_FAILED,
+        ] as $index => $status) {
+            OrderGatewayPaymentAttempt::query()->create([
+                'tenant_id' => $this->tenant->getKey(),
+                'branch_id' => $this->branch->getKey(),
+                'order_id' => $order->getKey(),
+                'payment_method_id' => $methodId,
+                'provider' => 'midtrans',
+                'environment' => 'sandbox',
+                'provider_reference' => 'LND-'.$this->tenant->getKey().'-pending-'.$index,
+                'amount' => '70000.00',
+                'currency' => 'IDR',
+                'status' => $status,
+                'failure_reason' => $status === OrderGatewayPaymentAttempt::STATUS_FAILED
+                    ? 'QRIS transaction creation failed.'
+                    : null,
+            ]);
+
+            try {
+                app(ChangeOrderStatus::class)->handle(
+                    $order->fresh(),
+                    OrderStatus::Cancelled,
+                    $this->cashier,
+                );
+                $this->fail('An order with an unresolved gateway attempt must not be cancelled.');
+            } catch (DomainException $exception) {
+                $this->assertStringContainsString('transaksi QRIS yang menunggu konfirmasi', $exception->getMessage());
+                $this->assertSame(OrderStatus::Received, $order->fresh()->status);
+                $this->assertNull($order->fresh()->cancelled_at);
+            }
+
+            OrderGatewayPaymentAttempt::query()
+                ->where('order_id', $order->getKey())
+                ->delete();
         }
     }
 
