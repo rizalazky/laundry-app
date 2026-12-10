@@ -1612,7 +1612,7 @@ class PointOfSale extends Page implements HasForms
                                 order: $order,
                                 amount: $line['amount'],
                                 method: $method,
-                                bankAccountId: (int) $line['bank_account_id'],
+                                bankAccountId: (int) ($line['bank_account_id'] ?? 0),
                                 user: Auth::user(),
                                 proofPath: $proofPath,
                                 reference: filled($line['reference'] ?? null) ? $line['reference'] : null,
