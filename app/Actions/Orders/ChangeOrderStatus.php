@@ -12,6 +12,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\CourierTask;
 use App\Models\Order;
+use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\OrderStatusLog;
 use App\Models\ProductionLog;
 use App\Models\User;
@@ -114,6 +115,28 @@ class ChangeOrderStatus
 
             if ($to === OrderStatus::Completed && $locked->payment_status !== PaymentStatus::Paid) {
                 throw new DomainException('Order belum lunas. Selesaikan pembayaran sebelum menyerahkan cucian.');
+            }
+
+            if ($to === OrderStatus::Cancelled) {
+                $pendingGatewayAttemptExists = OrderGatewayPaymentAttempt::query()
+                    ->where('tenant_id', $locked->tenant_id)
+                    ->where('order_id', $locked->getKey())
+                    ->where(function ($query): void {
+                        $query->whereIn('status', [
+                            OrderGatewayPaymentAttempt::STATUS_CREATING,
+                            OrderGatewayPaymentAttempt::STATUS_PENDING,
+                        ])->orWhere(function ($legacyQuery): void {
+                            // A failed create request may still have created a pending
+                            // provider transaction, so it remains unsafe to cancel.
+                            $legacyQuery->where('status', OrderGatewayPaymentAttempt::STATUS_FAILED)
+                                ->where('failure_reason', 'QRIS transaction creation failed.');
+                        });
+                    })
+                    ->exists();
+
+                if ($pendingGatewayAttemptExists) {
+                    throw new DomainException('Masih ada transaksi QRIS yang menunggu konfirmasi. Selesaikan atau tunggu rekonsiliasi payment gateway sebelum membatalkan order.');
+                }
             }
 
             if ($to === OrderStatus::Cancelled && BigDecimal::of($locked->paid_amount)->isGreaterThan(0)) {
