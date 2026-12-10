@@ -56,7 +56,7 @@ class SubscriptionInvoices extends Page implements HasTable
         abort_unless(static::canAccess(), 403);
 
         return $table
-            ->query(SubscriptionInvoice::query()->with(['tenant', 'subscription.plan'])->withCount('payments'))
+            ->query(SubscriptionInvoice::query()->with(['tenant', 'subscription.plan']))
             ->columns([
                 TextColumn::make('invoice_number')
                     ->label('Invoice')
