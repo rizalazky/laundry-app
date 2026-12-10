@@ -144,6 +144,7 @@ class TransferPaymentVerificationTest extends TestCase
     public function test_transfer_submission_rejects_bank_accounts_from_another_tenant(): void
     {
         [$tenant, , $cashier, $order, $transferMethod] = $this->makeSetup();
+        $this->app['auth']->logout();
         $otherTenant = Tenant::factory()->create();
         $otherOwner = User::factory()->for($otherTenant)->withRole('tenant_owner')->create();
         $this->actingAs($otherOwner);
