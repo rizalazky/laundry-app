@@ -38,6 +38,7 @@ class TenantForm
                             ->label('Email Owner')
                             ->email()
                             ->required()
+                            ->visibleOn('create')
                             ->unique(table: Tenant::class, column: 'owner_email')
                             ->rules([Rule::unique(User::class, 'email')]),
 
