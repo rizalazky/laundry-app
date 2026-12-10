@@ -117,8 +117,12 @@ return new class extends Migration
         DB::unprepared(<<<'SQL'
             CREATE TRIGGER payments_prevent_delete
             BEFORE DELETE ON payments
+            WHEN NOT EXISTS (
+                SELECT 1 FROM tenant_reset_authorizations
+                WHERE tenant_id = OLD.tenant_id
+            )
             BEGIN
-                SELECT RAISE(ABORT, 'Payment ledger entries cannot be deleted.');
+                SELECT RAISE(ABORT, 'Payment ledger entries cannot be deleted outside an authorized tenant reset.');
             END;
         SQL);
     }
