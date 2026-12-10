@@ -24,9 +24,7 @@ class PlatformTenantManagementSecurityTest extends TestCase
             'is_active' => false,
         ]);
 
-        $panel = app(\App\Providers\Filament\AdminPanelProvider::class)->panel(
-            \Filament\Facades\Filament::getPanel('admin'),
-        );
+        $panel = \Filament\Facades\Filament::getPanel('admin');
 
         $this->assertTrue($validAdmin->canAccessPanel($panel));
         $this->assertFalse($tenantBoundAdmin->canAccessPanel($panel));
