@@ -9,6 +9,7 @@ use App\Http\Controllers\OrderItemPhotoController;
 use App\Http\Controllers\OrderReceiptController;
 use App\Http\Controllers\OrderPackageLabelController;
 use App\Http\Controllers\TenantQrisCodeController;
+use App\Http\Controllers\TransferPaymentProofController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/track/{token}/qris', CustomerOrderTrackingQrisController::class)
@@ -61,6 +62,10 @@ Route::middleware('auth')->group(function (): void {
     Route::delete('/order-item-photos/{photo}', [OrderItemPhotoController::class, 'destroy'])
         ->name('orders.item-photos.destroy');
 });
+
+Route::get('/owner/transfer-payment-submissions/{submission}/proof', TransferPaymentProofController::class)
+    ->middleware('auth')
+    ->name('owner.transfer-payment-proofs.show');
 
 Route::get('/receipts/{order}', OrderReceiptController::class)
     ->middleware('auth')

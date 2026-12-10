@@ -137,6 +137,11 @@ class Order extends Model
         return $this->hasMany(Payment::class);
     }
 
+    public function transferPaymentSubmissions(): HasMany
+    {
+        return $this->hasMany(TransferPaymentSubmission::class);
+    }
+
     public function adjustments(): HasMany
     {
         return $this->hasMany(OrderAdjustment::class);

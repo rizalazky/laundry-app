@@ -3,6 +3,7 @@
 namespace App\Filament\Owner\Resources\Orders;
 
 use App\Filament\App\Resources\Orders\RelationManagers\PaymentsRelationManager;
+use App\Filament\App\Resources\Orders\RelationManagers\TransferPaymentSubmissionsRelationManager;
 use App\Filament\App\Resources\Orders\Schemas\OrderInfolist;
 use App\Models\Branch;
 use App\Models\Order;
@@ -173,6 +174,7 @@ class OrderResource extends Resource
     {
         return [
             PaymentsRelationManager::class,
+            TransferPaymentSubmissionsRelationManager::class,
         ];
     }
 

@@ -51,6 +51,16 @@ class PaymentsRelationManager extends RelationManager
                     ->placeholder('—')
                     ->limit(50),
 
+                TextColumn::make('bank_details_snapshot')
+                    ->label('Akun Tujuan')
+                    ->state(fn (Payment $record): string => implode(' · ', array_filter([
+                        $record->bank_details_snapshot['bank_name'] ?? null,
+                        $record->bank_details_snapshot['account_number'] ?? null,
+                        $record->bank_details_snapshot['coa_code'] ?? null,
+                    ])))
+                    ->placeholder('—')
+                    ->limit(50),
+
                 TextColumn::make('amount')
                     ->label('Nominal')
                     ->state(fn (Payment $record): string => $record->type === PaymentType::Refund ? '-'.$record->amount : $record->amount)

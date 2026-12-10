@@ -14,7 +14,9 @@ use App\Filament\App\Resources\Orders\Pages\CreateOrder;
 use App\Filament\App\Resources\Orders\Pages\ListOrders;
 use App\Filament\App\Resources\Orders\Pages\ViewOrder;
 use App\Filament\App\Widgets\CashierDashboardOverview;
+use App\Models\BankAccount;
 use App\Models\Branch;
+use App\Models\ChartOfAccount;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Permission;
@@ -413,25 +415,59 @@ class OrderModuleTest extends TestCase
         $this->assertSame(0, Order::query()->count());
     }
 
-    public function test_installments_can_be_recorded_from_the_order_page_until_fully_paid(): void
+    public function test_transfer_installment_from_the_order_page_waits_for_owner_verification(): void
     {
         $cashier = $this->staff('cashier');
         $this->actAsInPanel($cashier);
         $order = $this->makeOrder(by: $cashier);
 
+        $bankCoa = ChartOfAccount::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'code' => '1050',
+            'name' => 'Bank BCA',
+            'account_type' => 'asset',
+            'is_group' => false,
+            'is_system' => false,
+            'is_active' => true,
+        ]);
+        $bankAccount = BankAccount::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'coa_id' => $bankCoa->getKey(),
+            'bank_name' => 'BCA',
+            'account_number' => '1234567890',
+            'holder_name' => 'Laundry Owner',
+            'is_active' => true,
+        ]);
+
         $page = Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()]);
 
-        $page->callAction('recordPayment', ['amount' => '20.000,50', 'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->value('id'), 'idempotency_key' => 'k-1'])
-            ->assertNotified('Pembayaran dicatat');
+        $page->callAction('recordPayment', [
+            'amount' => '20.000,50',
+            'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->value('id'),
+            'idempotency_key' => 'k-1',
+        ])->assertNotified('Pembayaran dicatat');
         $this->assertSame(PaymentStatus::Partial, $order->fresh()->payment_status);
 
-        $page->callAction('recordPayment', ['amount' => '49.999,50', 'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'transfer')->value('id'), 'reference' => 'TRX-9', 'idempotency_key' => 'k-2'])
-            ->assertNotified('Pembayaran dicatat');
+        $page->callAction('recordPayment', [
+            'amount' => '49.999,50',
+            'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'transfer')->value('id'),
+            'bank_account_id' => $bankAccount->getKey(),
+            'reference' => 'TRX-9',
+            'idempotency_key' => 'k-2',
+        ])->assertNotified('Pengajuan transfer menunggu verifikasi');
 
         $order->refresh();
-        $this->assertSame(PaymentStatus::Paid, $order->payment_status);
-        $this->assertSame(2, $order->payments()->count());
-        $page->assertActionHidden('recordPayment');
+        $this->assertSame(PaymentStatus::Partial, $order->payment_status);
+        $this->assertSame('20000.50', $order->paid_amount);
+        $this->assertSame(1, $order->payments()->count());
+        $this->assertDatabaseHas('transfer_payment_submissions', [
+            'order_id' => $order->getKey(),
+            'bank_account_id' => $bankAccount->getKey(),
+            'amount' => '49999.50',
+            'reference' => 'TRX-9',
+            'status' => 'pending',
+        ]);
+        $page->assertActionVisible('recordPayment');
     }
 
     public function test_order_payment_balance_formatter_preserves_fractional_amounts(): void

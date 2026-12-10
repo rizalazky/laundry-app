@@ -4,6 +4,7 @@ namespace App\Actions\Accounting;
 
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
+use App\Models\ChartOfAccount;
 use App\Models\Order;
 use App\Models\Journal;
 use App\Models\Payment;
@@ -34,7 +35,11 @@ class PostPaymentToAccounting
 
         $assetAccount = match ($payment->method) {
             PaymentMethod::Cash, PaymentMethod::Other => $resolver->cash((int) $payment->tenant_id, $branchId),
-            PaymentMethod::Transfer => $resolver->system((int) $payment->tenant_id, 'bank_transfer_clearing'),
+            PaymentMethod::Transfer => $payment->bank_account_id !== null && $payment->bank_coa_id !== null
+                ? $this->bankAccountAssetAccount($payment)
+                : ($payment->bank_account_id !== null
+                    ? throw new DomainException('COA rekening transfer tidak tersimpan pada pembayaran.')
+                    : $resolver->system((int) $payment->tenant_id, 'bank_transfer_clearing')),
             PaymentMethod::Qris, PaymentMethod::Gateway => $resolver->system((int) $payment->tenant_id, 'qris_clearing'),
             PaymentMethod::EdcDebit,
             PaymentMethod::EdcCredit => $resolver->system((int) $payment->tenant_id, 'edc_clearing'),
@@ -66,5 +71,24 @@ class PostPaymentToAccounting
             entries: $entries,
             createdBy: $payment->received_by !== null ? (int) $payment->received_by : null,
         );
+    }
+    private function bankAccountAssetAccount(Payment $payment): ChartOfAccount
+    {
+        $account = ChartOfAccount::query()->withoutGlobalScope('tenant')
+            ->where('tenant_id', $payment->tenant_id)
+            ->whereKey($payment->bank_coa_id)
+            ->first();
+
+        if (
+            $account === null
+            || ! $account->is_active
+            || $account->account_type !== 'asset'
+            || $account->is_group
+            || $account->branch_id !== null
+        ) {
+            throw new DomainException('COA rekening bank pembayaran tidak tersedia atau tidak valid.');
+        }
+
+        return $account;
     }
 }

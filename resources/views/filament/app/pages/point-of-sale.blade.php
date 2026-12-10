@@ -362,7 +362,7 @@
                                         <div class="space-y-3">
                                             <div>
                                                 <label class="mb-1 block text-sm font-medium">Metode pembayaran</label>
-                                                <x-filament::input.select wire:model="paymentLineEditorData.method">
+                                                <x-filament::input.select wire:model.live="paymentLineEditorData.method">
                                                     @foreach ($this->paymentMethods() as $method => $label)
                                                         <option value="{{ $method }}">{{ $label }}</option>
                                                     @endforeach
@@ -372,9 +372,34 @@
                                                 <label class="mb-1 block text-sm font-medium">Nominal</label>
                                                 <x-filament::input type="text" inputmode="decimal" x-mask:dynamic="$money($input, ',', '.', 2)" wire:model="paymentLineEditorData.amount" />
                                             </div>
+                                            @if ($this->manualPaymentMethodForConfirmation($paymentLineEditorData['method'] ?? null)?->category?->value === 'transfer')
+                                                <div>
+                                                    <label class="mb-1 block text-sm font-medium">Akun tujuan</label>
+                                                    <x-filament::input.select wire:model="paymentLineEditorData.bank_account_id">
+                                                        <option value="">Pilih rekening bank</option>
+                                                        @foreach ($this->availableBankAccounts() as $bankAccount)
+                                                            <option value="{{ $bankAccount->id }}">{{ $bankAccount->bank_name }} — {{ $bankAccount->account_number }} ({{ $bankAccount->account?->code }})</option>
+                                                        @endforeach
+                                                    </x-filament::input.select>
+                                                    @error('paymentLineEditorData.bank_account_id') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
+                                                </div>
+                                                <div>
+                                                    <label class="mb-1 block text-sm font-medium">Foto bukti pembayaran (opsional)</label>
+                                                    <x-filament::input type="file" accept="image/jpeg,image/png,image/webp" wire:model="paymentLineProof" />
+                                                    <p class="mt-1 text-xs text-gray-500">JPG, PNG, atau WEBP · maksimal 5 MB.</p>
+                                                    @error('paymentLineProof') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
+                                                    @if ($paymentLineProof)
+                                                        <img src="{{ $paymentLineProof->temporaryUrl() }}" alt="Pratinjau bukti transfer" class="mt-2 h-24 rounded-lg border border-gray-200 object-contain dark:border-gray-700">
+                                                    @endif
+                                                </div>
+                                            @endif
                                             <div>
                                                 <label class="mb-1 block text-sm font-medium">No. referensi (opsional)</label>
                                                 <x-filament::input type="text" maxlength="255" wire:model="paymentLineEditorData.reference" placeholder="Masukkan nomor referensi" />
+                                            </div>
+                                            <div>
+                                                <label class="mb-1 block text-sm font-medium">Keterangan (opsional)</label>
+                                                <x-filament::input type="text" maxlength="500" wire:model="paymentLineEditorData.notes" placeholder="Catatan pembayaran" />
                                             </div>
                                         </div>
                                     @else
@@ -457,7 +482,13 @@
                                     @if (filled($method?->instructions))
                                         <p class="mt-2 whitespace-pre-line text-xs text-gray-600 dark:text-gray-300">{{ $method->instructions }}</p>
                                     @endif
-                                    <p class="mt-2 text-xs text-warning-700 dark:text-warning-400">Pastikan pembayaran benar-benar sudah diterima atau terverifikasi sebelum mengonfirmasi transaksi ini.</p>
+                                    @if ($method?->category?->value === 'transfer')
+                                        @php($destinationBank = $this->availableBankAccounts()->firstWhere('id', (int) ($line['bank_account_id'] ?? 0)))
+                                        <p class="mt-2 text-xs text-gray-600 dark:text-gray-300">Akun tujuan: {{ $destinationBank?->bank_name }} — {{ $destinationBank?->account_number }} ({{ $destinationBank?->holder_name }})</p>
+                                        <p class="mt-2 text-xs font-medium text-warning-700 dark:text-warning-400">Pembayaran akan menunggu verifikasi owner dan belum mengurangi sisa tagihan sampai diverifikasi.</p>
+                                    @else
+                                        <p class="mt-2 text-xs text-warning-700 dark:text-warning-400">Pastikan pembayaran benar-benar sudah diterima atau terverifikasi sebelum mengonfirmasi transaksi ini.</p>
+                                    @endif
                                 </div>
                             @endforeach
                         @endif
@@ -497,6 +528,25 @@
                         <div><p class="text-gray-500 dark:text-gray-400">Status pembayaran</p><p class="font-semibold">{{ $order->payment_status->label() }}</p></div>
                         <div><p class="text-gray-500 dark:text-gray-400">Sisa tagihan</p><p class="font-semibold">Rp {{ $this->formatMoney((float) $order->balanceDue()) }}</p></div>
                     </div>
+                    @php($transferSubmissions = $this->pendingTransferSubmissions($order))
+                    @if ($transferSubmissions->isNotEmpty())
+                        <div class="space-y-2 rounded-xl border border-warning-200 bg-warning-50 p-4 dark:border-warning-500/30 dark:bg-warning-400/10">
+                            <h3 class="font-semibold text-warning-800 dark:text-warning-300">Pengajuan transfer bank</h3>
+                            @foreach ($transferSubmissions as $submission)
+                                <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+                                    <span>{{ $submission->bankAccount?->bank_name }} — {{ $submission->bankAccount?->account_number }}</span>
+                                    <strong>Rp {{ $this->formatMoney((float) $submission->amount) }}</strong>
+                                </div>
+                                <p class="text-xs text-warning-700 dark:text-warning-400">
+                                    Status:
+                                    {{ match ($submission->status) { 'pending' => 'Menunggu verifikasi owner', 'verified' => 'Terverifikasi', 'rejected' => 'Ditolak', default => $submission->status } }}
+                                </p>
+                            @endforeach
+                            @if ($transferSubmissions->contains('status', 'pending'))
+                                <p class="text-xs text-warning-700 dark:text-warning-400">Transfer yang menunggu verifikasi belum dihitung sebagai pembayaran dan belum mengurangi sisa tagihan.</p>
+                            @endif
+                        </div>
+                    @endif
                     @if ($this->lastCreatedGatewayMethodId !== null)
                         <div class="space-y-3 rounded-xl border border-primary-200 bg-primary-50 p-4 dark:border-primary-500/30 dark:bg-primary-400/10">
                             <div>

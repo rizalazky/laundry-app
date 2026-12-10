@@ -7,11 +7,14 @@ use App\Actions\Accounting\PostPaymentToAccounting;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
+use App\Models\BankAccount;
+use App\Models\ChartOfAccount;
 use App\Models\Order;
 use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\Payment;
 use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
+use App\Models\TransferPaymentSubmission;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use Brick\Math\BigDecimal;
@@ -45,6 +48,11 @@ class RecordPayment
         ?string $notes = null,
         ?string $idempotencyKey = null,
         bool $partOfFullSettlement = false,
+        ?int $bankAccountId = null,
+        ?int $bankCoaId = null,
+        ?array $bankDetailsSnapshot = null,
+        bool $allowInactiveMethod = false,
+        bool $allowInactiveBankAccount = false,
     ): Payment {
         $roles = $type === PaymentType::Refund
             ? ['tenant_owner', 'branch_manager']
@@ -62,7 +70,7 @@ class RecordPayment
             throw new DomainException('Nominal harus lebih dari 0.');
         }
 
-        return DB::transaction(function () use ($order, $amount, $method, $user, $type, $paidAt, $reference, $notes, $idempotencyKey, $partOfFullSettlement): Payment {
+        return DB::transaction(function () use ($order, $amount, $method, $user, $type, $paidAt, $reference, $notes, $idempotencyKey, $partOfFullSettlement, $bankAccountId, $bankCoaId, $bankDetailsSnapshot, $allowInactiveMethod, $allowInactiveBankAccount): Payment {
             $locked = Order::query()
                 ->withoutGlobalScope('tenant')
                 ->whereKey($order->getKey())
@@ -86,6 +94,8 @@ class RecordPayment
                         || $existing->type !== $type
                         || ! $methodMatches
                         || $existing->reference !== $reference
+                        || (int) ($existing->bank_account_id ?? 0) !== (int) ($bankAccountId ?? 0)
+                        || ($bankCoaId !== null && (int) ($existing->bank_coa_id ?? 0) !== $bankCoaId)
                     ) {
                         throw new DomainException('Idempotency key sudah digunakan untuk transaksi dengan nominal, jenis, metode, atau referensi berbeda.');
                     }
@@ -125,7 +135,7 @@ class RecordPayment
                     ->where('code', $method->value)
                     ->first();
 
-            if ($paymentMethod === null || ($type !== PaymentType::Refund && ! $paymentMethod->is_active)) {
+            if ($paymentMethod === null || ($type !== PaymentType::Refund && ! $allowInactiveMethod && ! $paymentMethod->is_active)) {
                 throw new DomainException('Metode pembayaran tidak tersedia atau sudah dinonaktifkan.');
             }
 
@@ -144,13 +154,53 @@ class RecordPayment
                 throw new DomainException('Kategori metode pembayaran tidak valid.');
             }
 
+            $bankAccount = null;
+            $bankCoa = null;
+
+            if ($bankAccountId !== null) {
+                if ($type !== PaymentType::Payment || $methodCategory !== PaymentMethod::Transfer) {
+                    throw new DomainException('Rekening tujuan hanya dapat dipilih untuk pembayaran Transfer Bank.');
+                }
+
+                $bankAccount = BankAccount::query()
+                    ->withoutGlobalScope('tenant')
+                    ->where('tenant_id', $locked->tenant_id)
+                    ->whereKey($bankAccountId)
+                    ->when(! $allowInactiveBankAccount, fn ($query) => $query->where('is_active', true))
+                    ->first();
+
+                $bankCoa = ChartOfAccount::query()
+                    ->withoutGlobalScope('tenant')
+                    ->where('tenant_id', $locked->tenant_id)
+                    ->whereKey($bankCoaId ?? $bankAccount?->coa_id)
+                    ->first();
+
+                if (
+                    $bankAccount === null
+                    || $bankCoa === null
+                    || ! $bankCoa->is_active
+                    || $bankCoa->account_type !== 'asset'
+                    || $bankCoa->is_group
+                    || $bankCoa->branch_id !== null
+                ) {
+                    throw new DomainException('Rekening tujuan tidak tersedia atau COA rekening tidak valid.');
+                }
+            }
+
             if ($locked->status === OrderStatus::Cancelled) {
                 throw new DomainException('Order yang dibatalkan tidak bisa menerima transaksi pembayaran.');
             }
 
             if ($type === PaymentType::Payment) {
-                if ($amount->isGreaterThan($locked->balanceDue())) {
-                    throw new DomainException('Nominal melebihi sisa tagihan ('.$locked->balanceDue().').');
+                $pendingTransferAmount = TransferPaymentSubmission::query()->withoutGlobalScope('tenant')
+                    ->where('tenant_id', $locked->tenant_id)
+                    ->where('order_id', $locked->getKey())
+                    ->where('status', TransferPaymentSubmission::STATUS_PENDING)
+                    ->sum('amount');
+                $availableBalance = BigDecimal::of($locked->balanceDue())->minus((string) $pendingTransferAmount)->toScale(2);
+
+                if ($amount->isGreaterThan($availableBalance)) {
+                    throw new DomainException('Nominal melebihi sisa tagihan yang belum dicadangkan ('.$availableBalance.').');
                 }
 
                 $tenant = Tenant::query()->find($locked->tenant_id);
@@ -159,7 +209,7 @@ class RecordPayment
                     ! $partOfFullSettlement
                     && $tenant !== null
                     && ! $tenant->allowsPartialPayment()
-                    && $amount->isLessThan($locked->balanceDue())
+                    && $amount->isLessThan($availableBalance)
                 ) {
                     throw new DomainException('Pembayaran sebagian dinonaktifkan untuk perusahaan ini. Silakan bayar seluruh sisa tagihan.');
                 }
@@ -177,6 +227,16 @@ class RecordPayment
                 'type' => $type,
                 'method' => $methodCategory,
                 'payment_method_id' => $paymentMethod->getKey(),
+                'bank_account_id' => $bankAccount?->getKey(),
+                'bank_coa_id' => $bankCoa?->getKey(),
+                'bank_details_snapshot' => $bankAccount === null || $bankCoa === null ? null : ($bankDetailsSnapshot ?? [
+                    'coa_id' => $bankCoa->getKey(),
+                    'bank_name' => $bankAccount->bank_name,
+                    'account_number' => $bankAccount->account_number,
+                    'holder_name' => $bankAccount->holder_name,
+                    'coa_code' => $bankCoa->code,
+                    'coa_name' => $bankCoa->name,
+                ]),
                 'method_name_snapshot' => $paymentMethod->name,
                 'method_details_snapshot' => $paymentMethod->snapshotDetails(),
                 'amount' => (string) $amount,

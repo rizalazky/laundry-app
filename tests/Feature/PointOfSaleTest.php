@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Enums\PaymentMethod;
 use App\Enums\ServiceUnit;
 use App\Filament\App\Pages\PointOfSale;
+use App\Models\BankAccount;
 use App\Models\Branch;
+use App\Models\ChartOfAccount;
 use App\Models\BranchServicePrice;
 use App\Models\Customer;
 use App\Models\CustomerMembership;
@@ -90,6 +92,31 @@ class PointOfSaleTest extends TestCase
         Filament::setTenant($branch ?? $this->branch);
 
         return $user;
+    }
+
+    private function createBankAccount(
+        string $bankName = 'BCA',
+        string $accountNumber = '1234567890',
+        string $holderName = 'Laundry Owner',
+    ): BankAccount {
+        $coa = ChartOfAccount::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'code' => '1050',
+            'name' => 'Bank '.$bankName,
+            'account_type' => 'asset',
+            'is_group' => false,
+            'is_system' => false,
+            'is_active' => true,
+        ]);
+
+        return BankAccount::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'coa_id' => $coa->getKey(),
+            'bank_name' => $bankName,
+            'account_number' => $accountNumber,
+            'holder_name' => $holderName,
+            'is_active' => true,
+        ]);
     }
 
     private function paymentMethod(string $code): TenantPaymentMethod
@@ -797,16 +824,23 @@ class PointOfSaleTest extends TestCase
             ->assertSee('Rp 4.000');
     }
 
-    public function test_cashier_can_create_a_partially_paid_order_when_enabled(): void
+    public function test_cashier_can_submit_a_partial_transfer_payment_for_owner_verification(): void
     {
         $this->actAsCashier();
+        $bankAccount = $this->createBankAccount();
 
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
             ->set('paymentMode', 'partial')
             ->set('paymentLines', [
-                ['amount' => '3000', 'method' => (string) $this->paymentMethod('transfer')->getKey(), 'reference' => 'BANK-1'],
+                [
+                    'amount' => '3000',
+                    'method' => (string) $this->paymentMethod('transfer')->getKey(),
+                    'bank_account_id' => (string) $bankAccount->getKey(),
+                    'reference' => 'BANK-1',
+                    'notes' => 'DP pelanggan',
+                ],
             ])
             ->call('createOrder')
             ->assertHasNoErrors();
@@ -814,7 +848,15 @@ class PointOfSaleTest extends TestCase
         $order = Order::query()->sole();
 
         $this->assertSame('7000.00', $order->total);
-        $this->assertSame('3000.00', $order->paid_amount);
+        $this->assertSame('0.00', $order->paid_amount);
+        $this->assertSame(0, $order->payments()->count());
+        $this->assertDatabaseHas('transfer_payment_submissions', [
+            'order_id' => $order->getKey(),
+            'bank_account_id' => $bankAccount->getKey(),
+            'amount' => '3000.00',
+            'reference' => 'BANK-1',
+            'status' => 'pending',
+        ]);
     }
 
     public function test_pay_later_creates_an_unpaid_order_without_any_payment_ledger_row(): void
@@ -1248,6 +1290,7 @@ class PointOfSaleTest extends TestCase
         ])->save();
 
         $this->actAsCashier();
+        $bankAccount = $this->createBankAccount('BCA', '1234567890', 'Laundry Owner');
 
         Livewire::test(PointOfSale::class)
             ->call('selectCustomer', $this->customer->id)
@@ -1257,6 +1300,7 @@ class PointOfSaleTest extends TestCase
             ->set('paymentLines', [[
                 'amount' => '7000',
                 'method' => (string) $transfer->getKey(),
+                'bank_account_id' => (string) $bankAccount->getKey(),
                 'reference' => '',
             ]])
             ->call('continueToConfirmation')
@@ -1266,7 +1310,7 @@ class PointOfSaleTest extends TestCase
             ->assertSee('1234567890')
             ->assertSee('Laundry Owner')
             ->assertSee('Cantumkan nomor invoice pada berita transfer.')
-            ->assertSee('Pastikan pembayaran benar-benar sudah diterima atau terverifikasi');
+            ->assertSee('Pembayaran akan menunggu verifikasi owner');
     }
 
     public function test_qris_status_404_keeps_gateway_attempt_pending(): void
