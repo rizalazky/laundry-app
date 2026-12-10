@@ -14,6 +14,7 @@ use App\Models\OrderItemStatusLog;
 use App\Models\OrderItemStageAssignment;
 use App\Models\OrderPackage;
 use App\Models\OrderPackageHandover;
+use App\Models\ProductionLog;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use DomainException;
@@ -110,6 +111,14 @@ class CompleteOrderPackageHandover
                     'to_status' => OrderStatus::Completed,
                     'note' => 'Paket '.$lockedPackage->code.' diserahkan kepada pelanggan.',
                 ]);
+
+                ProductionLog::query()
+                    ->where('tenant_id', $lockedOrder->tenant_id)
+                    ->where('order_id', $lockedOrder->getKey())
+                    ->where('order_item_id', $item->getKey())
+                    ->whereNull('finished_at')
+                    ->lockForUpdate()
+                    ->update(['finished_at' => $handedOverAt, 'updated_at' => $handedOverAt]);
 
                 OrderItemStageAssignment::query()
                     ->where('tenant_id', $lockedOrder->tenant_id)
