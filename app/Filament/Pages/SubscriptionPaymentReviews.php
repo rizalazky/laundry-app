@@ -13,6 +13,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use UnitEnum;
@@ -27,7 +28,7 @@ class SubscriptionPaymentReviews extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Payment Reviews';
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-exclamation-triangle';
+    protected static string|\\BackedEnum|null $navigationIcon = 'heroicon-o-exclamation-triangle';
 
     protected static string|UnitEnum|null $navigationGroup = 'SaaS Platform';
 
@@ -55,7 +56,7 @@ class SubscriptionPaymentReviews extends Page implements HasTable
     }
 
     /**
-     * Return late successful payments that have not yet been acknowledged by a platform admin.
+     * Return the base query for late successful payments awaiting platform review.
      */
     protected function getPendingReviewQuery(): Builder
     {
@@ -69,6 +70,18 @@ class SubscriptionPaymentReviews extends Page implements HasTable
                     ->where('review_events.event_type', 'late_payment_reviewed');
             })
             ->with(['tenant', 'subscription.plan', 'invoice', 'payment']);
+    }
+
+    /**
+     * Keep the collection accessor available for existing callers and tests.
+     */
+    public function getPendingReviewEvents(): Collection
+    {
+        abort_unless(static::canAccess(), 403);
+
+        return $this->getPendingReviewQuery()
+            ->latest('occurred_at')
+            ->get();
     }
 
     public function table(Table $table): Table
