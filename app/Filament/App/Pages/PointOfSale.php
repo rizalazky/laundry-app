@@ -1484,7 +1484,7 @@ class PointOfSale extends Page implements HasForms
 
             $storedPhotoPaths = [];
 
-            $order = DB::transaction(function () use ($branch, $customer, $lines, $discount, $paymentMode, $paymentChannel, &$storedPhotoPaths): Order {
+            $order = DB::transaction(function () use ($branch, $customer, $lines, $discount, $paymentMode, $paymentChannel, $paymentTotal, &$storedPhotoPaths): Order {
                 $order = app(CreateOrderAction::class)->handle(
                     branch: $branch,
                     user: Auth::user(),
@@ -1500,6 +1500,10 @@ class PointOfSale extends Page implements HasForms
                     discount: (string) $discount,
                     voucherCode: filled($this->voucherCode) ? $this->voucherCode : null,
                 );
+
+                if ($paymentMode === 'full' && ! BigDecimal::of((string) $order->total)->isEqualTo($paymentTotal)) {
+                    throw new DomainException('Total order berubah saat checkout. Periksa kembali ringkasan sebelum memproses pembayaran.');
+                }
 
                 $orderItems = $order->items()->orderBy('id')->get();
 
