@@ -29,11 +29,11 @@ class PlatformSubscriptionSettingsTest extends TestCase
 
         Livewire::actingAs($admin)
             ->test(SubscriptionSettings::class)
-            ->assertSet('registrationEnabled', false)
-            ->assertSet('trialEnabled', false)
-            ->assertSet('trialDays', 14)
-            ->assertSet('gracePeriodDays', 5)
-            ->assertSet('defaultPlanCode', 'growth')
+            ->assertSet('data.registrationEnabled', false)
+            ->assertSet('data.trialEnabled', false)
+            ->assertSet('data.trialDays', 14)
+            ->assertSet('data.gracePeriodDays', 5)
+            ->assertSet('data.defaultPlanCode', 'growth')
             ->assertSet('planOptions.growth', 'Growth');
     }
 
@@ -44,11 +44,11 @@ class PlatformSubscriptionSettingsTest extends TestCase
 
         Livewire::actingAs($admin)
             ->test(SubscriptionSettings::class)
-            ->set('registrationEnabled', false)
-            ->set('trialEnabled', true)
-            ->set('trialDays', 21)
-            ->set('gracePeriodDays', 4)
-            ->set('defaultPlanCode', 'pro')
+            ->set('data.registrationEnabled', false)
+            ->set('data.trialEnabled', true)
+            ->set('data.trialDays', 21)
+            ->set('data.gracePeriodDays', 4)
+            ->set('data.defaultPlanCode', 'pro')
             ->call('save')
             ->assertHasNoErrors();
 
@@ -66,7 +66,7 @@ class PlatformSubscriptionSettingsTest extends TestCase
 
         Livewire::actingAs($admin)
             ->test(SubscriptionSettings::class)
-            ->set('defaultPlanCode', 'inactive')
+            ->set('data.defaultPlanCode', 'inactive')
             ->call('save')
             ->assertHasErrors(['defaultPlanCode']);
 
@@ -83,10 +83,10 @@ class PlatformSubscriptionSettingsTest extends TestCase
 
         Livewire::actingAs($admin)
             ->test(SubscriptionSettings::class)
-            ->set('trialDays', -1)
-            ->set('gracePeriodDays', 3651)
+            ->set('data.trialDays', -1)
+            ->set('data.gracePeriodDays', 3651)
             ->call('save')
-            ->assertHasErrors(['trialDays', 'gracePeriodDays']);
+            ->assertHasErrors(['data.trialDays', 'data.gracePeriodDays']);
 
         $this->assertSame(30, PlatformSetting::query()->where('key', 'trial_days')->firstOrFail()->value);
         $this->assertSame(3, PlatformSetting::query()->where('key', 'grace_period_days')->firstOrFail()->value);
@@ -125,8 +125,8 @@ class PlatformSubscriptionSettingsTest extends TestCase
 
         Livewire::actingAs($admin)
             ->test(SubscriptionSettings::class)
-            ->set('trialDays', 14)
-            ->set('defaultPlanCode', 'pro')
+            ->set('data.trialDays', 14)
+            ->set('data.defaultPlanCode', 'pro')
             ->call('save')
             ->assertHasNoErrors();
 
@@ -141,7 +141,7 @@ class PlatformSubscriptionSettingsTest extends TestCase
 
         User::query()->whereKey($admin->id)->update(['is_active' => false]);
 
-        $component->set('trialDays', 21)->assertForbidden();
+        $component->set('data.trialDays', 21)->assertForbidden();
     }
 
     private function createPlan(string $code, string $name, bool $active = true): Plan
