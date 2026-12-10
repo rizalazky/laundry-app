@@ -417,6 +417,8 @@ class OrderModuleTest extends TestCase
 
     public function test_transfer_installment_from_the_order_page_waits_for_owner_verification(): void
     {
+        $this->tenant->updateGeneralSettings(['require_transfer_payment_verification' => true]);
+
         $cashier = $this->staff('cashier');
         $this->actAsInPanel($cashier);
         $order = $this->makeOrder(by: $cashier);

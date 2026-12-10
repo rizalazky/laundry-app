@@ -485,7 +485,11 @@
                                     @if ($method?->category?->value === 'transfer')
                                         @php($destinationBank = $this->availableBankAccounts()->firstWhere('id', (int) ($line['bank_account_id'] ?? 0)))
                                         <p class="mt-2 text-xs text-gray-600 dark:text-gray-300">Akun tujuan: {{ $destinationBank?->bank_name }} — {{ $destinationBank?->account_number }} ({{ $destinationBank?->holder_name }})</p>
-                                        <p class="mt-2 text-xs font-medium text-warning-700 dark:text-warning-400">Pembayaran akan menunggu verifikasi owner dan belum mengurangi sisa tagihan sampai diverifikasi.</p>
+                                        @if (auth()->user()?->tenant?->requiresTransferPaymentVerification())
+                                            <p class="mt-2 text-xs font-medium text-warning-700 dark:text-warning-400">Pembayaran akan menunggu verifikasi owner dan belum mengurangi sisa tagihan sampai diverifikasi.</p>
+                                        @else
+                                            <p class="mt-2 text-xs font-medium text-success-700 dark:text-success-400">Pembayaran akan langsung dicatat ke rekening tujuan.</p>
+                                        @endif
                                     @else
                                         <p class="mt-2 text-xs text-warning-700 dark:text-warning-400">Pastikan pembayaran benar-benar sudah diterima atau terverifikasi sebelum mengonfirmasi transaksi ini.</p>
                                     @endif

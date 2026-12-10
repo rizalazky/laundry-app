@@ -16,13 +16,19 @@ class VerifyTransferPayment
 {
     public function __construct(private ActivityLogger $activityLogger) {}
 
-    public function handle(TransferPaymentSubmission $submission, User $user): Payment
+    public function handle(TransferPaymentSubmission $submission, User $user, bool $automatic = false): Payment
     {
-        if (! $user->is_active || $user->role !== 'tenant_owner' || $user->tenant_id === null) {
-            throw new DomainException('Hanya owner tenant yang dapat memverifikasi transfer.');
+        $allowedRoles = $automatic
+            ? ['tenant_owner', 'branch_manager', 'cashier']
+            : ['tenant_owner'];
+
+        if (! $user->is_active || ! in_array($user->role, $allowedRoles, true) || $user->tenant_id === null) {
+            throw new DomainException($automatic
+                ? 'Pengguna tidak dapat memproses transfer ini.'
+                : 'Hanya owner tenant yang dapat memverifikasi transfer.');
         }
 
-        return DB::transaction(function () use ($submission, $user): Payment {
+        return DB::transaction(function () use ($submission, $user, $automatic): Payment {
             $locked = TransferPaymentSubmission::query()->withoutGlobalScope('tenant')
                 ->where('tenant_id', $user->tenant_id)
                 ->whereKey($submission->getKey())
@@ -85,11 +91,11 @@ class VerifyTransferPayment
             $locked->forceFill([
                 'status' => TransferPaymentSubmission::STATUS_VERIFIED,
                 'payment_id' => $payment->getKey(),
-                'verified_by' => $user->getKey(),
+                'verified_by' => $automatic ? null : $user->getKey(),
                 'verified_at' => now(),
             ])->save();
 
-            $this->activityLogger->recordForAuthorizedActor($user, 'payment.transfer_verified', $locked, [
+            $this->activityLogger->recordForAuthorizedActor($user, $automatic ? 'payment.transfer_auto_approved' : 'payment.transfer_verified', $locked, [
                 'order_id' => $locked->order_id,
                 'payment_id' => $payment->getKey(),
                 'amount' => $payment->amount,

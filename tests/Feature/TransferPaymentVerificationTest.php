@@ -28,6 +28,46 @@ class TransferPaymentVerificationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_transfer_is_auto_approved_and_posted_to_selected_bank_coa_by_default(): void
+    {
+        [$tenant, , $cashier, $order, $transferMethod, $bankAccount, $bankCoa] = $this->makeSetup(requireVerification: false);
+
+        $this->assertFalse($tenant->requiresTransferPaymentVerification());
+
+        $submission = app(SubmitTransferPayment::class)->handle(
+            order: $order,
+            amount: '7000.00',
+            method: $transferMethod,
+            bankAccountId: (int) $bankAccount->getKey(),
+            user: $cashier,
+            reference: 'TRF-AUTO-001',
+            idempotencyKey: 'transfer-auto-001',
+        );
+
+        $this->assertSame(TransferPaymentSubmission::STATUS_VERIFIED, $submission->status);
+        $this->assertNull($submission->verified_by);
+        $this->assertNotNull($submission->verified_at);
+        $this->assertNotNull($submission->payment_id);
+        $this->assertSame('7000.00', $order->fresh()->paid_amount);
+
+        $this->assertDatabaseHas('payments', [
+            'id' => $submission->payment_id,
+            'order_id' => $order->getKey(),
+            'bank_account_id' => $bankAccount->getKey(),
+            'bank_coa_id' => $bankCoa->getKey(),
+            'reference' => 'TRF-AUTO-001',
+        ]);
+
+        $journal = Journal::query()
+            ->where('tenant_id', $tenant->getKey())
+            ->where('reference_type', 'payment')
+            ->where('reference_id', $submission->payment_id)
+            ->with('entries')
+            ->sole();
+
+        $this->assertSame('7000.00', $journal->entries->firstWhere('coa_id', $bankCoa->getKey())->debit);
+    }
+
     public function test_transfer_submission_does_not_post_payment_until_owner_verifies_it(): void
     {
         [$tenant, $branch, $cashier, $order, $transferMethod, $bankAccount, $bankCoa] = $this->makeSetup();
@@ -180,9 +220,13 @@ class TransferPaymentVerificationTest extends TestCase
         );
     }
 
-    private function makeSetup(): array
+    private function makeSetup(bool $requireVerification = true): array
     {
         $tenant = Tenant::factory()->create();
+
+        if ($requireVerification) {
+            $tenant->updateGeneralSettings(['require_transfer_payment_verification' => true]);
+        }
         $branch = Branch::factory()->for($tenant)->create();
         $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
         $cashier->branches()->attach($branch);
