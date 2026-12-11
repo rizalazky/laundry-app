@@ -78,11 +78,13 @@ class BusinessPerformance extends Page implements HasSchemas
             ->components([
                 DatePicker::make('fromDate')
                     ->label('Dari tanggal')
+                    ->format('Y-m-d')
                     ->native(false)
                     ->required()
                     ->live(),
                 DatePicker::make('toDate')
                     ->label('Sampai tanggal')
+                    ->format('Y-m-d')
                     ->native(false)
                     ->required()
                     ->live(),
@@ -127,15 +129,16 @@ class BusinessPerformance extends Page implements HasSchemas
         abort_unless(static::canAccess(), 403);
 
         try {
-            $from = CarbonImmutable::createFromFormat('!Y-m-d', (string) ($this->data['fromDate'] ?? ''));
-            $to = CarbonImmutable::createFromFormat('!Y-m-d', (string) ($this->data['toDate'] ?? ''));
+            $today = CarbonImmutable::today();
+            $fromDate = $this->data['fromDate'] ?? $today->startOfMonth()->toDateString();
+            $toDate = $this->data['toDate'] ?? $today->toDateString();
 
-            if ($from === false || $to === false) {
+            if (! is_string($fromDate) || ! is_string($toDate) || trim($fromDate) === '' || trim($toDate) === '') {
                 return ['error' => 'Pilih tanggal laporan yang valid.'];
             }
 
-            $from = $from->startOfDay();
-            $to = $to->endOfDay();
+            $from = CarbonImmutable::parse($fromDate)->startOfDay();
+            $to = CarbonImmutable::parse($toDate)->endOfDay();
 
             if ($from->greaterThan($to)) {
                 return ['error' => 'Tanggal awal tidak boleh melewati tanggal akhir.'];
