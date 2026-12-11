@@ -21,6 +21,7 @@ class Payroll extends Model
         'commission_total',
         'loan_deduction',
         'net_salary',
+        'payment_coa_id',
         'status',
         'paid_at',
     ];
