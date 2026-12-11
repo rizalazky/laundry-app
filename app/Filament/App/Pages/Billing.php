@@ -126,6 +126,18 @@ class Billing extends Page implements HasTable
 
         $session = app(SubscriptionCheckoutService::class)->confirm($this->checkoutSessionId);
 
+        if (in_array($session->status, ['expired', 'abandoned', 'cancelled'], true)) {
+            Notification::make()
+                ->title('Sesi checkout tidak lagi aktif')
+                ->body('Mulai checkout baru untuk melanjutkan pembelian.')
+                ->warning()
+                ->send();
+
+            $this->checkoutSessionId = null;
+
+            return;
+        }
+
         if ($session->getAttribute('requires_review')) {
             Notification::make()
                 ->title('Harga atau periode berubah')
