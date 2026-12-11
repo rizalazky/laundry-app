@@ -8,14 +8,21 @@ use App\Models\SubscriptionInvoice;
 use App\Models\User;
 use App\Services\SubscriptionInvoiceService;
 use App\Services\SubscriptionPaymentService;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
-class Billing extends Page
+class Billing extends Page implements HasTable
 {
+    use InteractsWithTable;
     protected string $view = 'filament.app.pages.billing';
 
     protected static ?string $slug = 'billing';
@@ -187,6 +194,70 @@ class Billing extends Page
         return redirect()->away($payment->payment_url);
     }
 
+
+    public function table(Table $table): Table
+    {
+        $user = static::authenticatedActor();
+
+        abort_unless($user !== null && static::canAccess(), 403);
+
+        return $table
+            ->query(
+                SubscriptionInvoice::query()
+                    ->with(['payments' => fn ($query) => $query->latest()])
+                    ->where('tenant_id', $user->tenant_id),
+            )
+            ->columns([
+                TextColumn::make('invoice_number')
+                    ->label('Invoice')
+                    ->searchable()
+                    ->description(fn (SubscriptionInvoice $record): ?string => $record->created_at?->format('d M Y')),
+
+                TextColumn::make('plan_name_snapshot')
+                    ->label('Paket')
+                    ->searchable()
+                    ->wrap(),
+
+                TextColumn::make('billing_interval')
+                    ->label('Periode')
+                    ->formatStateUsing(fn (?string $state): string => str($state)->title()),
+
+                TextColumn::make('total_amount')
+                    ->label('Total')
+                    ->formatStateUsing(fn ($state, SubscriptionInvoice $record): string => $record->currency.' '.\\App\\Support\\MoneyFormatter::format($state)),
+
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => str($state)->replace('_', ' ')->title())
+                    ->color(fn (?string $state): string => match ($state) {
+                        'paid' => 'success',
+                        'issued', 'pending' => 'warning',
+                        'expired', 'failed', 'cancelled' => 'danger',
+                        default => 'gray',
+                    })
+                    ->description(function (SubscriptionInvoice $record): ?string {
+                        $latestPayment = $record->payments->first();
+
+                        return $latestPayment
+                            ? 'Pembayaran: '.str($latestPayment->status)->title()
+                            : null;
+                    }),
+            ])
+            ->recordActions([
+                Action::make('pay')
+                    ->label('Bayar')
+                    ->button()
+                    ->visible(fn (SubscriptionInvoice $record): bool => in_array($record->status, ['issued', 'pending'], true)
+                        && (float) $record->total_amount > 0)
+                    ->action(fn (SubscriptionInvoice $record) => $this->payInvoice((int) $record->getKey())),
+            ])
+            ->defaultSort('created_at', 'desc')
+            ->paginated([10, 25, 50])
+            ->emptyStateHeading('Belum ada invoice')
+            ->emptyStateDescription('Buat invoice untuk memulai pembayaran.');
+    }
+
     protected function getViewData(): array
     {
         $user = static::authenticatedActor();
@@ -198,13 +269,6 @@ class Billing extends Page
             ->where('tenant_id', $user->tenant_id)
             ->first();
 
-        $invoices = SubscriptionInvoice::query()
-            ->with(['payments' => fn ($query) => $query->latest()])
-            ->where('tenant_id', $user->tenant_id)
-            ->latest()
-            ->limit(30)
-            ->get();
-
         $gatewayDriver = (string) config('services.payment_gateway.driver');
 
         return [
@@ -215,7 +279,6 @@ class Billing extends Page
                 ->orderBy('name')
                 ->get(),
             'subscription' => $subscription,
-            'invoices' => $invoices,
             'gatewayConfigured' => $gatewayDriver === 'midtrans'
                 ? filled(config('services.midtrans.server_key'))
                 : filled($gatewayDriver),
