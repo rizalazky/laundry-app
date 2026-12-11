@@ -23,6 +23,8 @@ class SubscriptionInvoiceActivationService
                 return 'not_paid';
             }
 
+            app(SubscriptionCheckoutService::class)->markInvoicePaid($lockedInvoice);
+
             if ($lockedInvoice->period_start->isFuture() && $lockedInvoice->type !== 'initial') {
                 return 'scheduled';
             }
