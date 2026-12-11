@@ -28,22 +28,22 @@
         <dl class="grid gap-3 sm:grid-cols-2">
             <div>
                 <dt class="text-xs text-gray-500 dark:text-gray-400">Harga paket</dt>
-                <dd class="font-medium text-gray-950 dark:text-white">{{ $quote['currency'] ?? 'IDR' }} {{ \\App\\Support\\MoneyFormatter::format($quote['unit_price'] ?? 0) }}</dd>
+                <dd class="font-medium text-gray-950 dark:text-white">{{ $quote['currency'] ?? 'IDR' }} {{ \App\Support\MoneyFormatter::format($quote['unit_price'] ?? 0) }}</dd>
             </div>
             <div>
                 <dt class="text-xs text-gray-500 dark:text-gray-400">Dibayar sekarang</dt>
-                <dd class="font-medium text-gray-950 dark:text-white">{{ $quote['currency'] ?? 'IDR' }} {{ \\App\\Support\\MoneyFormatter::format($quote['amount_due_now'] ?? 0) }}</dd>
+                <dd class="font-medium text-gray-950 dark:text-white">{{ $quote['currency'] ?? 'IDR' }} {{ \App\Support\MoneyFormatter::format($quote['amount_due_now'] ?? 0) }}</dd>
             </div>
             <div>
                 <dt class="text-xs text-gray-500 dark:text-gray-400">Tagihan periode berikutnya</dt>
-                <dd class="font-medium text-gray-950 dark:text-white">{{ $quote['currency'] ?? 'IDR' }} {{ \\App\\Support\\MoneyFormatter::format($quote['next_period_amount'] ?? 0) }}</dd>
+                <dd class="font-medium text-gray-950 dark:text-white">{{ $quote['currency'] ?? 'IDR' }} {{ \App\Support\MoneyFormatter::format($quote['next_period_amount'] ?? 0) }}</dd>
             </div>
             <div>
                 <dt class="text-xs text-gray-500 dark:text-gray-400">Periode layanan</dt>
                 <dd class="font-medium text-gray-950 dark:text-white">
-                    {{ isset($quote['period_start']) ? \\Illuminate\\Support\\Carbon::parse($quote['period_start'])->format('d M Y') : '—' }}
+                    {{ isset($quote['period_start']) ? \Illuminate\Support\Carbon::parse($quote['period_start'])->format('d M Y') : '—' }}
                     –
-                    {{ isset($quote['period_end']) ? \\Illuminate\\Support\\Carbon::parse($quote['period_end'])->format('d M Y') : '—' }}
+                    {{ isset($quote['period_end']) ? \Illuminate\Support\Carbon::parse($quote['period_end'])->format('d M Y') : '—' }}
                 </dd>
             </div>
         </dl>
@@ -76,7 +76,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div>
                         <p class="font-medium text-gray-950 dark:text-white">{{ $record->invoice->invoice_number }}</p>
-                        <p class="text-xs text-gray-500 dark:text-gray-400">{{ $record->invoice->plan_name_snapshot }} · {{ $record->invoice->currency }} {{ \\App\\Support\\MoneyFormatter::format($record->invoice->total_amount) }}</p>
+                        <p class="text-xs text-gray-500 dark:text-gray-400">{{ $record->invoice->plan_name_snapshot }} · {{ $record->invoice->currency }} {{ \App\Support\MoneyFormatter::format($record->invoice->total_amount) }}</p>
                     </div>
                     <x-filament::badge color="{{ $record->invoice->status === 'paid' ? 'success' : 'warning' }}">{{ str($record->invoice->status)->title() }}</x-filament::badge>
                 </div>
