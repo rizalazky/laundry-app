@@ -129,9 +129,17 @@ class PayrollResource extends Resource
                     ->color('success')
                     ->visible(fn (Payroll $record): bool => static::canManage() && $record->status === 'draft')
                     ->requiresConfirmation()
-                    ->action(function (Payroll $record): void {
+                    ->schema([
+                        Select::make('payment_coa_id')
+                            ->label('Akun Pembayaran Gaji')
+                            ->options(fn (): array => EmployeeLoanPostingAccountOptions::forActor(Auth::user()))
+                            ->searchable()
+                            ->required(fn (Payroll $record): bool => (float) $record->net_salary > 0)
+                            ->helperText('Pilih rekening/kas yang benar-benar digunakan untuk membayar gaji bersih.'),
+                    ])
+                    ->action(function (Payroll $record, array $data): void {
                         try {
-                            app(\App\Actions\Payroll\MarkPayrollPaid::class)->handle(Auth::user(), (int) $record->getKey());
+                            app(\App\Actions\Payroll\MarkPayrollPaid::class)->handle(Auth::user(), (int) $record->getKey(), filled($data['payment_coa_id'] ?? null) ? (int) $data['payment_coa_id'] : null);
 
                             \Filament\Notifications\Notification::make()
                                 ->title('Payroll berhasil ditandai dibayar.')
