@@ -4,7 +4,7 @@ namespace App\Filament\Owner\Pages;
 
 use Illuminate\Support\Facades\Auth;
 
-class ManualJournal extends \App\Filament\App\Pages\ManualJournal
+class ManualJournal extends \\App\\Filament\\App\\Pages\\ManualJournal
 {
     public static function canAccess(): bool
     {
@@ -17,6 +17,9 @@ class ManualJournal extends \App\Filament\App\Pages\ManualJournal
     public function mount(): void
     {
         parent::mount();
-        $this->branchId = '';
+
+        // Owner journals default to company-level (no branch). The parent page
+        // stores schema state under $data, not in a standalone $branchId property.
+        $this->data['branchId'] = '';
     }
 }
