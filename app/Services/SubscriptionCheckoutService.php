@@ -475,8 +475,8 @@ class SubscriptionCheckoutService
             ->chunkById(100, function ($sessions) use (&$count): void {
                 foreach ($sessions as $session) {
                     $from = $session->status;
-                    $session->forceFill(['status' => 'expired'])->save();
-                    $this->recordEvent($session, 'checkout_expired', $from, 'expired');
+                    $session->forceFill(['status' => 'abandoned'])->save();
+                    $this->recordEvent($session, 'checkout_abandoned', $from, 'abandoned');
                     $count++;
                 }
             });
