@@ -8,6 +8,7 @@ use App\Models\RolePermission;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class TenantAccessIntegrationTest extends TestCase
@@ -75,6 +76,40 @@ class TenantAccessIntegrationTest extends TestCase
         $this->actingAs($cashier)
             ->get('/app/INACTIVE/orders')
             ->assertForbidden();
+    }
+
+    public function test_authenticated_staff_is_logged_out_when_tenant_subscription_expires(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create(['code' => 'EXPIRED']);
+        $cashier = $this->cashierFor($tenant, $branch);
+
+        $this->actingAs($cashier)
+            ->get('/app/EXPIRED/orders')
+            ->assertOk();
+
+        DB::table('tenants')
+            ->where('id', $tenant->id)
+            ->update(['subscription_ends_at' => now()->subDay()]);
+
+        $this->get('/app/EXPIRED/orders')
+            ->assertRedirect(route('login'));
+
+        $this->assertGuest();
+    }
+
+    public function test_owner_retains_read_only_panel_access_after_subscription_expires(): void
+    {
+        $tenant = Tenant::factory()->create([
+            'subscription_ends_at' => now()->subDay(),
+        ]);
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $this->actingAs($owner)
+            ->get('/owner/'.$tenant->slug)
+            ->assertOk();
+
+        $this->assertAuthenticatedAs($owner);
     }
 
     private function cashierFor(Tenant $tenant, Branch $branch): User
