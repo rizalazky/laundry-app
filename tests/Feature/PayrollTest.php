@@ -81,6 +81,29 @@ class PayrollTest extends TestCase
         $this->assertNotNull($paidPayroll->paid_at);
         $this->assertDatabaseHas('journals', ['reference_type' => 'payroll', 'reference_id' => $payroll->id]);
         $this->assertDatabaseCount('journals', 2);
+        $payrollJournal = Journal::query()
+            ->where('reference_type', 'payroll')
+            ->where('reference_id', $payroll->id)
+            ->firstOrFail();
+        $salaryExpense = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $owner->tenant_id)->where('code', '5100')->firstOrFail();
+        $loanReceivable = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $owner->tenant_id)->where('code', '1110')->firstOrFail();
+        $cashAccount = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $owner->tenant_id)->where('code', '1000')->firstOrFail();
+
+        $this->assertDatabaseHas('journal_entries', [
+            'journal_id' => $payrollJournal->id, 'coa_id' => $salaryExpense->id,
+            'debit' => '5000000.00', 'credit' => '0.00',
+        ]);
+        $this->assertDatabaseHas('journal_entries', [
+            'journal_id' => $payrollJournal->id, 'coa_id' => $loanReceivable->id,
+            'debit' => '0.00', 'credit' => '200000.00',
+        ]);
+        $this->assertDatabaseHas('journal_entries', [
+            'journal_id' => $payrollJournal->id, 'coa_id' => $cashAccount->id,
+            'debit' => '0.00', 'credit' => '4800000.00',
+        ]);
         $this->assertSame('4800000.00', $paidPayroll->net_salary);
         $this->assertSame('300000.00', $loan->fresh()->remaining_amount);
         $this->assertSame('active', $loan->fresh()->status);
