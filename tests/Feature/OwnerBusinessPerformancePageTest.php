@@ -27,7 +27,7 @@ class OwnerBusinessPerformancePageTest extends TestCase
         Filament::setCurrentPanel('owner');
 
         Livewire::test(BusinessPerformance::class)
-            ->assertSet('branchId', 'all')
+            ->assertSet('data.branchId', 'all')
             ->assertSee('Ringkasan performa operasional')
             ->assertSee('Performa outlet')
             ->assertSee('Outlet Tenant A')
