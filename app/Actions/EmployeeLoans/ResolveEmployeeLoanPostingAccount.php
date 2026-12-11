@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Actions\\EmployeeLoans;
+namespace App\Actions\EmployeeLoans;
 
-use App\\Models\\BankAccount;
-use App\\Models\\Branch;
-use App\\Models\\ChartOfAccount;
-use App\\Models\\User;
+use App\Models\BankAccount;
+use App\Models\Branch;
+use App\Models\ChartOfAccount;
+use App\Models\User;
 use DomainException;
 
 class ResolveEmployeeLoanPostingAccount
