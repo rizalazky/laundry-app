@@ -80,6 +80,12 @@ class SubscriptionInvoices extends Page implements HasTable
                     ->description(fn (SubscriptionInvoice $record): string => $record->plan_name_snapshot.' · '.str($record->billing_interval)->title())
                     ->searchable(query: fn (Builder $query, string $search): Builder => $query->where('plan_name_snapshot', 'like', '%'.$search.'%')),
 
+                TextColumn::make('period_start')
+                    ->label('Periode layanan')
+                    ->dateTime('d M Y')
+                    ->description(fn (SubscriptionInvoice $record): string => 's.d. '.$record->period_end?->format('d M Y'))
+                    ->sortable(),
+
                 TextColumn::make('total_amount')
                     ->label('Total')
                     ->alignEnd()

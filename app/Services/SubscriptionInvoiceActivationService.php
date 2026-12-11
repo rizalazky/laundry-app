@@ -23,6 +23,8 @@ class SubscriptionInvoiceActivationService
                 return 'not_paid';
             }
 
+            app(SubscriptionCheckoutService::class)->markInvoicePaid($lockedInvoice);
+
             if ($lockedInvoice->period_start->isFuture() && $lockedInvoice->type !== 'initial') {
                 return 'scheduled';
             }
@@ -43,6 +45,8 @@ class SubscriptionInvoiceActivationService
                 && ($lockedInvoice->type === 'upgrade'
                     || $subscription->current_period_start?->equalTo($lockedInvoice->period_start))
             ) {
+                app(SubscriptionCheckoutService::class)->markScheduledPlanChangeApplied($lockedInvoice);
+
                 return 'already_activated';
             }
 
@@ -130,6 +134,8 @@ class SubscriptionInvoiceActivationService
                     'period_end' => $lockedInvoice->period_end->toIso8601String(),
                 ],
             ]);
+
+            app(SubscriptionCheckoutService::class)->markScheduledPlanChangeApplied($lockedInvoice);
 
             return 'activated';
         });

@@ -148,6 +148,171 @@ class SubscriptionInvoiceService
         return $this->settleFreeInvoiceIfNeeded($invoice);
     }
 
+    /**
+     * Create an invoice from a previously reviewed checkout quote.
+     *
+     * The checkout service revalidates the quote while holding the subscription
+     * lock. This method persists the reviewed amount and service period exactly,
+     * instead of recalculating proration a few seconds later.
+     *
+     * @param array<string, mixed> $quote
+     */
+    public function createCheckoutInvoice(Tenant $tenant, Plan $targetPlan, array $quote): SubscriptionInvoice
+    {
+        $invoice = DB::transaction(function () use ($tenant, $targetPlan, $quote): SubscriptionInvoice {
+            $this->assertOwnerCanManage($tenant);
+
+            $subscription = Subscription::withoutGlobalScopes()
+                ->where('tenant_id', $tenant->getKey())
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $plan = Plan::query()
+                ->where('is_active', true)
+                ->findOrFail($targetPlan->getKey());
+
+            $billingInterval = (string) ($quote['billing_interval'] ?? '');
+            if (! in_array($billingInterval, ['monthly', 'yearly'], true)) {
+                throw ValidationException::withMessages([
+                    'billing_interval' => 'Periode tagihan harus bulanan atau tahunan.',
+                ]);
+            }
+
+            $unitPrice = $billingInterval === 'yearly' ? $plan->yearly_price : $plan->monthly_price;
+            if (
+                $unitPrice === null
+                || (string) $unitPrice !== (string) ($quote['unit_price'] ?? null)
+                || $plan->currency !== (string) ($quote['currency'] ?? '')
+                || $plan->code !== (string) ($quote['plan_code'] ?? '')
+                || $plan->name !== (string) ($quote['plan_name'] ?? '')
+            ) {
+                throw ValidationException::withMessages([
+                    'checkout' => 'Harga paket berubah. Silakan tinjau kembali ringkasan pembelian.',
+                ]);
+            }
+
+            $type = (string) ($quote['change_type'] ?? '');
+            if (! in_array($type, ['initial', 'upgrade', 'renewal'], true)) {
+                throw ValidationException::withMessages([
+                    'checkout' => 'Jenis perubahan paket tidak valid untuk pembuatan invoice.',
+                ]);
+            }
+
+            $periodStart = Carbon::parse((string) ($quote['period_start'] ?? ''));
+            $periodEnd = Carbon::parse((string) ($quote['period_end'] ?? ''));
+            $amount = BigDecimal::of((string) ($quote['amount_due_now'] ?? '0'));
+
+            if (! $periodEnd->isAfter($periodStart) || $amount->isLessThan(0)) {
+                throw ValidationException::withMessages([
+                    'checkout' => 'Snapshot periode atau nominal checkout tidak valid.',
+                ]);
+            }
+
+            if ($type === 'initial') {
+                if ($subscription->current_period_start !== null || $subscription->current_period_end !== null) {
+                    throw ValidationException::withMessages([
+                        'subscription' => 'Pembelian awal hanya tersedia sebelum periode berbayar pertama dimulai.',
+                    ]);
+                }
+
+                if (! $amount->isEqualTo(BigDecimal::of($unitPrice))) {
+                    throw ValidationException::withMessages([
+                        'checkout' => 'Nominal pembelian awal berubah. Silakan tinjau kembali ringkasan.',
+                    ]);
+                }
+            } elseif ($type === 'upgrade') {
+                if (
+                    $subscription->current_period_start === null
+                    || $subscription->current_period_end === null
+                    || ! $subscription->current_period_end->isFuture()
+                    || ! $subscription->current_period_end->equalTo($periodEnd)
+                    || (int) $subscription->plan_id !== (int) ($quote['current_plan_id'] ?? 0)
+                ) {
+                    throw ValidationException::withMessages([
+                        'checkout' => 'Periode atau paket aktif berubah. Silakan tinjau kembali ringkasan.',
+                    ]);
+                }
+
+                $currentPlan = Plan::query()->findOrFail($subscription->plan_id);
+                $currentPrice = $billingInterval === 'yearly' ? $currentPlan->yearly_price : $currentPlan->monthly_price;
+
+                if (
+                    $currentPrice === null
+                    || (string) $currentPrice !== (string) ($quote['current_unit_price'] ?? null)
+                    || BigDecimal::of($unitPrice)->isLessThanOrEqualTo(BigDecimal::of($currentPrice))
+                ) {
+                    throw ValidationException::withMessages([
+                        'checkout' => 'Harga paket aktif atau tujuan berubah. Silakan tinjau kembali ringkasan.',
+                    ]);
+                }
+
+                $quotedAt = Carbon::parse((string) ($quote['quoted_at'] ?? ''));
+                $totalSeconds = max(1, (int) $subscription->current_period_start->diffInSeconds($subscription->current_period_end));
+                $remainingSeconds = max(0, (int) $quotedAt->diffInSeconds($subscription->current_period_end, false));
+
+                if (
+                    $totalSeconds !== (int) ($quote['total_period_seconds'] ?? 0)
+                    || $remainingSeconds !== (int) ($quote['remaining_seconds'] ?? 0)
+                ) {
+                    throw ValidationException::withMessages([
+                        'checkout' => 'Sisa periode berubah. Silakan tinjau kembali ringkasan prorata.',
+                    ]);
+                }
+
+                $expectedAmount = BigDecimal::of($unitPrice)
+                    ->minus(BigDecimal::of($currentPrice))
+                    ->multipliedBy((string) $remainingSeconds)
+                    ->dividedBy((string) $totalSeconds, 0, RoundingMode::HalfUp)
+                    ->toScale(2);
+
+                if (! $expectedAmount->isEqualTo($amount)) {
+                    throw ValidationException::withMessages([
+                        'checkout' => 'Nominal prorata berubah. Silakan tinjau kembali ringkasan.',
+                    ]);
+                }
+            } else {
+                if ($subscription->current_period_end !== null && $subscription->current_period_end->isFuture()) {
+                    if (
+                        ! $periodStart->equalTo($subscription->current_period_end)
+                        || (int) $subscription->plan_id !== (int) ($quote['current_plan_id'] ?? 0)
+                    ) {
+                        throw ValidationException::withMessages([
+                            'checkout' => 'Periode atau paket aktif berubah. Silakan tinjau kembali ringkasan.',
+                        ]);
+                    }
+
+                    $currentPlan = Plan::query()->findOrFail($subscription->plan_id);
+                    $currentPrice = $billingInterval === 'yearly' ? $currentPlan->yearly_price : $currentPlan->monthly_price;
+
+                    if ($currentPrice === null || ! BigDecimal::of($unitPrice)->isEqualTo(BigDecimal::of($currentPrice))) {
+                        throw ValidationException::withMessages([
+                            'checkout' => 'Harga paket berubah. Silakan tinjau kembali ringkasan.',
+                        ]);
+                    }
+                }
+
+                if (! $amount->isEqualTo(BigDecimal::of($unitPrice))) {
+                    throw ValidationException::withMessages([
+                        'checkout' => 'Nominal perpanjangan berubah. Silakan tinjau kembali ringkasan.',
+                    ]);
+                }
+            }
+
+            return $this->createPurchasedPlanInvoice(
+                $tenant,
+                $subscription,
+                $plan,
+                $type,
+                $billingInterval,
+                $periodStart,
+                $periodEnd,
+                (string) $amount,
+            );
+        });
+
+        return $this->settleFreeInvoiceIfNeeded($invoice);
+    }
+
     private function createPurchasedPlanInvoice(
         Tenant $tenant,
         Subscription $subscription,
