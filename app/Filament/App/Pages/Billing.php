@@ -35,7 +35,7 @@ class Billing extends Page implements HasTable
 
     protected static ?int $navigationSort = 90;
 
-    protected function getHeading(): ?string
+    public function getHeading(): ?string
     {
         return null;
     }
