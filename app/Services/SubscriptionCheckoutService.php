@@ -241,6 +241,10 @@ class SubscriptionCheckoutService
             ]);
         }
 
+    }
+
+    public function markScheduledPlanChangeApplied(SubscriptionInvoice $invoice): void
+    {
         ScheduledSubscriptionPlanChange::query()
             ->where('invoice_id', $invoice->getKey())
             ->where('status', 'invoice_created')
@@ -318,8 +322,7 @@ class SubscriptionCheckoutService
                         if ($existing !== null) {
                             $scheduled->forceFill([
                                 'invoice_id' => $existing->getKey(),
-                                'status' => $existing->status === 'paid' ? 'applied' : 'invoice_created',
-                                'applied_at' => $existing->status === 'paid' ? now() : null,
+                                'status' => 'invoice_created',
                             ])->save();
 
                             return false;
