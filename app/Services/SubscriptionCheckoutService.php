@@ -122,9 +122,7 @@ class SubscriptionCheckoutService
                 $session->forceFill(['status' => 'expired'])->save();
                 $this->recordEvent($session, 'checkout_expired', $from, 'expired');
 
-                throw ValidationException::withMessages([
-                    'checkout' => 'Sesi checkout sudah kedaluwarsa. Silakan mulai kembali.',
-                ]);
+                return $session->refresh();
             }
 
             $subscription = Subscription::withoutGlobalScopes()
