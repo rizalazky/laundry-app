@@ -137,6 +137,7 @@ class SubscriptionCheckoutService
 
             if (! $this->sameQuote($session->quote_snapshot, $freshQuote)) {
                 $from = $session->status;
+                $previousQuote = $session->quote_snapshot;
                 $session->forceFill([
                     'quote_snapshot' => $freshQuote,
                     'change_type' => $freshQuote['change_type'],
@@ -144,7 +145,7 @@ class SubscriptionCheckoutService
                     'last_activity_at' => now(),
                 ])->save();
                 $this->recordEvent($session, 'quote_revalidated', $from, 'quote_changed', [
-                    'previous_quote' => $session->getOriginal('quote_snapshot'),
+                    'previous_quote' => $previousQuote,
                     'updated_quote' => $freshQuote,
                 ]);
 
