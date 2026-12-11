@@ -28,6 +28,7 @@ use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class PayrollTest extends TestCase
@@ -41,7 +42,7 @@ class PayrollTest extends TestCase
 
         $this->addCommission($tenant, $employee, '250000.00');
         $this->addCommission($tenant, $employee, '125000.00');
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00', null, $this->postingAccountId($owner));
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00', null, $this->postingAccountId($owner), $this->idempotencyKey());
 
         $payroll = app(CreatePayroll::class)->handle(
             $owner,
@@ -68,7 +69,7 @@ class PayrollTest extends TestCase
         [, $owner, $employee] = $this->context();
         $this->actingAs($owner);
 
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00', null, $this->postingAccountId($owner));
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00', null, $this->postingAccountId($owner), $this->idempotencyKey());
         $payroll = app(CreatePayroll::class)->handle(
             $owner,
             (int) $employee->getKey(),
@@ -138,6 +139,7 @@ class PayrollTest extends TestCase
             '500000.00',
             null,
             $this->postingAccountId($owner),
+            $this->idempotencyKey(),
         );
 
         $payroll = app(CreatePayroll::class)->handle(
@@ -224,7 +226,7 @@ class PayrollTest extends TestCase
         [, $owner, $employee] = $this->context();
         $this->actingAs($owner);
 
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '100000.00', null, $this->postingAccountId($owner));
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '100000.00', null, $this->postingAccountId($owner), $this->idempotencyKey());
 
         app(CreatePayroll::class)->handle(
             $owner,
@@ -253,7 +255,7 @@ class PayrollTest extends TestCase
     {
         [, $owner, $employee] = $this->context(baseSalary: '100000.00');
         $this->actingAs($owner);
-        app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '150000.00', null, $this->postingAccountId($owner));
+        app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '150000.00', null, $this->postingAccountId($owner), $this->idempotencyKey());
 
         try {
             app(CreatePayroll::class)->handle(
@@ -273,7 +275,7 @@ class PayrollTest extends TestCase
         [, $owner, $employee] = $this->context();
         $this->actingAs($owner);
 
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00', null, $this->postingAccountId($owner));
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00', null, $this->postingAccountId($owner), $this->idempotencyKey());
         $payroll = app(CreatePayroll::class)->handle(
             $owner,
             (int) $employee->getKey(),
@@ -281,7 +283,7 @@ class PayrollTest extends TestCase
             '300000.00',
         );
 
-        app(RecordEmployeeLoanRepayment::class)->handle($owner, (int) $loan->getKey(), '250000.00', null, null, $this->postingAccountId($owner));
+        app(RecordEmployeeLoanRepayment::class)->handle($owner, (int) $loan->getKey(), '250000.00', null, null, $this->postingAccountId($owner), $this->idempotencyKey());
 
         try {
             app(MarkPayrollPaid::class)->handle($owner, (int) $payroll->getKey(), $this->postingAccountId($owner));
@@ -433,7 +435,7 @@ class PayrollTest extends TestCase
         [$tenant, $owner, $employee] = $this->context();
         $this->actingAs($owner);
 
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00', null, $this->postingAccountId($owner));
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00', null, $this->postingAccountId($owner), $this->idempotencyKey());
         $payroll = app(CreatePayroll::class)->handle($owner, (int) $employee->getKey(), now()->format('Y-m'), '200000.00');
         $tenant->forceFill(['subscription_ends_at' => now()->subDay()])->save();
 
@@ -445,6 +447,11 @@ class PayrollTest extends TestCase
             $this->assertSame('500000.00', $loan->fresh()->remaining_amount);
             $this->assertDatabaseCount('employee_loan_repayments', 0);
         }
+    }
+
+    private function idempotencyKey(): string
+    {
+        return (string) Str::uuid();
     }
 
     private function postingAccountId(User $actor): int
