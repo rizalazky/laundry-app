@@ -72,6 +72,7 @@ class EmployeeLoanTest extends TestCase
             '1000.00',
             null,
             (int) $workshopCash->getKey(),
+            $this->idempotencyKey(),
         );
 
         $disbursementJournal = Journal::query()
