@@ -132,6 +132,8 @@ class EnsureDefaultChartOfAccounts
             $groupIds[$group['code']] = (int) $storedGroup->id;
         }
 
+        $this->ensureEmployeeLoanReceivableAccount($tenantId, $groupIds['G140'], $now);
+
         foreach (self::ACCOUNT_GROUPS as $accountCode => $groupCode) {
             $accountId = DB::table('chart_of_accounts')
                 ->where('tenant_id', $tenantId)
@@ -145,6 +147,48 @@ class EnsureDefaultChartOfAccounts
                     ->whereNull('parent_id')
                     ->update(['parent_id' => $groupIds[$groupCode], 'updated_at' => $now]);
             }
+        }
+    }
+
+    private function ensureEmployeeLoanReceivableAccount(int $tenantId, int $parentId, mixed $now): void
+    {
+        $attributes = [
+            'tenant_id' => $tenantId,
+            'branch_id' => null,
+            'parent_id' => $parentId,
+            'code' => '1110',
+            'name' => 'Piutang Kasbon Karyawan',
+            'account_type' => 'asset',
+            'is_group' => false,
+            'is_system' => true,
+            'is_active' => true,
+        ];
+
+        DB::table('chart_of_accounts')->insertOrIgnore([
+            ...$attributes,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $account = DB::table('chart_of_accounts')
+            ->where('tenant_id', $tenantId)
+            ->where('code', '1110')
+            ->first();
+
+        $isValid = $account !== null
+            && $account->branch_id === null
+            && (int) $account->parent_id === $parentId
+            && $account->name === $attributes['name']
+            && $account->account_type === $attributes['account_type']
+            && ! (bool) $account->is_group
+            && (bool) $account->is_system
+            && (bool) $account->is_active;
+
+        if (! $isValid) {
+            throw new DomainException(
+                'Kode COA 1110 telah digunakan atau konfigurasinya tidak sesuai. '
+                .'Periksa akun Piutang Kasbon Karyawan pada tenant ini sebelum melanjutkan.',
+            );
         }
     }
 }
