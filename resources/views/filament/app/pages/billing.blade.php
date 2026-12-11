@@ -115,9 +115,9 @@
             @if ($subscription && $subscription->current_period_start === null && $subscription->current_period_end === null)
                 <div class="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
                     <x-filament::button
-                        wire:click="createInvoice"
+                        wire:click="startInitialCheckout"
                         wire:loading.attr="disabled"
-                        wire:target="createInvoice"
+                        wire:target="startInitialCheckout"
                         icon="heroicon-m-arrow-right"
                     >
                         Lanjutkan ke review pembelian
