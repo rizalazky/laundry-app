@@ -63,7 +63,7 @@
         </x-filament::section>
 
         <x-filament::section>
-            {{ $this->form }}
+            {{ $this->filtersForm }}
         </x-filament::section>
 
         @if ($hasError)
