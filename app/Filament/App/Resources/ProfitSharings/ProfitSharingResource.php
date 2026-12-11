@@ -32,6 +32,22 @@ class ProfitSharingResource extends Resource
             && $user->tenant_id !== null && $user->hasPermissionTo('investors.view');
     }
 
+    public static function canManage(): bool
+    {
+        $user = Auth::user();
+        $tenant = $user?->tenant_id === null
+            ? null
+            : \\App\\Models\\Tenant::query()->find($user->tenant_id);
+
+        return $user !== null
+            && $user->is_active
+            && $user->role === 'tenant_owner'
+            && $user->tenant_id !== null
+            && $user->hasPermissionTo('investors.manage')
+            && $tenant !== null
+            && app(\\App\\Services\\EntitlementService::class)->canWrite($tenant);
+    }
+
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
@@ -64,9 +80,8 @@ class ProfitSharingResource extends Resource
                 ->label('Bayar')
                 ->icon('heroicon-o-banknotes')
                 ->color('success')
-                ->visible(fn (ProfitSharing $record): bool => $record->status === ProfitSharing::STATUS_DRAFT
-                    && Auth::user()?->role === 'tenant_owner'
-                    && (Auth::user()?->hasPermissionTo('investors.manage') ?? false))
+                ->visible(fn (ProfitSharing $record): bool => static::canManage()
+                    && $record->status === ProfitSharing::STATUS_DRAFT)
                 ->form([
                     \Filament\Forms\Components\Select::make('payment_account_code')
                         ->label('Bayar Dari')
