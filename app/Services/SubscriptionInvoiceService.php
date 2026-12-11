@@ -264,8 +264,17 @@ class SubscriptionInvoiceService
                     ->multipliedBy((string) $remainingSeconds)
                     ->dividedBy((string) $totalSeconds, 0, RoundingMode::HalfUp)
                     ->toScale(2);
+                $expectedProrateCredit = BigDecimal::of($currentPrice)
+                    ->multipliedBy((string) $remainingSeconds)
+                    ->dividedBy((string) $totalSeconds, 0, RoundingMode::HalfUp)
+                    ->toScale(2);
+                $expectedProratedSubtotal = $expectedAmount->plus($expectedProrateCredit)->toScale(2);
 
-                if (! $expectedAmount->isEqualTo($amount)) {
+                if (
+                    ! $expectedAmount->isEqualTo($amount)
+                    || ! $expectedProrateCredit->isEqualTo((string) ($quote['prorate_credit'] ?? ''))
+                    || ! $expectedProratedSubtotal->isEqualTo((string) ($quote['prorated_subtotal'] ?? ''))
+                ) {
                     throw ValidationException::withMessages([
                         'checkout' => 'Nominal prorata berubah. Silakan tinjau kembali ringkasan.',
                     ]);
