@@ -1478,6 +1478,27 @@ class PointOfSaleTest extends TestCase
 
 
 
+    public function test_cart_item_instructions_are_edited_through_the_filament_service_schema(): void
+    {
+        $this->actAsCashier();
+
+        $component = Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id);
+
+        $lineKey = array_key_first($component->instance()->cart);
+
+        $component
+            ->assertSee('Tambah instruksi')
+            ->call('editCartLine', $lineKey)
+            ->set('serviceEditorData.notes', 'Pisahkan pakaian putih')
+            ->call('saveServiceToCart')
+            ->assertHasNoErrors()
+            ->assertSee('Pisahkan pakaian putih')
+            ->assertSee('Ubah instruksi');
+    }
+
+
     public function test_pos_is_available_to_cashiers_with_order_create_permission_but_not_to_production_operators(): void
     {
         $cashier = $this->cashier();
