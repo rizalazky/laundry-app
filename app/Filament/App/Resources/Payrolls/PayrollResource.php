@@ -2,6 +2,9 @@
 
 namespace App\Filament\App\Resources\Payrolls;
 
+use App\Filament\App\Support\EmployeeLoanPostingAccountOptions;
+use Filament\Forms\Components\Select;
+
 use App\Filament\App\Resources\Payrolls\Pages\ListPayrolls;
 use App\Models\Payroll;
 use App\Models\User;
@@ -84,7 +87,7 @@ class PayrollResource extends Resource
 
         $query = parent::getEloquentQuery()
             ->where('tenant_id', $actor?->tenant_id)
-            ->with(['employee', 'creator', 'loanRepayments']);
+            ->with(['employee', 'creator', 'paymentAccount', 'loanRepayments']);
 
         if ($actor?->role === 'branch_manager') {
             $managedBranchIds = $actor->branches()
@@ -114,6 +117,7 @@ class PayrollResource extends Resource
                 TextColumn::make('base_salary')->label('Gaji Pokok')->money('IDR', locale: 'id'),
                 TextColumn::make('commission_total')->label('Total Komisi')->money('IDR', locale: 'id'),
                 TextColumn::make('loan_deduction')->label('Potongan Kasbon')->money('IDR', locale: 'id'),
+                TextColumn::make('paymentAccount.code')->label('Akun Pembayaran')->placeholder('—'),
                 TextColumn::make('net_salary')->label('Gaji Bersih')->money('IDR', locale: 'id')->weight('bold'),
                 TextColumn::make('status')
                     ->label('Status')
@@ -129,9 +133,17 @@ class PayrollResource extends Resource
                     ->color('success')
                     ->visible(fn (Payroll $record): bool => static::canManage() && $record->status === 'draft')
                     ->requiresConfirmation()
-                    ->action(function (Payroll $record): void {
+                    ->schema([
+                        Select::make('payment_coa_id')
+                            ->label('Akun Pembayaran Gaji')
+                            ->options(fn (): array => EmployeeLoanPostingAccountOptions::forActor(Auth::user()))
+                            ->searchable()
+                            ->required(fn (Payroll $record): bool => (float) $record->net_salary > 0)
+                            ->helperText('Pilih rekening/kas yang benar-benar digunakan untuk membayar gaji bersih.'),
+                    ])
+                    ->action(function (Payroll $record, array $data): void {
                         try {
-                            app(\App\Actions\Payroll\MarkPayrollPaid::class)->handle(Auth::user(), (int) $record->getKey());
+                            app(\App\Actions\Payroll\MarkPayrollPaid::class)->handle(Auth::user(), (int) $record->getKey(), filled($data['payment_coa_id'] ?? null) ? (int) $data['payment_coa_id'] : null);
 
                             \Filament\Notifications\Notification::make()
                                 ->title('Payroll berhasil ditandai dibayar.')

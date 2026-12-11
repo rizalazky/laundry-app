@@ -2,6 +2,11 @@
 
 namespace App\Filament\App\Resources\EmployeeLoans;
 
+use App\Filament\App\Support\EmployeeLoanPostingAccountOptions;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Hidden;
+use Illuminate\Support\Str;
+
 use App\Filament\Forms\Components\IdrInput;
 use App\Actions\EmployeeLoans\RecordEmployeeLoanRepayment;
 use App\Filament\App\Resources\EmployeeLoans\Pages\ListEmployeeLoans;
@@ -91,7 +96,7 @@ class EmployeeLoanResource extends Resource
 
         $query = parent::getEloquentQuery()
             ->where('tenant_id', $actor?->tenant_id)
-            ->with(['user', 'creator', 'repayments.recorder'])
+            ->with(['user', 'creator', 'fundingAccount', 'repayments.recorder', 'repayments.receivingAccount'])
             ->withCount('repayments');
 
         if ($actor?->role === 'branch_manager') {
@@ -123,6 +128,10 @@ class EmployeeLoanResource extends Resource
                     ->searchable()
                     ->sortable(),
 
+                TextColumn::make('fundingAccount.code')
+                    ->label('Akun Sumber Dana')
+                    ->placeholder('—'),
+
                 TextColumn::make('amount')
                     ->label('Nominal Kasbon')
                     ->formatStateUsing(fn ($state): string => 'Rp '.number_format((float) $state, 2, ',', '.'))
@@ -132,6 +141,11 @@ class EmployeeLoanResource extends Resource
                     ->label('Sisa Kasbon')
                     ->formatStateUsing(fn ($state): string => 'Rp '.number_format((float) $state, 2, ',', '.'))
                     ->sortable(),
+
+                TextColumn::make('repayments.receivingAccount.code')
+                    ->label('Akun Penerima Cicilan')
+                    ->listWithLineBreaks()
+                    ->limitList(3),
 
                 TextColumn::make('repayments_count')
                     ->label('Jumlah Cicilan'),
@@ -166,6 +180,8 @@ class EmployeeLoanResource extends Resource
                     ->color('success')
                     ->visible(fn (EmployeeLoan $record): bool => static::canManage() && $record->status === 'active')
                     ->schema([
+                        Hidden::make('idempotency_key')->default(fn (): string => (string) Str::uuid())->required(),
+
                         IdrInput::make('amount')
                             ->label('Nominal Pembayaran')
                             ->rule('numeric')
@@ -173,6 +189,13 @@ class EmployeeLoanResource extends Resource
                             ->maxValue(9999999999999.99)
                             ->prefix('Rp')
                             ->required(),
+
+                        Select::make('receiving_coa_id')
+                            ->label('Akun Penerima Cicilan')
+                            ->options(fn (): array => EmployeeLoanPostingAccountOptions::forActor(Auth::user()))
+                            ->searchable()
+                            ->required()
+                            ->helperText('Pilih kas cabang atau rekening bank tempat cicilan diterima.'),
 
                         DateTimePicker::make('paid_at')
                             ->label('Tanggal Pembayaran')
@@ -191,6 +214,8 @@ class EmployeeLoanResource extends Resource
                                 $data['amount'],
                                 Carbon::parse($data['paid_at']),
                                 $data['notes'] ?? null,
+                                (int) $data['receiving_coa_id'],
+                                (string) $data['idempotency_key'],
                             );
 
                             Notification::make()

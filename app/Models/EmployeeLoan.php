@@ -16,6 +16,9 @@ class EmployeeLoan extends Model
         'tenant_id',
         'user_id',
         'created_by',
+        'funding_coa_id',
+        'idempotency_key',
+        'payload_hash',
         'amount',
         'remaining_amount',
         'status',
@@ -30,6 +33,11 @@ class EmployeeLoan extends Model
             'remaining_amount' => 'decimal:2',
             'issued_at' => 'datetime',
         ];
+    }
+
+    public function fundingAccount(): BelongsTo
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'funding_coa_id');
     }
 
     public function user(): BelongsTo

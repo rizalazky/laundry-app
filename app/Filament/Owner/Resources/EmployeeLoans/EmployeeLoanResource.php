@@ -38,7 +38,7 @@ class EmployeeLoanResource extends Resource
     {
         return parent::getEloquentQuery()
             ->where('tenant_id', Auth::user()?->tenant_id)
-            ->with(['user', 'creator', 'repayments.recorder'])
+            ->with(['user', 'creator', 'fundingAccount', 'repayments.recorder', 'repayments.receivingAccount'])
             ->withCount('repayments');
     }
 

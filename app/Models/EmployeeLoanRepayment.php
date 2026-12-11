@@ -16,6 +16,9 @@ class EmployeeLoanRepayment extends Model
         'employee_loan_id',
         'payroll_id',
         'recorded_by',
+        'receiving_coa_id',
+        'idempotency_key',
+        'payload_hash',
         'amount',
         'paid_at',
         'notes',
@@ -27,6 +30,11 @@ class EmployeeLoanRepayment extends Model
             'amount' => 'decimal:2',
             'paid_at' => 'datetime',
         ];
+    }
+
+    public function receivingAccount(): BelongsTo
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'receiving_coa_id');
     }
 
     public function employeeLoan(): BelongsTo

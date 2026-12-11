@@ -21,6 +21,7 @@ class Payroll extends Model
         'commission_total',
         'loan_deduction',
         'net_salary',
+        'payment_coa_id',
         'status',
         'paid_at',
     ];
@@ -34,6 +35,11 @@ class Payroll extends Model
             'net_salary' => 'decimal:2',
             'paid_at' => 'datetime',
         ];
+    }
+
+    public function paymentAccount(): BelongsTo
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'payment_coa_id');
     }
 
     public function employee(): BelongsTo

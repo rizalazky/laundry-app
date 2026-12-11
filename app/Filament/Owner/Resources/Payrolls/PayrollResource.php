@@ -38,7 +38,7 @@ class PayrollResource extends Resource
     {
         return parent::getEloquentQuery()
             ->where('tenant_id', Auth::user()?->tenant_id)
-            ->with(['employee', 'creator', 'loanRepayments']);
+            ->with(['employee', 'creator', 'paymentAccount', 'loanRepayments']);
     }
 
     public static function form(Schema $schema): Schema

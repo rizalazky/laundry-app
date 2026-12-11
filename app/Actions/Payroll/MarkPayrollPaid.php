@@ -2,6 +2,8 @@
 
 namespace App\Actions\Payroll;
 
+use App\Actions\EmployeeLoans\PostEmployeeLoanJournal;
+use App\Actions\EmployeeLoans\ResolveEmployeeLoanPostingAccount;
 use App\Models\EmployeeLoan;
 use App\Models\EmployeeLoanRepayment;
 use App\Models\Payroll;
@@ -11,11 +13,15 @@ use Illuminate\Support\Facades\DB;
 
 class MarkPayrollPaid
 {
-    public function __construct(private PayrollAuthorization $authorization) {}
+    public function __construct(
+        private PayrollAuthorization $authorization,
+        private ResolveEmployeeLoanPostingAccount $resolvePostingAccount,
+        private PostEmployeeLoanJournal $postJournal,
+    ) {}
 
-    public function handle(User $actor, int $payrollId): Payroll
+    public function handle(User $actor, int $payrollId, ?int $paymentAccountId = null): Payroll
     {
-        return DB::transaction(function () use ($actor, $payrollId): Payroll {
+        return DB::transaction(function () use ($actor, $payrollId, $paymentAccountId): Payroll {
             $actor = $this->authorization->authorizeManager($actor);
 
             $payroll = Payroll::query()
@@ -33,6 +39,23 @@ class MarkPayrollPaid
 
             if ($payroll->status !== 'draft') {
                 throw new DomainException('Hanya payroll draft yang dapat ditandai sudah dibayar.');
+            }
+
+            $grossSalary = $this->toCents($payroll->base_salary) + $this->toCents($payroll->commission_total);
+            $netSalary = $this->toCents($payroll->net_salary);
+
+            if ($grossSalary <= 0) {
+                throw new DomainException('Payroll dengan gaji bruto nol tidak dapat ditandai dibayar.');
+            }
+
+            $paymentAccount = null;
+
+            if ($netSalary > 0) {
+                if ($paymentAccountId === null) {
+                    throw new DomainException('Pilih akun kas/bank untuk pembayaran gaji bersih.');
+                }
+
+                $paymentAccount = $this->resolvePostingAccount->handle($actor, $paymentAccountId);
             }
 
             $remainingDeduction = $this->toCents($payroll->loan_deduction);
@@ -85,10 +108,13 @@ class MarkPayrollPaid
             $payroll->forceFill([
                 'status' => 'paid',
                 'paid_at' => now(),
+                'payment_coa_id' => $paymentAccount?->getKey(),
             ])->save();
 
+            $this->postJournal->payroll($actor, $payroll, $paymentAccount);
+
             return $payroll->fresh(['employee', 'loanRepayments']);
-        });
+        }, 3);
     }
 
     private function toCents(string|int|float $amount): int
