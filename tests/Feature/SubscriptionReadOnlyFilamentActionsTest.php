@@ -75,7 +75,6 @@ class SubscriptionReadOnlyFilamentActionsTest extends TestCase
             'monthly_base_salary' => '5000000.00',
         ]);
 
-        $owner->branches()->attach($branch);
         $employee->branches()->attach($branch);
 
         $this->grantPermission($tenant, 'tenant_owner', 'payroll.view');
