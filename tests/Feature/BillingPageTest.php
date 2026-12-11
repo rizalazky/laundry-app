@@ -29,7 +29,7 @@ class BillingPageTest extends TestCase
             ->set('billingInterval', 'monthly')
             ->call('startCheckout', $plan->id)
             ->assertHasNoErrors()
-            ->assertSee('Review pembelian')
+            ->assertSee('Konfirmasi Langganan')
             ->call('confirmCheckout')
             ->assertHasNoErrors();
 
@@ -62,7 +62,7 @@ class BillingPageTest extends TestCase
             ->call('startCheckout', $selectedPlan->id)
             ->assertHasNoErrors()
             ->assertSee('Upgrade plan')
-            ->assertSee('Review pembelian')
+            ->assertSee('Konfirmasi Langganan')
             ->call('confirmCheckout')
             ->assertHasNoErrors();
 
