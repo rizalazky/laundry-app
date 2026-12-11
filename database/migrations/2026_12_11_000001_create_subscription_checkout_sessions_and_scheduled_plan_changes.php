@@ -23,7 +23,7 @@ return new class extends Migration {
             $table->timestamps();
 
             $table->index(['subscription_id', 'status', 'effective_at'], 'scheduled_plan_change_due_idx');
-            $table->index(['tenant_id', 'status']);
+            $table->index(['tenant_id', 'status'], 'scheduled_plan_tenant_status_idx');
         });
 
         Schema::create('subscription_checkout_sessions', function (Blueprint $table): void {
@@ -49,7 +49,7 @@ return new class extends Migration {
 
             $table->index(['tenant_id', 'status', 'created_at'], 'checkout_tenant_status_created_idx');
             $table->index(['status', 'expires_at'], 'checkout_status_expiry_idx');
-            $table->index(['subscription_id', 'created_at']);
+            $table->index(['subscription_id', 'created_at'], 'checkout_sessions_subscription_created_idx');
         });
 
         Schema::create('subscription_checkout_events', function (Blueprint $table): void {
@@ -64,8 +64,8 @@ return new class extends Migration {
             $table->timestamp('occurred_at');
             $table->timestamps();
 
-            $table->index(['checkout_session_id', 'occurred_at']);
-            $table->index(['tenant_id', 'event_type', 'occurred_at']);
+            $table->index(['checkout_session_id', 'occurred_at'], 'checkout_events_session_occurred_idx');
+            $table->index(['tenant_id', 'event_type', 'occurred_at'], 'checkout_events_tenant_type_occurred_idx');
         });
     }
 
