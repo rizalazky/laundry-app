@@ -31,7 +31,7 @@ class ListEmployeeLoans extends ListRecords
             Action::make('grantLoan')
                 ->label('Buat Kasbon')
                 ->icon('heroicon-o-plus')
-                ->visible(fn (): bool => EmployeeLoanResource::canAccess() && Auth::user()?->hasPermissionTo('staff.manage'))
+                ->visible(fn (): bool => \App\Filament\App\Resources\EmployeeLoans\EmployeeLoanResource::canManage())
                 ->schema([
                     Select::make('user_id')
                         ->label('Karyawan')

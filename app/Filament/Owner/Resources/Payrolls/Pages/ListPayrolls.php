@@ -22,7 +22,7 @@ class ListPayrolls extends ListRecords
             Action::make('createPayroll')
                 ->label('Buat Payroll')
                 ->icon('heroicon-o-plus')
-                ->visible(fn (): bool => PayrollResource::canAccess() && Auth::user()?->hasPermissionTo('payroll.manage'))
+                ->visible(fn (): bool => \App\Filament\App\Resources\Payrolls\PayrollResource::canManage())
                 ->schema([
                     Select::make('user_id')
                         ->label('Karyawan')
