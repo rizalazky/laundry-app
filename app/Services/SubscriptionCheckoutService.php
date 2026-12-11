@@ -40,6 +40,17 @@ class SubscriptionCheckoutService
                 ->firstOrFail();
             $plan = Plan::query()->where('is_active', true)->findOrFail($planId);
 
+            $scheduledChangeExists = ScheduledSubscriptionPlanChange::query()
+                ->where('subscription_id', $subscription->getKey())
+                ->where('status', 'scheduled')
+                ->exists();
+
+            if ($scheduledChangeExists) {
+                throw ValidationException::withMessages([
+                    'checkout' => 'Masih ada perubahan paket terjadwal. Batalkan jadwal tersebut sebelum memulai checkout baru.',
+                ]);
+            }
+
             $activeSession = SubscriptionCheckoutSession::query()
                 ->where('tenant_id', $tenant->getKey())
                 ->whereIn('status', ['review', 'quote_changed'])
@@ -143,6 +154,24 @@ class SubscriptionCheckoutService
             }
 
             if ($freshQuote['change_type'] === 'downgrade') {
+                $openInvoiceExists = SubscriptionInvoice::withoutGlobalScopes()
+                    ->where('subscription_id', $subscription->getKey())
+                    ->whereIn('status', ['issued', 'pending'])
+                    ->exists();
+
+                $paidFuturePurchaseExists = SubscriptionInvoice::withoutGlobalScopes()
+                    ->where('subscription_id', $subscription->getKey())
+                    ->where('status', 'paid')
+                    ->where('period_start', '>', now())
+                    ->where('period_end', '>', now())
+                    ->exists();
+
+                if ($openInvoiceExists || $paidFuturePurchaseExists) {
+                    throw ValidationException::withMessages([
+                        'checkout' => 'Selesaikan pembelian paket yang masih berjalan sebelum menjadwalkan downgrade.',
+                    ]);
+                }
+
                 $existing = ScheduledSubscriptionPlanChange::query()
                     ->where('subscription_id', $subscription->getKey())
                     ->where('status', 'scheduled')
@@ -466,6 +495,23 @@ class SubscriptionCheckoutService
 
         if ($periodStart !== null && $periodEnd !== null && $periodEnd->isFuture()) {
             $currentPrice = $billingInterval === 'yearly' ? $currentPlan?->yearly_price : $currentPlan?->monthly_price;
+
+            $activeInvoice = SubscriptionInvoice::withoutGlobalScopes()
+                ->where('subscription_id', $subscription->getKey())
+                ->where('status', 'paid')
+                ->where('plan_id', $subscription->plan_id)
+                ->where('period_start', '<=', $asOf)
+                ->where('period_end', '>=', $asOf)
+                ->latest('id')
+                ->first();
+
+            $activeInterval = $activeInvoice?->billing_interval ?? $billingInterval;
+
+            if ($activeInterval !== $billingInterval) {
+                throw ValidationException::withMessages([
+                    'billing_interval' => 'Perubahan paket harus menggunakan periode tagihan yang sama dengan paket aktif.',
+                ]);
+            }
 
             if ($currentPrice === null) {
                 throw ValidationException::withMessages([
