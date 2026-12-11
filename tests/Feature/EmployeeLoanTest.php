@@ -34,6 +34,7 @@ class EmployeeLoanTest extends TestCase
         $this->assertSame('1000.00', $loan->amount);
         $this->assertSame('1000.00', $loan->remaining_amount);
         $this->assertSame('active', $loan->status);
+        $this->assertDatabaseHas('journals', ['reference_type' => 'employee_loan', 'reference_id' => $loan->id]);
 
         $firstRepayment = app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '250.00', null, null, $this->postingAccountId($owner));
         $loan->refresh();
@@ -42,6 +43,7 @@ class EmployeeLoanTest extends TestCase
         $this->assertSame($owner->id, $firstRepayment->recorded_by);
         $this->assertSame('750.00', $loan->remaining_amount);
         $this->assertSame('active', $loan->status);
+        $this->assertDatabaseHas('journals', ['reference_type' => 'employee_loan_repayment', 'reference_id' => $firstRepayment->id]);
 
         app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '750.00', null, null, $this->postingAccountId($owner));
         $loan->refresh();
@@ -49,6 +51,7 @@ class EmployeeLoanTest extends TestCase
         $this->assertSame('0.00', $loan->remaining_amount);
         $this->assertSame('paid', $loan->status);
         $this->assertDatabaseCount('employee_loan_repayments', 2);
+        $this->assertDatabaseCount('journals', 3);
     }
 
     public function test_repayment_cannot_exceed_remaining_balance_or_be_recorded_after_full_payment(): void
