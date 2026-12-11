@@ -133,19 +133,19 @@
                         <div>
                             <p class="text-sm text-gray-500 dark:text-gray-400">Harga paket saat ini</p>
                             <p class="mt-1 font-semibold text-gray-950 dark:text-white">
-                                {{ $upgradeBreakdown['invoice']->currency }} {{ \\App\\Support\\MoneyFormatter::format($upgradeBreakdown['current_price']) }}
+                                {{ $upgradeBreakdown['invoice']->currency }} {{ \App\Support\MoneyFormatter::format($upgradeBreakdown['current_price']) }}
                             </p>
                         </div>
                         <div>
                             <p class="text-sm text-gray-500 dark:text-gray-400">Harga paket tujuan</p>
                             <p class="mt-1 font-semibold text-gray-950 dark:text-white">
-                                {{ $upgradeBreakdown['invoice']->currency }} {{ \\App\\Support\\MoneyFormatter::format($upgradeBreakdown['target_price']) }}
+                                {{ $upgradeBreakdown['invoice']->currency }} {{ \App\Support\MoneyFormatter::format($upgradeBreakdown['target_price']) }}
                             </p>
                         </div>
                         <div>
                             <p class="text-sm text-gray-500 dark:text-gray-400">Selisih harga</p>
                             <p class="mt-1 font-semibold text-gray-950 dark:text-white">
-                                {{ $upgradeBreakdown['invoice']->currency }} {{ \\App\\Support\\MoneyFormatter::format($upgradeBreakdown['price_difference']) }}
+                                {{ $upgradeBreakdown['invoice']->currency }} {{ \App\Support\MoneyFormatter::format($upgradeBreakdown['price_difference']) }}
                             </p>
                         </div>
                         <div>
@@ -158,7 +158,7 @@
                     <div class="rounded-xl bg-primary-50 p-4 dark:bg-primary-950">
                         <p class="text-sm text-primary-700 dark:text-primary-300">Total yang perlu dibayar</p>
                         <p class="mt-1 text-2xl font-bold text-primary-800 dark:text-primary-200">
-                            {{ $upgradeBreakdown['invoice']->currency }} {{ \\App\\Support\\MoneyFormatter::format($upgradeBreakdown['invoice']->total_amount) }}
+                            {{ $upgradeBreakdown['invoice']->currency }} {{ \App\Support\MoneyFormatter::format($upgradeBreakdown['invoice']->total_amount) }}
                         </p>
                         <p class="mt-2 text-sm text-primary-700 dark:text-primary-300">
                             Nominal ini berasal dari invoice prorata yang tersimpan dan menjadi dasar jumlah pembayaran di payment gateway.
