@@ -17,13 +17,13 @@ class InvestorResource extends \App\Filament\App\Resources\Investors\InvestorRes
 
     public static function canCreate(): bool
     {
-        return static::canAccess() && (Auth::user()?->hasPermissionTo('investors.manage') ?? false);
+        return parent::canCreate() && static::canAccess();
     }
 
     public static function canEdit($record): bool
     {
-        return static::canCreate()
-            && (int) $record->tenant_id === (int) Auth::user()?->tenant_id
+        return parent::canEdit($record)
+            && static::canAccess()
             && $record->branch !== null
             && (int) $record->branch->tenant_id === (int) Auth::user()?->tenant_id;
     }
