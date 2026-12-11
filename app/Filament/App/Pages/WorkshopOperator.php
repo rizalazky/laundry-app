@@ -12,16 +12,22 @@ use App\Models\ProductionLog;
 use App\Models\User;
 use DomainException;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Concerns\InteractsWithSchemas;
+use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use UnitEnum;
 use BackedEnum;
 
-class WorkshopOperator extends Page
+class WorkshopOperator extends Page implements HasSchemas
 {
+    use InteractsWithSchemas;
+
     protected string $view = 'filament.app.pages.workshop-operator';
 
     protected static ?string $slug = 'workshop-operator';
@@ -46,10 +52,28 @@ class WorkshopOperator extends Page
 
     public string $machineCode = '';
 
-    public string $note = '';
+    public array $noteData = ['note' => ''];
 
     /** @var array<int, int|string|null> */
     public array $itemWorkerIds = [];
+
+    protected function getForms(): array
+    {
+        return ['noteForm'];
+    }
+
+    public function noteForm(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Textarea::make('note')
+                    ->hiddenLabel()
+                    ->placeholder('Tambahkan catatan tahap produksi...')
+                    ->rows(2)
+                    ->maxLength(500),
+            ])
+            ->statePath('noteData');
+    }
 
     public static function canAccess(): bool
     {
@@ -103,6 +127,8 @@ class WorkshopOperator extends Page
         if (Auth::user()->role === 'operator') {
             $this->workerId = (int) Auth::id();
         }
+
+        $this->noteForm->fill();
     }
 
     /**
@@ -179,7 +205,7 @@ class WorkshopOperator extends Page
         $this->validate([
             'workerId' => ['nullable', 'integer'],
             'machineCode' => ['nullable', 'string', 'max:50'],
-            'note' => ['nullable', 'string', 'max:500'],
+            'noteData.note' => ['nullable', 'string', 'max:500'],
         ]);
 
         $actor = Auth::user();
@@ -192,7 +218,7 @@ class WorkshopOperator extends Page
                 order: $order,
                 to: $targetStatus,
                 user: $actor,
-                note: filled($this->note) ? $this->note : null,
+                note: filled($this->noteData['note'] ?? null) ? $this->noteData['note'] : null,
                 workerId: $workerId,
                 machineCode: filled($this->machineCode) ? $this->machineCode : null,
             );
@@ -206,7 +232,7 @@ class WorkshopOperator extends Page
             return;
         }
 
-        $this->note = '';
+        $this->noteForm->fill(['note' => '']);
         $this->machineCode = '';
 
         $skippedSummary = collect($result['skipped'])
@@ -243,7 +269,7 @@ class WorkshopOperator extends Page
         $this->validate([
             'workerId' => ['nullable', 'integer'],
             'machineCode' => ['nullable', 'string', 'max:50'],
-            'note' => ['nullable', 'string', 'max:500'],
+            'noteData.note' => ['nullable', 'string', 'max:500'],
         ]);
 
         $actor = Auth::user();
@@ -257,7 +283,7 @@ class WorkshopOperator extends Page
                 to: $targetStatus,
                 user: $actor,
                 itemId: $itemId,
-                note: filled($this->note) ? $this->note : null,
+                note: filled($this->noteData['note'] ?? null) ? $this->noteData['note'] : null,
                 workerId: $workerId,
                 machineCode: filled($this->machineCode) ? $this->machineCode : null,
             );
@@ -271,7 +297,7 @@ class WorkshopOperator extends Page
             return;
         }
 
-        $this->note = '';
+        $this->noteForm->fill(['note' => '']);
         $this->machineCode = '';
 
         Notification::make()
@@ -338,7 +364,7 @@ class WorkshopOperator extends Page
 
         $this->validate([
             'itemWorkerIds.'.$itemId => ['required', 'integer', 'min:1'],
-            'note' => ['nullable', 'string', 'max:500'],
+            'noteData.note' => ['nullable', 'string', 'max:500'],
         ]);
 
         try {
@@ -348,7 +374,7 @@ class WorkshopOperator extends Page
                 stage: $stage,
                 workerId: (int) $this->itemWorkerIds[$itemId],
                 user: Auth::user(),
-                note: filled($this->note) ? $this->note : null,
+                note: filled($this->noteData['note'] ?? null) ? $this->noteData['note'] : null,
             );
         } catch (DomainException $exception) {
             Notification::make()
@@ -360,7 +386,7 @@ class WorkshopOperator extends Page
             return;
         }
 
-        $this->note = '';
+        $this->noteForm->fill(['note' => '']);
 
         Notification::make()
             ->title('Petugas item ditetapkan')
