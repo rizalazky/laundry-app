@@ -1,22 +1,22 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Filament\\Pages\\SubscriptionCheckoutMonitoring;
-use App\\Models\\Plan;
-use App\\Models\\ScheduledSubscriptionPlanChange;
-use App\\Models\\Subscription;
-use App\\Models\\SubscriptionCheckoutSession;
-use App\\Models\\SubscriptionInvoice;
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use App\\Services\\SubscriptionCheckoutService;
-use App\\Services\\SubscriptionInvoiceActivationService;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Carbon;
-use Illuminate\\Support\\Str;
-use Livewire\\Livewire;
-use Tests\\TestCase;
+use App\Filament\Pages\SubscriptionCheckoutMonitoring;
+use App\Models\Plan;
+use App\Models\ScheduledSubscriptionPlanChange;
+use App\Models\Subscription;
+use App\Models\SubscriptionCheckoutSession;
+use App\Models\SubscriptionInvoice;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\SubscriptionCheckoutService;
+use App\Services\SubscriptionInvoiceActivationService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
+use Livewire\Livewire;
+use Tests\TestCase;
 
 class SubscriptionCheckoutFlowTest extends TestCase
 {
