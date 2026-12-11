@@ -1,5 +1,6 @@
 <x-filament-panels::page>
-    <div class="space-y-8">\n    <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 sm:p-6">
+    <div class="space-y-8">
+    <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 sm:p-6">
         <div class="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
             <div class="min-w-0 space-y-2">
                 <div class="flex flex-wrap items-center gap-2">
@@ -38,8 +39,8 @@
     </div>
 
 
-        <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
-            <div class="mb-8 text-center">
+        <section class="space-y-8">
+            <div class="mx-auto max-w-2xl space-y-3 text-center">
                 <p class="text-sm font-semibold uppercase tracking-wider text-primary-600 dark:text-primary-400">Paket berlangganan</p>
                 <h2 class="mt-2 text-3xl font-bold tracking-tight text-gray-950 dark:text-white sm:text-4xl">Pilih paket yang tepat untuk bisnis laundry Anda</h2>
                 <p class="mx-auto mt-3 max-w-2xl text-sm leading-6 text-gray-500 dark:text-gray-400">Sesuaikan paket dengan kebutuhan outlet dan tim Anda. Anda dapat mengubah paket kapan saja.</p>
