@@ -1,11 +1,10 @@
 <?php
 
-namespace App\\Filament\\App\\Support;
+namespace App\Filament\App\Support;
 
-use App\\Models\\BankAccount;
-use App\\Models\\Branch;
-use App\\Models\\ChartOfAccount;
-use App\\Models\\User;
+use App\Models\BankAccount;
+use App\Models\ChartOfAccount;
+use App\Models\User;
 
 class EmployeeLoanPostingAccountOptions
 {
