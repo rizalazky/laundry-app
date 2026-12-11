@@ -375,7 +375,7 @@ class EmployeeLoanTest extends TestCase
         ], true);
 
         try {
-            app(CreateEmployeeLoan::class)->handle($forgedActor, (int) $employee->getKey(), '100.00', null, $this->postingAccountId($owner), $this->idempotencyKey());
+            app(CreateEmployeeLoan::class)->handle($forgedActor, (int) $employee->getKey(), '100.00', null, $this->postingAccountId($cashier), $this->idempotencyKey());
             $this->fail('The action must authorize the persisted cashier role, not forged model attributes.');
         } catch (DomainException $exception) {
             $this->assertSame('Anda tidak memiliki izin untuk mengelola kasbon karyawan.', $exception->getMessage());
