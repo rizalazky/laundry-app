@@ -3,6 +3,7 @@
 namespace App\Actions\EmployeeLoans;
 
 use App\Actions\Accounting\CreateJournal;
+use App\Actions\Accounting\AccountingAccountResolver;
 use App\Models\ChartOfAccount;
 use App\Models\EmployeeLoan;
 use App\Models\EmployeeLoanRepayment;
@@ -14,11 +15,14 @@ use DomainException;
 
 class PostEmployeeLoanJournal
 {
-    public function __construct(private CreateJournal $createJournal) {}
+    public function __construct(
+        private CreateJournal $createJournal,
+        private AccountingAccountResolver $accounts,
+    ) {}
 
     public function disbursement(User $actor, EmployeeLoan $loan, ChartOfAccount $fundingAccount): Journal
     {
-        $receivable = $this->receivableAccount((int) $loan->tenant_id);
+        $receivable = $this->accounts->system((int) $loan->tenant_id, 'employee_loan_receivable');
 
         return $this->createJournal->handle(
             tenantId: (int) $loan->tenant_id,
@@ -37,7 +41,7 @@ class PostEmployeeLoanJournal
 
     public function repayment(User $actor, EmployeeLoanRepayment $repayment, ChartOfAccount $receivingAccount): Journal
     {
-        $receivable = $this->receivableAccount((int) $repayment->tenant_id);
+        $receivable = $this->accounts->system((int) $repayment->tenant_id, 'employee_loan_receivable');
 
         return $this->createJournal->handle(
             tenantId: (int) $repayment->tenant_id,
@@ -68,25 +72,15 @@ class PostEmployeeLoanJournal
             throw new DomainException('Pilih akun kas/bank untuk pembayaran gaji bersih.');
         }
 
-        $salaryExpense = ChartOfAccount::withoutGlobalScope('tenant')
-            ->where('tenant_id', $payroll->tenant_id)
-            ->whereNull('branch_id')
-            ->where('code', '5100')
-            ->where('account_type', 'expense')
-            ->where('is_group', false)
-            ->where('is_active', true)
-            ->first();
+        $salaryExpense = $this->accounts->system((int) $payroll->tenant_id, 'salary_expense');
 
-        if ($salaryExpense === null) {
-            throw new DomainException('Akun Beban Gaji (5100) tidak tersedia atau tidak valid.');
-        }
 
         $entries = [
             ['account_code' => $salaryExpense->code, 'debit' => $this->fromCents($grossSalary), 'credit' => '0.00'],
         ];
 
         if ($loanDeduction > 0) {
-            $receivable = $this->receivableAccount((int) $payroll->tenant_id);
+            $receivable = $this->accounts->system((int) $payroll->tenant_id, 'employee_loan_receivable');
             $entries[] = [
                 'account_code' => $receivable->code,
                 'debit' => '0.00',
@@ -112,25 +106,6 @@ class PostEmployeeLoanJournal
             entries: $entries,
             createdBy: (int) $actor->getKey(),
         );
-    }
-
-    private function receivableAccount(int $tenantId): ChartOfAccount
-    {
-        $account = ChartOfAccount::withoutGlobalScope('tenant')
-            ->where('tenant_id', $tenantId)
-            ->whereNull('branch_id')
-            ->where('code', '1110')
-            ->where('account_type', 'asset')
-            ->where('is_group', false)
-            ->where('is_system', true)
-            ->where('is_active', true)
-            ->first();
-
-        if ($account === null) {
-            throw new DomainException('Akun Piutang Kasbon Karyawan (1110) tidak tersedia atau tidak valid.');
-        }
-
-        return $account;
     }
 
     private function toCents(string|int|float $amount): int
