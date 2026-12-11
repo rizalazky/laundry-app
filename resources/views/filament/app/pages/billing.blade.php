@@ -222,7 +222,7 @@
                                 <div>
                                     <p class="text-sm font-semibold text-primary-900 dark:text-primary-200">Penyesuaian Prorata Otomatis</p>
                                     <p class="mt-1 text-sm leading-5 text-primary-800 dark:text-primary-300">
-                                        Upgrade dihitung secara proporsional berdasarkan sisa periode langganan Anda. Anda hanya membayar selisih untuk sisa periode berjalan.
+                                        Sisa masa aktif paket Anda saat ini akan otomatis dikreditkan ke tagihan upgrade.
                                     </p>
                                 </div>
                             </div>
@@ -263,8 +263,12 @@
                                     <span class="text-right font-medium text-gray-950 dark:text-white">{{ $quote['current_plan_name'] ?? '—' }}</span>
                                 </div>
                                 <div class="flex items-center justify-between gap-4 text-sm">
-                                    <span class="text-gray-600 dark:text-gray-300">Selisih harga paket</span>
-                                    <span class="font-medium text-gray-950 dark:text-white">{{ $currency }} {{ \App\Support\MoneyFormatter::format($quote['price_difference'] ?? 0) }}</span>
+                                    <span class="text-gray-600 dark:text-gray-300">Harga paket baru (sisa periode)</span>
+                                    <span class="font-medium text-gray-950 dark:text-white">{{ $currency }} {{ \App\Support\MoneyFormatter::format($quote['prorated_subtotal'] ?? 0) }}</span>
+                                </div>
+                                <div class="flex items-center justify-between gap-4 text-sm">
+                                    <span class="text-success-600 dark:text-success-400">Kredit Prorata (Sisa Periode)</span>
+                                    <span class="font-medium text-success-600 dark:text-success-400">-{{ $currency }} {{ \App\Support\MoneyFormatter::format($quote['prorate_credit'] ?? 0) }}</span>
                                 </div>
                                 <div class="flex items-center justify-between gap-4 border-t border-gray-200 pt-3 dark:border-gray-700">
                                     <span class="font-semibold text-gray-950 dark:text-white">Total prorata dibayar sekarang</span>
