@@ -18,6 +18,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Permission;
 use App\Models\Payroll;
+use App\Models\Journal;
 use App\Models\ProductionLog;
 use App\Models\RolePermission;
 use App\Models\Service;
@@ -129,7 +130,7 @@ class PayrollTest extends TestCase
             ->where('code', '1000')
             ->firstOrFail();
 
-        $journal = \\App\\Models\\Journal::query()
+        $journal = Journal::query()
             ->where('reference_type', 'payroll')
             ->where('reference_id', $payroll->id)
             ->firstOrFail();
