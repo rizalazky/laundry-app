@@ -258,6 +258,7 @@
                                         <x-filament::input.checkbox
                                             wire:model="selectedPermissions"
                                             value="{{ $permission->id }}"
+                                            :disabled="$this->isReadOnly()"
                                         />
                                     </span>
                                     <span class="role-permissions-item__copy">
@@ -292,6 +293,7 @@
                 wire:click="save"
                 wire:loading.attr="disabled"
                 wire:target="save"
+                :disabled="$this->isReadOnly()"
                 icon="heroicon-m-check"
             >
                 <span wire:loading.remove wire:target="save">Simpan perubahan</span>
