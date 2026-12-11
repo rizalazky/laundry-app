@@ -19,8 +19,6 @@
         .business-performance__intro { display: flex; flex-direction: column; gap: .35rem; }
         .business-performance__intro h2 { margin: 0; font-size: 1rem; font-weight: 600; }
         .business-performance__intro p { margin: 0; color: var(--gray-500); font-size: .875rem; line-height: 1.5rem; }
-        .business-performance__filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; align-items: end; }
-        .business-performance__field label { display: block; margin-bottom: .45rem; font-size: .875rem; font-weight: 500; }
         .business-performance__metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
         .business-performance__metric { min-width: 0; border: 1px solid var(--fi-border-color, #e5e7eb); border-radius: .75rem; padding: 1rem; }
         .business-performance__metric span { display: block; color: var(--gray-500); font-size: .75rem; }
@@ -53,7 +51,7 @@
         .business-performance__error { color: var(--danger-600); }
         .business-performance__legend { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-top: .8rem; color: var(--gray-500); font-size: .7rem; }
         @media (max-width: 900px) { .business-performance__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .business-performance__grid { grid-template-columns: minmax(0, 1fr); } }
-        @media (max-width: 600px) { .business-performance__filters { grid-template-columns: minmax(0, 1fr); } .business-performance__metric { padding: .8rem; } }
+        @media (max-width: 600px) { .business-performance__metric { padding: .8rem; } }
     </style>
 
     <div class="business-performance">
@@ -65,33 +63,7 @@
         </x-filament::section>
 
         <x-filament::section>
-            <div class="business-performance__filters">
-                <div class="business-performance__field">
-                    <label for="performance-from-date">Dari tanggal</label>
-                    <x-filament::input.wrapper>
-                        <x-filament::input id="performance-from-date" type="date" wire:model.live="fromDate" />
-                    </x-filament::input.wrapper>
-                </div>
-                <div class="business-performance__field">
-                    <label for="performance-to-date">Sampai tanggal</label>
-                    <x-filament::input.wrapper>
-                        <x-filament::input id="performance-to-date" type="date" wire:model.live="toDate" />
-                    </x-filament::input.wrapper>
-                </div>
-                @if (auth()->user()?->role === 'tenant_owner')
-                    <div class="business-performance__field">
-                        <label for="performance-branch">Outlet</label>
-                        <x-filament::input.wrapper>
-                            <x-filament::input.select id="performance-branch" wire:model.live="branchId">
-                                <option value="all">Semua outlet</option>
-                                @foreach ($this->getBranchOptions() as $id => $name)
-                                    <option value="{{ $id }}">{{ $name }}</option>
-                                @endforeach
-                            </x-filament::input.select>
-                        </x-filament::input.wrapper>
-                    </div>
-                @endif
-            </div>
+            {{ $this->filtersForm }}
         </x-filament::section>
 
         @if ($hasError)

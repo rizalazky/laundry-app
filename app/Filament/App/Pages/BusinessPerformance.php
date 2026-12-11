@@ -6,15 +6,22 @@ use App\Actions\Analytics\GetBusinessPerformanceAnalytics;
 use App\Models\Branch;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
 use DomainException;
 use Filament\Facades\Filament;
 use Filament\Pages\Page;
+use Filament\Schemas\Concerns\InteractsWithSchemas;
+use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Auth;
 use BackedEnum;
 use UnitEnum;
 
-class BusinessPerformance extends Page
+class BusinessPerformance extends Page implements HasSchemas
 {
+    use InteractsWithSchemas;
+
     protected string $view = 'filament.app.pages.business-performance';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-chart-pie';
@@ -27,11 +34,12 @@ class BusinessPerformance extends Page
 
     protected static ?string $slug = 'performa-usaha';
 
-    public string $fromDate = '';
+    public ?array $data = [];
 
-    public string $toDate = '';
-
-    public string $branchId = '';
+    protected function getForms(): array
+    {
+        return ['filtersForm'];
+    }
 
     public static function canAccess(): bool
     {
@@ -55,11 +63,42 @@ class BusinessPerformance extends Page
     {
         $today = CarbonImmutable::today();
 
-        $this->fromDate = $today->startOfMonth()->toDateString();
-        $this->toDate = $today->toDateString();
-        $this->branchId = Auth::user()?->role === 'tenant_owner'
-            ? 'all'
-            : (string) (Filament::getTenant()?->getKey() ?? '');
+        $this->filtersForm->fill([
+            'fromDate' => $today->startOfMonth()->toDateString(),
+            'toDate' => $today->toDateString(),
+            'branchId' => Auth::user()?->role === 'tenant_owner'
+                ? 'all'
+                : (string) (Filament::getTenant()?->getKey() ?? ''),
+        ]);
+    }
+
+    public function filtersForm(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                DatePicker::make('fromDate')
+                    ->label('Dari tanggal')
+                    ->format('Y-m-d')
+                    ->native(false)
+                    ->required()
+                    ->live(),
+                DatePicker::make('toDate')
+                    ->label('Sampai tanggal')
+                    ->format('Y-m-d')
+                    ->native(false)
+                    ->required()
+                    ->live(),
+                Select::make('branchId')
+                    ->label('Outlet')
+                    ->options(fn (): array => ['all' => 'Semua outlet'] + $this->getBranchOptions())
+                    ->searchable()
+                    ->native(false)
+                    ->required()
+                    ->live()
+                    ->visible(fn (): bool => Auth::user()?->role === 'tenant_owner'),
+            ])
+            ->columns(3)
+            ->statePath('data');
     }
 
     /**
@@ -90,15 +129,16 @@ class BusinessPerformance extends Page
         abort_unless(static::canAccess(), 403);
 
         try {
-            $from = CarbonImmutable::createFromFormat('!Y-m-d', $this->fromDate);
-            $to = CarbonImmutable::createFromFormat('!Y-m-d', $this->toDate);
+            $today = CarbonImmutable::today();
+            $fromDate = $this->data['fromDate'] ?? $today->startOfMonth()->toDateString();
+            $toDate = $this->data['toDate'] ?? $today->toDateString();
 
-            if ($from === false || $to === false) {
+            if (! is_string($fromDate) || ! is_string($toDate) || trim($fromDate) === '' || trim($toDate) === '') {
                 return ['error' => 'Pilih tanggal laporan yang valid.'];
             }
 
-            $from = $from->startOfDay();
-            $to = $to->endOfDay();
+            $from = CarbonImmutable::parse($fromDate)->startOfDay();
+            $to = CarbonImmutable::parse($toDate)->endOfDay();
 
             if ($from->greaterThan($to)) {
                 return ['error' => 'Tanggal awal tidak boleh melewati tanggal akhir.'];
@@ -108,7 +148,7 @@ class BusinessPerformance extends Page
 
             abort_unless($user !== null, 403);
             $branchId = $user?->role === 'tenant_owner'
-                ? ($this->branchId === 'all' ? null : (int) $this->branchId)
+                ? (($this->data['branchId'] ?? 'all') === 'all' ? null : (int) $this->data['branchId'])
                 : (int) (Filament::getTenant()?->getKey() ?? 0);
 
             return app(GetBusinessPerformanceAnalytics::class)->handle(
