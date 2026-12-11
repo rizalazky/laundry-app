@@ -18,6 +18,7 @@ use App\Models\User;
 use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class EmployeeLoanTest extends TestCase
@@ -123,6 +124,31 @@ class EmployeeLoanTest extends TestCase
         ]);
     }
 
+    public function test_loan_disbursement_rolls_back_when_receivable_coa_is_unavailable(): void
+    {
+        [$tenant, $owner, $employee] = $this->context();
+        $this->actingAs($owner);
+
+        DB::table('chart_of_accounts')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', '1110')
+            ->delete();
+
+        try {
+            app(CreateEmployeeLoan::class)->handle(
+                $owner,
+                (int) $employee->getKey(),
+                '100.00',
+                null,
+                $this->postingAccountId($owner),
+            );
+            $this->fail('A loan must not be saved when its receivable account cannot be posted.');
+        } catch (DomainException) {
+            $this->assertDatabaseCount('employee_loans', 0);
+            $this->assertDatabaseCount('journals', 0);
+        }
+    }
+
     public function test_employee_loan_rejects_non_cash_asset_funding_account_without_partial_records(): void
     {
         [$tenant, $owner, $employee] = $this->context();
@@ -170,6 +196,7 @@ class EmployeeLoanTest extends TestCase
             $this->fail('A fully paid loan must reject additional repayments.');
         } catch (DomainException) {
             $this->assertDatabaseCount('employee_loan_repayments', 1);
+            $this->assertDatabaseCount('journals', 2);
         }
     }
 
@@ -215,6 +242,21 @@ class EmployeeLoanTest extends TestCase
         }
 
         $this->grantPermission($tenant, 'branch_manager', 'staff.manage');
+
+        $outsideCash = app(EnsureBranchCashAccount::class)->handle($otherBranch);
+
+        try {
+            app(CreateEmployeeLoan::class)->handle(
+                $manager,
+                (int) $assignedEmployee->getKey(),
+                '100.00',
+                null,
+                (int) $outsideCash->getKey(),
+            );
+            $this->fail('A branch manager cannot post a loan from another branch cash account.');
+        } catch (DomainException) {
+            $this->assertDatabaseCount('employee_loans', 0);
+        }
 
         $loan = app(CreateEmployeeLoan::class)->handle($manager, $assignedEmployee->id, '100.00', null, $this->postingAccountId($manager));
         $this->assertSame($assignedEmployee->id, $loan->user_id);
