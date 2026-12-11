@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\App\Pages\Billing;
 use App\Filament\Pages\SubscriptionCheckoutMonitoring;
 use App\Models\Plan;
 use App\Models\ScheduledSubscriptionPlanChange;
@@ -63,9 +64,20 @@ class SubscriptionCheckoutFlowTest extends TestCase
 
         $this->actingAs($owner);
         $service = app(SubscriptionCheckoutService::class);
+        Livewire::actingAs($owner)
+            ->test(Billing::class)
+            ->call('startCheckout', $targetPlan->id)
+            ->assertHasNoErrors()
+            ->assertSee('Sisa masa aktif paket Anda saat ini akan otomatis dikreditkan ke tagihan upgrade.')
+            ->assertSee('Kredit Prorata (Sisa Periode)')
+            ->assertSee('100.000')
+            ->call('cancelCheckout');
+
         $session = $service->start($targetPlan->id, 'monthly');
 
         $this->assertSame('upgrade', $session->change_type);
+        $this->assertSame('200000.00', $session->quote_snapshot['prorated_subtotal']);
+        $this->assertSame('100000.00', $session->quote_snapshot['prorate_credit']);
         $this->assertSame('100000.00', $session->quote_snapshot['amount_due_now']);
         $this->assertDatabaseMissing('subscription_invoices', ['tenant_id' => $tenant->id]);
 
