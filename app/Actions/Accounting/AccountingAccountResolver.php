@@ -3,6 +3,7 @@
 namespace App\Actions\Accounting;
 
 use App\Models\Branch;
+use App\Models\BankAccount;
 use App\Models\ChartOfAccount;
 use DomainException;
 
@@ -68,6 +69,42 @@ class AccountingAccountResolver
         return $account;
     }
     /**
+     * Resolve an active tenant bank account and its linked COA posting account.
+     *
+     * @throws DomainException
+     */
+    public function bankAccount(int $tenantId, int $coaId): ChartOfAccount
+    {
+        $account = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->whereKey($coaId)
+            ->whereNull('branch_id')
+            ->where('account_type', 'asset')
+            ->where('is_group', false)
+            ->where('is_active', true)
+            ->first();
+
+        $parentIsBankGroup = $account !== null && ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->whereKey($account->parent_id)
+            ->where('code', 'G120')
+            ->where('is_group', true)
+            ->exists();
+
+        $bankAccountIsActive = $account !== null && BankAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->where('coa_id', $account->getKey())
+            ->where('is_active', true)
+            ->exists();
+
+        if (! $parentIsBankGroup || ! $bankAccountIsActive) {
+            throw new DomainException('Rekening bank tidak aktif, tidak terhubung ke COA grup Bank, atau bukan milik tenant ini.');
+        }
+
+        return $account;
+    }
+
+    /**
      * Resolve a tenant-level system posting account by business purpose.
      *
      * @throws DomainException
@@ -82,6 +119,8 @@ class AccountingAccountResolver
             'laundry_service_revenue' => ['4000', 'revenue'],
             'sales_discount' => ['4050', 'revenue'],
             'payment_mdr_expense' => ['5500', 'expense'],
+            'employee_loan_receivable' => ['1110', 'asset'],
+            'salary_expense' => ['5100', 'expense'],
         ];
 
         $definition = $definitions[$purpose] ?? null;
