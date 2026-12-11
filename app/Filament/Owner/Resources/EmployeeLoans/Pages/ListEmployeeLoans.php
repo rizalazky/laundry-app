@@ -12,6 +12,8 @@ use DomainException;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Hidden;
+use Illuminate\Support\Str;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -45,13 +47,14 @@ class ListEmployeeLoans extends ListRecords
                         ->options(fn (): array => EmployeeLoanPostingAccountOptions::forActor(Auth::user()))
                         ->searchable()->required()
                         ->helperText('Pilih kas cabang atau rekening bank yang benar-benar digunakan.'),
+                    Hidden::make('idempotency_key')->default(fn (): string => (string) Str::uuid())->required(),
                     TextInput::make('amount')->label('Nominal Kasbon')->numeric()->minValue(0.01)
                         ->maxValue(9999999999999.99)->prefix('Rp')->required(),
                     Textarea::make('notes')->label('Catatan')->rows(2),
                 ])
                 ->action(function (array $data): void {
                     try {
-                        app(CreateEmployeeLoan::class)->handle(Auth::user(), (int) $data['user_id'], $data['amount'], $data['notes'] ?? null, (int) $data['funding_coa_id']);
+                        app(CreateEmployeeLoan::class)->handle(Auth::user(), (int) $data['user_id'], $data['amount'], $data['notes'] ?? null, (int) $data['funding_coa_id'], (string) $data['idempotency_key']);
                         Notification::make()->title('Kasbon karyawan berhasil dibuat.')->success()->send();
                     } catch (DomainException $exception) {
                         Notification::make()->title('Kasbon gagal dibuat.')->body($exception->getMessage())->danger()->send();
