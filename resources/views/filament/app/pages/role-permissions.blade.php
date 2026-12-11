@@ -257,7 +257,7 @@
                                     <span class="role-permissions-item__checkbox">
                                         <x-filament::input.checkbox
                                             wire:model="selectedPermissions"
-                                            value="{{ $permission->id }}"
+                                            value="{{ $permission->id }}" :disabled="$this->isReadOnly()"
                                             :disabled="$this->isReadOnly()"
                                         />
                                     </span>
