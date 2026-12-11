@@ -91,7 +91,7 @@ class SubscriptionCheckoutMonitoring extends Page implements HasTable
                     ->color(fn (?string $state): string => match ($state) {
                         'paid', 'scheduled' => 'success',
                         'review', 'quote_changed', 'invoice_created', 'payment_pending' => 'warning',
-                        'expired', 'cancelled', 'blocked' => 'danger',
+                        'expired', 'abandoned', 'cancelled', 'blocked' => 'danger',
                         default => 'gray',
                     })
                     ->sortable(),
@@ -144,6 +144,7 @@ class SubscriptionCheckoutMonitoring extends Page implements HasTable
                         'scheduled' => 'Downgrade terjadwal',
                         'cancelled' => 'Dibatalkan',
                         'expired' => 'Kedaluwarsa',
+                        'abandoned' => 'Abandoned',
                     ]),
                 SelectFilter::make('change_type')
                     ->label('Jenis pembelian')
