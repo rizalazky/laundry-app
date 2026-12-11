@@ -84,7 +84,7 @@ class Billing extends Page implements HasTable
         $this->selectedPlanId = $subscription ? (string) $subscription->plan_id : null;
     }
 
-    public function createInvoice(): void
+    public function startInitialCheckout(): void
     {
         $this->validate([
             'billingInterval' => ['required', 'in:monthly,yearly'],
@@ -307,7 +307,7 @@ class Billing extends Page implements HasTable
             ->defaultSort('created_at', 'desc')
             ->paginated([10, 25, 50])
             ->emptyStateHeading('Belum ada invoice')
-            ->emptyStateDescription('Buat invoice untuk memulai pembayaran.');
+            ->emptyStateDescription('Invoice akan tersedia setelah Anda mengonfirmasi review pembelian.');
     }
 
     protected function getViewData(): array
