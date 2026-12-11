@@ -54,6 +54,31 @@ class EmployeeLoanTest extends TestCase
         $this->assertDatabaseCount('journals', 3);
     }
 
+    public function test_employee_loan_rejects_non_cash_asset_funding_account_without_partial_records(): void
+    {
+        [$tenant, $owner, $employee] = $this->context();
+        $this->actingAs($owner);
+
+        $expenseAccount = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', '5100')
+            ->firstOrFail();
+
+        try {
+            app(CreateEmployeeLoan::class)->handle(
+                $owner,
+                (int) $employee->getKey(),
+                '100.00',
+                null,
+                (int) $expenseAccount->getKey(),
+            );
+            $this->fail('An expense account cannot be used as the source of a cash advance.');
+        } catch (DomainException) {
+            $this->assertDatabaseCount('employee_loans', 0);
+            $this->assertDatabaseCount('journals', 0);
+        }
+    }
+
     public function test_repayment_cannot_exceed_remaining_balance_or_be_recorded_after_full_payment(): void
     {
         [, $owner, $employee] = $this->context();
