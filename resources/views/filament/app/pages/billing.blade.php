@@ -2,7 +2,7 @@
     <div class="space-y-6">
         <x-filament::section>
             <x-slot name="heading">Pricing & Paket</x-slot>
-            <x-slot name="description">Bandingkan harga, fitur, dan limit dari paket langganan yang tersedia. Pembelian paket lebih mahal aktif setelah pembayaran berhasil; paket lebih murah mulai setelah periode aktif berakhir.</x-slot>
+            <x-slot name="description">Bandingkan harga, fitur, dan limit paket. Upgrade ke paket lebih mahal dihitung secara prorata berdasarkan selisih harga dan sisa masa aktif—Anda tidak membayar harga paket penuh. Upgrade aktif setelah pembayaran berhasil; paket lebih murah mulai setelah periode aktif berakhir.</x-slot>
 
             <div class="mb-4 max-w-xs">
                 <label for="planBillingInterval" class="mb-2 block text-sm font-medium text-gray-950 dark:text-white">Periode pembelian</label>
@@ -123,6 +123,51 @@
                 </div>
             @endif
         </x-filament::section>
+        @if ($upgradeBreakdown)
+            <x-filament::section>
+                <x-slot name="heading">Rincian Upgrade Paket</x-slot>
+                <x-slot name="description">Perhitungan prorata untuk invoice upgrade yang masih menunggu pembayaran.</x-slot>
+
+                <div class="space-y-4">
+                    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <div>
+                            <p class="text-sm text-gray-500 dark:text-gray-400">Harga paket saat ini</p>
+                            <p class="mt-1 font-semibold text-gray-950 dark:text-white">
+                                {{ $upgradeBreakdown['invoice']->currency }} {{ \\App\\Support\\MoneyFormatter::format($upgradeBreakdown['current_price']) }}
+                            </p>
+                        </div>
+                        <div>
+                            <p class="text-sm text-gray-500 dark:text-gray-400">Harga paket tujuan</p>
+                            <p class="mt-1 font-semibold text-gray-950 dark:text-white">
+                                {{ $upgradeBreakdown['invoice']->currency }} {{ \\App\\Support\\MoneyFormatter::format($upgradeBreakdown['target_price']) }}
+                            </p>
+                        </div>
+                        <div>
+                            <p class="text-sm text-gray-500 dark:text-gray-400">Selisih harga</p>
+                            <p class="mt-1 font-semibold text-gray-950 dark:text-white">
+                                {{ $upgradeBreakdown['invoice']->currency }} {{ \\App\\Support\\MoneyFormatter::format($upgradeBreakdown['price_difference']) }}
+                            </p>
+                        </div>
+                        <div>
+                            <p class="text-sm text-gray-500 dark:text-gray-400">Sisa masa berlangganan saat invoice dibuat</p>
+                            <p class="mt-1 font-semibold text-gray-950 dark:text-white">{{ number_format($upgradeBreakdown['remaining_percentage'], 1, ',', '.') }}%</p>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">Berakhir {{ $upgradeBreakdown['period_end']->format('d M Y H:i') }}</p>
+                        </div>
+                    </div>
+
+                    <div class="rounded-xl bg-primary-50 p-4 dark:bg-primary-950">
+                        <p class="text-sm text-primary-700 dark:text-primary-300">Total yang perlu dibayar</p>
+                        <p class="mt-1 text-2xl font-bold text-primary-800 dark:text-primary-200">
+                            {{ $upgradeBreakdown['invoice']->currency }} {{ \\App\\Support\\MoneyFormatter::format($upgradeBreakdown['invoice']->total_amount) }}
+                        </p>
+                        <p class="mt-2 text-sm text-primary-700 dark:text-primary-300">
+                            Nominal ini berasal dari invoice prorata yang tersimpan dan menjadi dasar jumlah pembayaran di payment gateway.
+                        </p>
+                    </div>
+                </div>
+            </x-filament::section>
+        @endif
+
         <x-filament::section>
             <x-slot name="heading">Status Langganan</x-slot>
             <x-slot name="description">Informasi paket dan periode berlangganan bisnis Anda.</x-slot>
