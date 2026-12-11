@@ -37,6 +37,11 @@ class Payroll extends Model
         ];
     }
 
+    public function paymentAccount(): BelongsTo
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'payment_coa_id');
+    }
+
     public function employee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
