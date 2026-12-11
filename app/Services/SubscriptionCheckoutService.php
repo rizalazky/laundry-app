@@ -42,7 +42,7 @@ class SubscriptionCheckoutService
 
             $scheduledChangeExists = ScheduledSubscriptionPlanChange::query()
                 ->where('subscription_id', $subscription->getKey())
-                ->where('status', 'scheduled')
+                ->whereIn('status', ['scheduled', 'invoice_created'])
                 ->exists();
 
             if ($scheduledChangeExists) {
