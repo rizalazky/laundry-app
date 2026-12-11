@@ -4,6 +4,8 @@ namespace App\Filament\App\Resources\EmployeeLoans;
 
 use App\Filament\App\Support\EmployeeLoanPostingAccountOptions;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Hidden;
+use Illuminate\Support\Str;
 
 use App\Filament\Forms\Components\IdrInput;
 use App\Actions\EmployeeLoans\RecordEmployeeLoanRepayment;
@@ -178,6 +180,8 @@ class EmployeeLoanResource extends Resource
                     ->color('success')
                     ->visible(fn (EmployeeLoan $record): bool => static::canManage() && $record->status === 'active')
                     ->schema([
+                        Hidden::make('idempotency_key')->default(fn (): string => (string) Str::uuid())->required(),
+
                         IdrInput::make('amount')
                             ->label('Nominal Pembayaran')
                             ->rule('numeric')
@@ -211,6 +215,7 @@ class EmployeeLoanResource extends Resource
                                 Carbon::parse($data['paid_at']),
                                 $data['notes'] ?? null,
                                 (int) $data['receiving_coa_id'],
+                                (string) $data['idempotency_key'],
                             );
 
                             Notification::make()
