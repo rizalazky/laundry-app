@@ -17,7 +17,7 @@ class CashSettlementResource extends \App\Filament\App\Resources\CashSettlements
 
     public static function canCreate(): bool
     {
-        return static::canAccess() && (Auth::user()?->hasPermissionTo('finance.manage') ?? false);
+        return parent::canCreate() && static::canAccess();
     }
 
     public static function getEloquentQuery(): Builder
