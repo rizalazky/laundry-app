@@ -1,23 +1,23 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Models\\Plan;
-use App\\Models\\ScheduledSubscriptionPlanChange;
-use App\\Models\\Subscription;
-use App\\Models\\SubscriptionCheckoutEvent;
-use App\\Models\\SubscriptionCheckoutSession;
-use App\\Models\\SubscriptionInvoice;
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use Brick\\Math\\BigDecimal;
-use Brick\\Math\\RoundingMode;
-use Illuminate\\Auth\\Access\\AuthorizationException;
-use Illuminate\\Support\\Carbon;
-use Illuminate\\Support\\Facades\\Auth;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Str;
-use Illuminate\\Validation\\ValidationException;
+use App\Models\Plan;
+use App\Models\ScheduledSubscriptionPlanChange;
+use App\Models\Subscription;
+use App\Models\SubscriptionCheckoutEvent;
+use App\Models\SubscriptionCheckoutSession;
+use App\Models\SubscriptionInvoice;
+use App\Models\Tenant;
+use App\Models\User;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class SubscriptionCheckoutService
 {
