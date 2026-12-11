@@ -105,6 +105,30 @@ class AccountingAccountResolver
     }
 
     /**
+     * Resolve either the tenant cash account or a registered tenant bank COA.
+     *
+     * @throws DomainException
+     */
+    public function cashOrBank(int $tenantId, int $coaId): ChartOfAccount
+    {
+        try {
+            return $this->bankAccount($tenantId, $coaId);
+        } catch (DomainException $bankAccountException) {
+            try {
+                $cashAccount = $this->cash($tenantId, null);
+            } catch (DomainException) {
+                throw $bankAccountException;
+            }
+
+            if ((int) $cashAccount->getKey() === $coaId) {
+                return $cashAccount;
+            }
+
+            throw $bankAccountException;
+        }
+    }
+
+    /**
      * Resolve a tenant-level system posting account by business purpose.
      *
      * @throws DomainException
