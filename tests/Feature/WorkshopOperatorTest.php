@@ -135,6 +135,8 @@ class WorkshopOperatorTest extends TestCase
             ->set('barcode', $order->invoice_no)
             ->call('scanOrder')
             ->assertSet('selectedOrderId', $order->id)
+            ->assertSee('Tambahkan catatan tahap produksi...')
+            ->assertSee('fi-fo-textarea', false)
             ->set('workerId', $operator->id)
             ->set('machineCode', 'WASH-01')
             ->call('changeStage', OrderStatus::Washing->value)
