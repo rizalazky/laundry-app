@@ -197,13 +197,19 @@
                 <x-slot name="heading">Perubahan paket terjadwal</x-slot>
                 <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                     <div>
-                        <x-filament::badge color="info">Scheduled</x-filament::badge>
+                        <x-filament::badge color="{{ $scheduledPlanChange->status === 'scheduled' ? 'info' : 'warning' }}">{{ $scheduledPlanChange->status === 'scheduled' ? 'Scheduled' : 'Invoice diterbitkan' }}</x-filament::badge>
                         <p class="mt-2 font-semibold text-gray-950 dark:text-white">{{ $scheduledPlanChange->fromPlan?->name }} → {{ $scheduledPlanChange->toPlan?->name }}</p>
-                        <p class="text-sm text-gray-600 dark:text-gray-300">Berlaku {{ $scheduledPlanChange->effective_at->format('d M Y H:i') }}. Invoice akan dibuat saat periode saat ini berakhir.</p>
+                        @if ($scheduledPlanChange->status === 'scheduled')
+                            <p class="text-sm text-gray-600 dark:text-gray-300">Berlaku {{ $scheduledPlanChange->effective_at->format('d M Y H:i') }}. Invoice akan dibuat saat periode saat ini berakhir.</p>
+                        @else
+                            <p class="text-sm text-gray-600 dark:text-gray-300">Invoice sudah diterbitkan. Paket berubah setelah pembayaran tervalidasi.</p>
+                        @endif
                     </div>
-                    <x-filament::button color="gray" outlined wire:click="cancelScheduledDowngrade" wire:confirm="Batalkan jadwal downgrade ini?">
-                        Batalkan jadwal
-                    </x-filament::button>
+                    @if ($scheduledPlanChange->status === 'scheduled')
+                        <x-filament::button color="gray" outlined wire:click="cancelScheduledDowngrade" wire:confirm="Batalkan jadwal downgrade ini?">
+                            Batalkan jadwal
+                        </x-filament::button>
+                    @endif
                 </div>
             </x-filament::section>
         @endif
