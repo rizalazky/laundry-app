@@ -51,7 +51,7 @@
                                     @elseif ((float) $planPrice <= 0)
                                         Gratis
                                     @else
-                                        {{ $plan->currency }} {{ \\App\\Support\\MoneyFormatter::format($planPrice) }}
+                                        {{ $plan->currency }} {{ \App\Support\MoneyFormatter::format($planPrice) }}
                                     @endif
                                 </p>
                                 <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
@@ -142,7 +142,7 @@
                         <p class="text-sm text-gray-600 dark:text-gray-300">{{ ucfirst($quote['billing_interval'] ?? $checkoutSession->billing_interval) }}</p>
                         <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Harga paket</p>
                         <p class="font-semibold text-gray-950 dark:text-white">
-                            {{ $quote['currency'] ?? 'IDR' }} {{ \\App\\Support\\MoneyFormatter::format($quote['unit_price'] ?? 0) }}
+                            {{ $quote['currency'] ?? 'IDR' }} {{ \App\Support\MoneyFormatter::format($quote['unit_price'] ?? 0) }}
                         </p>
                     </div>
 
@@ -151,9 +151,9 @@
                             <x-filament::badge color="info">Downgrade terjadwal</x-filament::badge>
                             <p class="mt-3 text-sm text-gray-700 dark:text-gray-200">Tidak ada invoice atau pembayaran sekarang. Paket saat ini tetap aktif sampai periode berakhir.</p>
                             <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Paket baru mulai</p>
-                            <p class="font-semibold text-gray-950 dark:text-white">{{ isset($quote['effective_at']) ? \\Illuminate\\Support\\Carbon::parse($quote['effective_at'])->format('d M Y H:i') : '—' }}</p>
+                            <p class="font-semibold text-gray-950 dark:text-white">{{ isset($quote['effective_at']) ? \Illuminate\Support\Carbon::parse($quote['effective_at'])->format('d M Y H:i') : '—' }}</p>
                             <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Tagihan periode berikutnya</p>
-                            <p class="text-lg font-bold text-gray-950 dark:text-white">{{ $quote['currency'] ?? 'IDR' }} {{ \\App\\Support\\MoneyFormatter::format($quote['next_period_amount'] ?? 0) }}</p>
+                            <p class="text-lg font-bold text-gray-950 dark:text-white">{{ $quote['currency'] ?? 'IDR' }} {{ \App\Support\MoneyFormatter::format($quote['next_period_amount'] ?? 0) }}</p>
                         </div>
                     @elseif (($quote['change_type'] ?? null) === 'upgrade')
                         <div class="rounded-xl border border-primary-200 p-4 dark:border-primary-800">
@@ -161,16 +161,16 @@
                             <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Paket saat ini</p>
                             <p class="font-medium text-gray-950 dark:text-white">{{ $quote['current_plan_name'] ?? '—' }}</p>
                             <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Selisih harga paket</p>
-                            <p class="font-medium text-gray-950 dark:text-white">{{ $quote['currency'] ?? 'IDR' }} {{ \\App\\Support\\MoneyFormatter::format($quote['price_difference'] ?? 0) }}</p>
+                            <p class="font-medium text-gray-950 dark:text-white">{{ $quote['currency'] ?? 'IDR' }} {{ \App\Support\MoneyFormatter::format($quote['price_difference'] ?? 0) }}</p>
                             <p class="mt-3 text-xs text-gray-500 dark:text-gray-400">Dibayar sekarang (prorata)</p>
-                            <p class="text-2xl font-bold text-primary-700 dark:text-primary-300">{{ $quote['currency'] ?? 'IDR' }} {{ \\App\\Support\\MoneyFormatter::format($quote['amount_due_now'] ?? 0) }}</p>
+                            <p class="text-2xl font-bold text-primary-700 dark:text-primary-300">{{ $quote['currency'] ?? 'IDR' }} {{ \App\Support\MoneyFormatter::format($quote['amount_due_now'] ?? 0) }}</p>
                             <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Paket baru aktif setelah pembayaran tervalidasi.</p>
                         </div>
                     @else
                         <div class="rounded-xl bg-gray-50 p-4 dark:bg-gray-800">
                             <p class="text-xs text-gray-500 dark:text-gray-400">Total pembayaran setelah konfirmasi</p>
-                            <p class="mt-1 text-2xl font-bold text-gray-950 dark:text-white">{{ $quote['currency'] ?? 'IDR' }} {{ \\App\\Support\\MoneyFormatter::format($quote['amount_due_now'] ?? 0) }}</p>
-                            <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Periode layanan: {{ isset($quote['period_start']) ? \\Illuminate\\Support\\Carbon::parse($quote['period_start'])->format('d M Y') : '—' }} – {{ isset($quote['period_end']) ? \\Illuminate\\Support\\Carbon::parse($quote['period_end'])->format('d M Y') : '—' }}</p>
+                            <p class="mt-1 text-2xl font-bold text-gray-950 dark:text-white">{{ $quote['currency'] ?? 'IDR' }} {{ \App\Support\MoneyFormatter::format($quote['amount_due_now'] ?? 0) }}</p>
+                            <p class="mt-2 text-xs text-gray-500 dark:text-gray-400">Periode layanan: {{ isset($quote['period_start']) ? \Illuminate\Support\Carbon::parse($quote['period_start'])->format('d M Y') : '—' }} – {{ isset($quote['period_end']) ? \Illuminate\Support\Carbon::parse($quote['period_end'])->format('d M Y') : '—' }}</p>
                         </div>
                     @endif
                 </div>
@@ -239,7 +239,7 @@
         @if ($upgradeBreakdown)
             <x-filament::section>
                 <x-slot name="heading">Rincian upgrade yang menunggu pembayaran</x-slot>
-                <p class="text-sm text-gray-600 dark:text-gray-300">Total invoice prorata tersimpan: {{ $upgradeBreakdown['invoice']->currency }} {{ \\App\\Support\\MoneyFormatter::format($upgradeBreakdown['invoice']->total_amount) }}.</p>
+                <p class="text-sm text-gray-600 dark:text-gray-300">Total invoice prorata tersimpan: {{ $upgradeBreakdown['invoice']->currency }} {{ \App\Support\MoneyFormatter::format($upgradeBreakdown['invoice']->total_amount) }}.</p>
             </x-filament::section>
         @endif
 
