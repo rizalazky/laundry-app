@@ -1,18 +1,18 @@
 <?php
 
-namespace App\\Filament\\Pages;
+namespace App\Filament\Pages;
 
-use App\\Models\\SubscriptionCheckoutSession;
-use App\\Models\\User;
-use App\\Support\\MoneyFormatter;
-use Filament\\Pages\\Page;
-use Filament\\Tables\\Columns\\TextColumn;
-use Filament\\Tables\\Concerns\\InteractsWithTable;
-use Filament\\Tables\\Contracts\\HasTable;
-use Filament\\Tables\\Filters\\SelectFilter;
-use Filament\\Tables\\Table;
-use Illuminate\\Database\\Eloquent\\Builder;
-use Illuminate\\Support\\Facades\\Auth;
+use App\Models\SubscriptionCheckoutSession;
+use App\Models\User;
+use App\Support\MoneyFormatter;
+use Filament\Pages\Page;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 use UnitEnum;
 
 class SubscriptionCheckoutMonitoring extends Page implements HasTable
@@ -25,7 +25,7 @@ class SubscriptionCheckoutMonitoring extends Page implements HasTable
 
     protected static ?string $navigationLabel = 'Checkout Subscription';
 
-    protected static string|\\BackedEnum|null $navigationIcon = 'heroicon-o-shopping-cart';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-shopping-cart';
 
     protected static string|UnitEnum|null $navigationGroup = 'SaaS Platform';
 
