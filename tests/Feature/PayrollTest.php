@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Accounting\EnsureBranchCashAccount;
+use App\Models\ChartOfAccount;
+
 use App\Actions\EmployeeLoans\CreateEmployeeLoan;
 use App\Actions\EmployeeLoans\RecordEmployeeLoanRepayment;
 use App\Actions\Payroll\CreatePayroll;
