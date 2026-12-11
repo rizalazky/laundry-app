@@ -54,12 +54,17 @@ class EmployeeLoanResource extends Resource
     public static function canManage(): bool
     {
         $user = Auth::user();
+        $tenant = $user?->tenant_id === null
+            ? null
+            : \\App\\Models\\Tenant::query()->find($user->tenant_id);
 
         return $user !== null
             && $user->is_active
             && $user->tenant_id !== null
             && in_array($user->role, ['tenant_owner', 'branch_manager'], true)
-            && $user->hasPermissionTo('staff.manage');
+            && $user->hasPermissionTo('staff.manage')
+            && $tenant !== null
+            && app(\\App\\Services\\EntitlementService::class)->canWrite($tenant);
     }
 
     public static function manageableEmployeeOptions(): array
