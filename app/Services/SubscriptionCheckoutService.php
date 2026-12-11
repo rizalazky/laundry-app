@@ -211,9 +211,11 @@ class SubscriptionCheckoutService
                 return $session->refresh();
             }
 
-            $invoice = $freshQuote['change_type'] === 'initial'
-                ? $this->invoices->createInitialInvoice($this->tenantFor($session), $plan, $session->billing_interval)
-                : $this->invoices->createPlanPurchaseInvoice($this->tenantFor($session), $plan, $session->billing_interval);
+            $invoice = $this->invoices->createCheckoutInvoice(
+                $this->tenantFor($session),
+                $plan,
+                $freshQuote,
+            );
 
             $nextStatus = $invoice->status === 'paid' ? 'paid' : 'invoice_created';
             $session->forceFill([
@@ -601,7 +603,7 @@ class SubscriptionCheckoutService
 
     private function sameQuote(array $old, array $new): bool
     {
-        foreach (['change_type', 'plan_id', 'billing_interval', 'unit_price', 'amount_due_now', 'next_period_amount', 'effective_at', 'period_start', 'period_end'] as $key) {
+        foreach (['change_type', 'plan_id', 'billing_interval', 'unit_price', 'current_plan_id', 'current_unit_price', 'amount_due_now', 'next_period_amount', 'effective_at', 'period_start', 'period_end'] as $key) {
             if (($old[$key] ?? null) !== ($new[$key] ?? null)) {
                 return false;
             }
