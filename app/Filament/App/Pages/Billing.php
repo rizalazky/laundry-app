@@ -37,8 +37,6 @@ class Billing extends Page implements HasTable
 
     public string $billingInterval = 'monthly';
 
-    public ?string $selectedPlanId = null;
-
     public ?int $checkoutSessionId = null;
 
     public static function canAccess(): bool
@@ -81,17 +79,6 @@ class Billing extends Page implements HasTable
             ->where('tenant_id', $user->tenant_id)
             ->first();
 
-        $this->selectedPlanId = $subscription ? (string) $subscription->plan_id : null;
-    }
-
-    public function startInitialCheckout(): void
-    {
-        $this->validate([
-            'billingInterval' => ['required', 'in:monthly,yearly'],
-            'selectedPlanId' => ['required', 'integer', 'exists:plans,id'],
-        ]);
-
-        $this->startCheckout((int) $this->selectedPlanId);
     }
 
     public function purchasePlan(int $planId): void
