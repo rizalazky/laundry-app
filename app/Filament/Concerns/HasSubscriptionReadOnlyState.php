@@ -1,12 +1,12 @@
 <?php
 
-namespace App\\Filament\\Concerns;
+namespace App\Filament\Concerns;
 
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use App\\Services\\EntitlementService;
-use Illuminate\\Auth\\Access\\AuthorizationException;
-use Illuminate\\Support\\Facades\\Auth;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Services\EntitlementService;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Auth;
 
 trait HasSubscriptionReadOnlyState
 {
