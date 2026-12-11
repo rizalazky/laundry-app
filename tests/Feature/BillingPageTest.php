@@ -28,6 +28,9 @@ class BillingPageTest extends TestCase
             ->assertOk()
             ->set('billingInterval', 'monthly')
             ->call('createInvoice')
+            ->assertHasNoErrors()
+            ->assertSee('Review pembelian')
+            ->call('confirmCheckout')
             ->assertHasNoErrors();
 
         $this->assertDatabaseHas('subscription_invoices', [
@@ -59,7 +62,10 @@ class BillingPageTest extends TestCase
             ->set('billingInterval', 'yearly')
             ->call('createInvoice')
             ->assertHasNoErrors()
-            ->assertSee('Pilih paket ini');
+            ->assertSee('Pilih paket ini')
+            ->assertSee('Review pembelian')
+            ->call('confirmCheckout')
+            ->assertHasNoErrors();
 
         $this->assertDatabaseHas('subscription_invoices', [
             'tenant_id' => $tenant->id,
@@ -169,7 +175,7 @@ class BillingPageTest extends TestCase
         Livewire::actingAs($owner)
             ->test(Billing::class)
             ->assertOk()
-            ->assertSee('Pricing & Paket', escape: false)
+            ->assertSee('Pilih paket yang sesuai', escape: false)
             ->assertSee('Professional')
             ->assertSee('IDR 250.000,50')
             ->assertSee('Maksimal Outlet')
