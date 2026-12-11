@@ -57,6 +57,8 @@ class PayrollTest extends TestCase
         $this->assertSame('draft', $payroll->status);
         $this->assertSame('500000.00', $loan->fresh()->remaining_amount);
         $this->assertSame(0, $loan->repayments()->count());
+        $this->assertDatabaseCount('journals', 1);
+        $this->assertDatabaseMissing('journals', ['reference_type' => 'payroll', 'reference_id' => $payroll->id]);
     }
 
     public function test_marking_payroll_paid_records_loan_repayments_once_and_preserves_the_payroll_snapshot(): void
@@ -76,6 +78,8 @@ class PayrollTest extends TestCase
 
         $this->assertSame('paid', $paidPayroll->status);
         $this->assertNotNull($paidPayroll->paid_at);
+        $this->assertDatabaseHas('journals', ['reference_type' => 'payroll', 'reference_id' => $payroll->id]);
+        $this->assertDatabaseCount('journals', 2);
         $this->assertSame('4800000.00', $paidPayroll->net_salary);
         $this->assertSame('300000.00', $loan->fresh()->remaining_amount);
         $this->assertSame('active', $loan->fresh()->status);
@@ -95,6 +99,54 @@ class PayrollTest extends TestCase
             $this->assertSame(1, $loan->repayments()->count());
             $this->assertSame('300000.00', $loan->fresh()->remaining_amount);
         }
+    }
+
+    public function test_payroll_without_loan_deduction_posts_gross_salary_against_selected_cash_account(): void
+    {
+        [, $owner, $employee] = $this->context();
+        $this->actingAs($owner);
+
+        $payroll = app(CreatePayroll::class)->handle(
+            $owner,
+            (int) $employee->getKey(),
+            now()->format('Y-m'),
+            '0.00',
+        );
+
+        app(MarkPayrollPaid::class)->handle(
+            $owner,
+            (int) $payroll->getKey(),
+            $this->postingAccountId($owner),
+        );
+
+        $salaryExpense = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $owner->tenant_id)
+            ->where('code', '5100')
+            ->firstOrFail();
+
+        $cashAccount = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $owner->tenant_id)
+            ->where('code', '1000')
+            ->firstOrFail();
+
+        $journal = \\App\\Models\\Journal::query()
+            ->where('reference_type', 'payroll')
+            ->where('reference_id', $payroll->id)
+            ->firstOrFail();
+
+        $this->assertDatabaseHas('journal_entries', [
+            'journal_id' => $journal->id,
+            'coa_id' => $salaryExpense->id,
+            'debit' => '5000000.00',
+            'credit' => '0.00',
+        ]);
+
+        $this->assertDatabaseHas('journal_entries', [
+            'journal_id' => $journal->id,
+            'coa_id' => $cashAccount->id,
+            'debit' => '0.00',
+            'credit' => '5000000.00',
+        ]);
     }
 
     public function test_payroll_rejects_duplicate_periods_future_periods_and_invalid_deductions(): void
@@ -169,6 +221,8 @@ class PayrollTest extends TestCase
             $this->assertSame('250000.00', $loan->fresh()->remaining_amount);
             $this->assertSame(1, $loan->repayments()->count());
             $this->assertDatabaseCount('employee_loan_repayments', 1);
+            $this->assertDatabaseCount('journals', 2);
+            $this->assertDatabaseMissing('journals', ['reference_type' => 'payroll', 'reference_id' => $payroll->id]);
         }
     }
 
