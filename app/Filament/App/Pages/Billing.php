@@ -37,6 +37,8 @@ class Billing extends Page implements HasTable
 
     public ?string $selectedPlanId = null;
 
+    public ?int $checkoutSessionId = null;
+
     public static function canAccess(): bool
     {
         $user = static::authenticatedActor();
@@ -82,93 +84,121 @@ class Billing extends Page implements HasTable
 
     public function createInvoice(): void
     {
-        $validated = $this->validate([
+        $this->validate([
+            'billingInterval' => ['required', 'in:monthly,yearly'],
+            'selectedPlanId' => ['required', 'integer', 'exists:plans,id'],
+        ]);
+
+        $this->startCheckout((int) $this->selectedPlanId);
+    }
+
+    public function purchasePlan(int $planId): void
+    {
+        $this->startCheckout($planId);
+    }
+
+    public function startCheckout(int $planId): void
+    {
+        $this->validate([
             'billingInterval' => ['required', 'in:monthly,yearly'],
         ]);
 
         $user = static::authenticatedActor();
         abort_unless($user !== null && static::canAccess(), 403);
 
-        $subscription = Subscription::query()
-            ->with('plan')
-            ->where('tenant_id', $user->tenant_id)
-            ->firstOrFail();
+        $session = app(SubscriptionCheckoutService::class)->start($planId, $this->billingInterval);
+        $this->checkoutSessionId = (int) $session->getKey();
 
-        try {
-            $service = app(SubscriptionInvoiceService::class);
-
-            if ($subscription->current_period_start === null && $subscription->current_period_end === null) {
-                $planData = $this->validate([
-                    'selectedPlanId' => ['required', 'integer', 'exists:plans,id'],
-                ]);
-
-                $plan = Plan::query()
-                    ->where('is_active', true)
-                    ->findOrFail((int) $planData['selectedPlanId']);
-
-                $invoice = $service->createInitialInvoice(
-                    $user->tenant,
-                    $plan,
-                    $validated['billingInterval'],
-                );
-            } else {
-                $invoice = $service->createRenewalInvoice(
-                    $user->tenant,
-                    $validated['billingInterval'],
-                );
-            }
-
-            Notification::make()
-                ->title($invoice->status === 'paid' ? 'Paket berhasil diaktifkan' : 'Invoice siap')
-                ->body($invoice->status === 'paid'
-                    ? 'Paket '.$invoice->plan_name_snapshot.' telah aktif.'
-                    : 'Nomor invoice: '.$invoice->invoice_number)
-                ->success()
-                ->send();
-        } catch (ValidationException $exception) {
-            throw $exception;
-        }
+        Notification::make()
+            ->title('Review pembelian')
+            ->body('Periksa ringkasan paket dan jadwal pembayaran sebelum konfirmasi.')
+            ->info()
+            ->send();
     }
 
-
-    public function purchasePlan(int $planId): void
+    public function confirmCheckout(): void
     {
-        $validated = validator(['planId' => $planId], [
-            'planId' => ['required', 'integer', 'exists:plans,id'],
-        ])->validate();
+        $user = static::authenticatedActor();
+        abort_unless($user !== null && static::canAccess(), 403);
+        abort_unless($this->checkoutSessionId !== null, 404);
 
+        $session = app(SubscriptionCheckoutService::class)->confirm($this->checkoutSessionId);
+
+        if ($session->getAttribute('requires_review')) {
+            Notification::make()
+                ->title('Harga atau periode berubah')
+                ->body('Ringkasan checkout diperbarui. Periksa kembali sebelum melanjutkan.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        if ($session->status === 'scheduled') {
+            Notification::make()
+                ->title('Downgrade berhasil dijadwalkan')
+                ->body('Paket saat ini tetap aktif sampai akhir periode. Invoice dibuat saat periode paket saat ini berakhir.')
+                ->success()
+                ->send();
+
+            $this->checkoutSessionId = null;
+
+            return;
+        }
+
+        Notification::make()
+            ->title($session->status === 'paid' ? 'Pembelian berhasil' : 'Invoice berhasil dibuat')
+            ->body($session->status === 'paid'
+                ? 'Pembayaran telah tervalidasi dan langganan diproses.'
+                : 'Invoice tersedia di riwayat invoice. Lanjutkan pembayaran untuk mengaktifkan paket.')
+            ->success()
+            ->send();
+
+        $this->checkoutSessionId = null;
+    }
+
+    public function cancelCheckout(): void
+    {
         $user = static::authenticatedActor();
         abort_unless($user !== null && static::canAccess(), 403);
 
-        $plan = Plan::query()
-            ->where('is_active', true)
-            ->findOrFail((int) $validated['planId']);
+        if ($this->checkoutSessionId !== null) {
+            $session = SubscriptionCheckoutSession::query()
+                ->where('tenant_id', $user->tenant_id)
+                ->whereKey($this->checkoutSessionId)
+                ->first();
 
-        try {
-            $invoice = app(SubscriptionInvoiceService::class)->createPlanPurchaseInvoice(
-                $user->tenant,
-                $plan,
-                $this->billingInterval,
-            );
+            if ($session !== null && in_array($session->status, ['review', 'quote_changed'], true)) {
+                $session->forceFill([
+                    'status' => 'cancelled',
+                    'cancelled_at' => now(),
+                    'last_activity_at' => now(),
+                ])->save();
 
-            if ($invoice->status === 'paid') {
-                $message = $invoice->period_start->isFuture()
-                    ? 'Pembelian tercatat. Paket akan aktif pada '.$invoice->period_start->format('d M Y H:i').'.'
-                    : ($invoice->type === 'upgrade'
-                        ? 'Upgrade paket berhasil diaktifkan.'
-                        : 'Paket berhasil diaktifkan.');
-            } else {
-                $message = 'Nomor invoice: '.$invoice->invoice_number;
+                \\App\\Models\\SubscriptionCheckoutEvent::query()->create([
+                    'tenant_id' => $session->tenant_id,
+                    'checkout_session_id' => $session->getKey(),
+                    'actor_id' => $user->getKey(),
+                    'event_type' => 'checkout_cancelled',
+                    'from_status' => $session->getOriginal('status'),
+                    'to_status' => 'cancelled',
+                    'occurred_at' => now(),
+                ]);
             }
-
-            Notification::make()
-                ->title($invoice->status === 'paid' ? 'Pembelian paket diproses' : 'Invoice siap')
-                ->body($message)
-                ->success()
-                ->send();
-        } catch (ValidationException $exception) {
-            throw $exception;
         }
+
+        $this->checkoutSessionId = null;
+    }
+
+    public function cancelScheduledDowngrade(): void
+    {
+        $cancelled = app(SubscriptionCheckoutService::class)->cancelScheduledDowngrade();
+
+        Notification::make()
+            ->title($cancelled ? 'Downgrade dibatalkan' : 'Tidak ada downgrade yang dapat dibatalkan')
+            ->body($cancelled ? 'Paket Anda tetap menggunakan paket saat ini.' : 'Perubahan paket mungkin sudah memasuki proses penagihan.')
+            ->color($cancelled ? 'success' : 'warning')
+            ->send();
     }
 
     public function payInvoice(int $invoiceId)
@@ -181,6 +211,7 @@ class Billing extends Page implements HasTable
             ->findOrFail($invoiceId);
 
         $payment = app(SubscriptionPaymentService::class)->startPayment($invoice);
+        app(SubscriptionCheckoutService::class)->markPaymentPending($invoice);
 
         if (blank($payment->payment_url)) {
             Notification::make()
@@ -305,6 +336,20 @@ class Billing extends Page implements HasTable
             }
         }
 
+        $checkoutSession = $this->checkoutSessionId === null
+            ? null
+            : SubscriptionCheckoutSession::query()
+                ->with(['plan', 'invoice'])
+                ->where('tenant_id', $user->tenant_id)
+                ->find($this->checkoutSessionId);
+
+        $scheduledPlanChange = ScheduledSubscriptionPlanChange::query()
+            ->with(['fromPlan', 'toPlan', 'invoice'])
+            ->where('tenant_id', $user->tenant_id)
+            ->where('status', 'scheduled')
+            ->latest('id')
+            ->first();
+
         $gatewayDriver = (string) config('services.payment_gateway.driver');
 
         return [
@@ -316,6 +361,8 @@ class Billing extends Page implements HasTable
                 ->get(),
             'subscription' => $subscription,
             'upgradeBreakdown' => $upgradeBreakdown,
+            'checkoutSession' => $checkoutSession,
+            'scheduledPlanChange' => $scheduledPlanChange,
             'gatewayConfigured' => $gatewayDriver === 'midtrans'
                 ? filled(config('services.midtrans.server_key'))
                 : filled($gatewayDriver),
