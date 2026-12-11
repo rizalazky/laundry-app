@@ -67,7 +67,7 @@ class WorkshopOperator extends Page implements HasSchemas
         return $schema
             ->components([
                 Textarea::make('note')
-                    ->hiddenLabel()
+                    ->label('Catatan (opsional)')
                     ->placeholder('Tambahkan catatan tahap produksi...')
                     ->rows(2)
                     ->maxLength(500),
