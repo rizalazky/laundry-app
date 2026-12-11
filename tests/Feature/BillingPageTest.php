@@ -137,6 +137,7 @@ class BillingPageTest extends TestCase
             ->test(Billing::class)
             ->assertSee($invoiceA->invoice_number)
             ->assertSee('IDR 250.000,50')
+            ->assertSee('Bayar')
             ->assertDontSee($invoiceB->invoice_number);
     }
 

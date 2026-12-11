@@ -190,59 +190,9 @@
 
         <x-filament::section>
             <x-slot name="heading">Riwayat Invoice</x-slot>
-            <x-slot name="description">Invoice terbaru untuk tenant ini.</x-slot>
+            <x-slot name="description">Riwayat invoice untuk tenant ini.</x-slot>
 
-            @if ($invoices->isEmpty())
-                <div class="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
-                    Belum ada invoice. Buat invoice untuk memulai pembayaran.
-                </div>
-            @else
-                <div class="overflow-x-auto">
-                    <table class="w-full divide-y divide-gray-200 text-sm dark:divide-gray-700">
-                        <thead>
-                            <tr class="text-left text-gray-500 dark:text-gray-400">
-                                <th class="whitespace-nowrap py-3 pr-4 font-medium">Invoice</th>
-                                <th class="whitespace-nowrap px-4 py-3 font-medium">Paket</th>
-                                <th class="whitespace-nowrap px-4 py-3 font-medium">Periode</th>
-                                <th class="whitespace-nowrap px-4 py-3 font-medium">Total</th>
-                                <th class="whitespace-nowrap px-4 py-3 font-medium">Status</th>
-                                <th class="whitespace-nowrap py-3 pl-4 font-medium">Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-gray-200 dark:divide-gray-700">
-                            @foreach ($invoices as $invoice)
-                                @php($latestPayment = $invoice->payments->first())
-                                <tr>
-                                    <td class="whitespace-nowrap py-3 pr-4">
-                                        <span class="font-medium text-gray-950 dark:text-white">{{ $invoice->invoice_number }}</span>
-                                        <span class="mt-1 block text-xs text-gray-500">{{ $invoice->created_at?->format('d M Y') }}</span>
-                                    </td>
-                                    <td class="whitespace-nowrap px-4 py-3">{{ $invoice->plan_name_snapshot }}</td>
-                                    <td class="whitespace-nowrap px-4 py-3">{{ str($invoice->billing_interval)->title() }}</td>
-                                    <td class="whitespace-nowrap px-4 py-3 font-medium">{{ $invoice->currency }} {{ \App\Support\MoneyFormatter::format($invoice->total_amount) }}</td>
-                                    <td class="whitespace-nowrap px-4 py-3">
-                                        {{ str($invoice->status)->replace('_', ' ')->title() }}
-                                        @if ($latestPayment)
-                                            <span class="mt-1 block text-xs text-gray-500">Pembayaran: {{ str($latestPayment->status)->title() }}</span>
-                                        @endif
-                                    </td>
-                                    <td class="whitespace-nowrap py-3 pl-4">
-                                        @if (in_array($invoice->status, ['issued', 'pending'], true) && (float) $invoice->total_amount > 0)
-                                            <x-filament::button size="sm" wire:click="payInvoice({{ $invoice->id }})" wire:loading.attr="disabled" wire:target="payInvoice({{ $invoice->id }})">
-                                                Bayar
-                                            </x-filament::button>
-                                        @elseif ($invoice->status === 'paid')
-                                            <span class="text-success-600">Lunas</span>
-                                        @else
-                                            <span class="text-gray-400">—</span>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            @endif
+            {{ $this->table }}
 
             @unless ($gatewayConfigured)
                 <p class="mt-4 text-sm text-warning-600">Payment gateway belum dikonfigurasi. Hubungi administrator platform.</p>
