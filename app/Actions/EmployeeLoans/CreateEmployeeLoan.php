@@ -9,12 +9,25 @@ use Illuminate\Support\Facades\DB;
 
 class CreateEmployeeLoan
 {
-    public function __construct(private EmployeeLoanAuthorization $authorization) {}
+    public function __construct(
+        private EmployeeLoanAuthorization $authorization,
+        private ResolveEmployeeLoanPostingAccount $resolvePostingAccount,
+        private PostEmployeeLoanJournal $postJournal,
+    ) {}
 
-    public function handle(User $actor, int $employeeId, string|int|float $amount, ?string $notes = null): EmployeeLoan
-    {
-        return DB::transaction(function () use ($actor, $employeeId, $amount, $notes): EmployeeLoan {
+    public function handle(
+        User $actor,
+        int $employeeId,
+        string|int|float $amount,
+        ?string $notes = null,
+        ?int $fundingAccountId = null,
+    ): EmployeeLoan {
+        return DB::transaction(function () use ($actor, $employeeId, $amount, $notes, $fundingAccountId): EmployeeLoan {
             $actor = $this->authorization->authorizeManager($actor);
+
+            if ($fundingAccountId === null) {
+                throw new DomainException('Pilih akun kas/bank sumber pencairan kasbon.');
+            }
 
             $employee = User::query()->find($employeeId);
 
@@ -23,6 +36,7 @@ class CreateEmployeeLoan
             }
 
             $employee = $this->authorization->authorizeEmployee($actor, $employee);
+            $fundingAccount = $this->resolvePostingAccount->handle($actor, $fundingAccountId);
             $amountInCents = $this->toCents($amount);
 
             if ($amountInCents <= 0) {
@@ -31,17 +45,22 @@ class CreateEmployeeLoan
 
             $formattedAmount = $this->fromCents($amountInCents);
 
-            return EmployeeLoan::query()->create([
+            $loan = EmployeeLoan::query()->create([
                 'tenant_id' => $actor->tenant_id,
                 'user_id' => $employee->getKey(),
                 'created_by' => $actor->getKey(),
+                'funding_coa_id' => $fundingAccount->getKey(),
                 'amount' => $formattedAmount,
                 'remaining_amount' => $formattedAmount,
                 'status' => 'active',
                 'issued_at' => now(),
                 'notes' => $notes,
             ]);
-        });
+
+            $this->postJournal->disbursement($actor, $loan, $fundingAccount);
+
+            return $loan;
+        }, 3);
     }
 
     private function toCents(string|int|float $amount): int
