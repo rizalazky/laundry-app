@@ -9,6 +9,7 @@ use App\Actions\EmployeeLoans\CreateEmployeeLoan;
 use App\Actions\EmployeeLoans\RecordEmployeeLoanRepayment;
 use App\Filament\App\Resources\EmployeeLoans\EmployeeLoanResource;
 use App\Models\Branch;
+use App\Models\BankAccount;
 use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Tenant;
@@ -52,6 +53,73 @@ class EmployeeLoanTest extends TestCase
         $this->assertSame('paid', $loan->status);
         $this->assertDatabaseCount('employee_loan_repayments', 2);
         $this->assertDatabaseCount('journals', 3);
+    }
+
+    public function test_workshop_cash_and_registered_bank_accounts_are_used_for_loan_events(): void
+    {
+        [$tenant, $owner, $employee] = $this->context();
+        $this->actingAs($owner);
+
+        $workshop = Branch::factory()->for($tenant)->create(['is_workshop' => true]);
+        $workshopCash = app(EnsureBranchCashAccount::class)->handle($workshop);
+
+        $loan = app(CreateEmployeeLoan::class)->handle(
+            $owner,
+            (int) $employee->getKey(),
+            '1000.00',
+            null,
+            (int) $workshopCash->getKey(),
+        );
+
+        $disbursementJournal = \\App\\Models\\Journal::query()
+            ->where('reference_type', 'employee_loan')
+            ->where('reference_id', $loan->id)
+            ->firstOrFail();
+
+        $this->assertSame($workshop->id, $disbursementJournal->branch_id);
+        $this->assertDatabaseHas('journal_entries', [
+            'journal_id' => $disbursementJournal->id,
+            'coa_id' => $workshopCash->id,
+            'debit' => '0.00',
+            'credit' => '1000.00',
+        ]);
+
+        $bankCoa = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', '1010')
+            ->firstOrFail();
+
+        $bankAccount = BankAccount::query()->create([
+            'tenant_id' => $tenant->id,
+            'coa_id' => $bankCoa->id,
+            'bank_name' => 'Bank Test',
+            'account_number' => '1234567890',
+            'holder_name' => 'Laundry Test',
+            'is_active' => true,
+        ]);
+
+        $repayment = app(RecordEmployeeLoanRepayment::class)->handle(
+            $owner,
+            (int) $loan->getKey(),
+            '250.00',
+            null,
+            null,
+            (int) $bankCoa->getKey(),
+        );
+
+        $repaymentJournal = \\App\\Models\\Journal::query()
+            ->where('reference_type', 'employee_loan_repayment')
+            ->where('reference_id', $repayment->id)
+            ->firstOrFail();
+
+        $this->assertSame($bankCoa->id, $repayment->receiving_coa_id);
+        $this->assertNull($repaymentJournal->branch_id);
+        $this->assertDatabaseHas('journal_entries', [
+            'journal_id' => $repaymentJournal->id,
+            'coa_id' => $bankAccount->coa_id,
+            'debit' => '250.00',
+            'credit' => '0.00',
+        ]);
     }
 
     public function test_employee_loan_rejects_non_cash_asset_funding_account_without_partial_records(): void
