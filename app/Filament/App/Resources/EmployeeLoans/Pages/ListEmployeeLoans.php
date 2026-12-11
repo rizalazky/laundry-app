@@ -9,6 +9,8 @@ use App\Filament\App\Resources\EmployeeLoans\EmployeeLoanResource;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Hidden;
+use Illuminate\Support\Str;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -41,6 +43,8 @@ class ListEmployeeLoans extends ListRecords
                         ->required()
                         ->helperText('Pilih kas cabang atau rekening bank yang benar-benar digunakan.'),
 
+                    Hidden::make('idempotency_key')->default(fn (): string => (string) Str::uuid())->required(),
+
                     TextInput::make('amount')
                         ->label('Nominal Kasbon')
                         ->numeric()
@@ -61,6 +65,7 @@ class ListEmployeeLoans extends ListRecords
                             $data['amount'],
                             $data['notes'] ?? null,
                             (int) $data['funding_coa_id'],
+                            (string) $data['idempotency_key'],
                         );
 
                         Notification::make()
