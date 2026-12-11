@@ -144,7 +144,7 @@ class SubscriptionCheckoutFlowTest extends TestCase
         $this->assertSame('150000.00', $confirmed->invoice->total_amount);
     }
 
-    public function test_unconfirmed_checkout_sessions_expire_and_are_recorded_as_expired_not_cancelled(): void
+    public function test_idle_checkout_sessions_are_recorded_as_abandoned_not_cancelled(): void
     {
         Carbon::setTestNow('2026-12-11 09:00:00');
         [, $owner, $plan] = $this->makeSubscription();
@@ -155,11 +155,11 @@ class SubscriptionCheckoutFlowTest extends TestCase
         Carbon::setTestNow(now()->addMinutes(31));
         $this->artisan('subscriptions:expire-checkout-sessions')->assertSuccessful();
 
-        $this->assertSame('expired', $session->fresh()->status);
+        $this->assertSame('abandoned', $session->fresh()->status);
         $this->assertDatabaseHas('subscription_checkout_events', [
             'checkout_session_id' => $session->id,
-            'event_type' => 'checkout_expired',
-            'to_status' => 'expired',
+            'event_type' => 'checkout_abandoned',
+            'to_status' => 'abandoned',
         ]);
     }
 
