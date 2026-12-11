@@ -26,17 +26,21 @@
                 </div>
                 <div class="mt-3">
                     <label for="pos-cart-notes-{{ $line['line_key'] }}" class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300">Instruksi khusus item (opsional)</label>
-                    <x-filament::input.wrapper>
-                        <textarea
-                            id="pos-cart-notes-{{ $line['line_key'] }}"
-                            rows="2"
-                            maxlength="5000"
-                            wire:change="updateItemNotes('{{ $line['line_key'] }}', $event.target.value)"
-                            placeholder="Contoh: pisahkan pakaian putih, jangan dilipat..."
-                            class="fi-input block w-full border-none bg-transparent px-3 py-2 text-sm text-gray-950 outline-none transition duration-75 placeholder:text-gray-400 focus:ring-0 disabled:text-gray-500 disabled:[-webkit-text-fill-color:theme(colors.gray.500)] dark:text-white dark:placeholder:text-gray-500 sm:text-sm"
-                        >{{ $line['notes'] }}</textarea>
-                    </x-filament::input.wrapper>
-                    @error('cart.'.$line['line_key'].'.notes') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
+                    @if (filled($line['notes']))
+                        <p class="mb-2 whitespace-pre-line text-xs text-gray-600 dark:text-gray-300">{{ $line['notes'] }}</p>
+                    @else
+                        <p class="mb-2 text-xs text-gray-500 dark:text-gray-400">Belum ada instruksi khusus.</p>
+                    @endif
+                    <x-filament::button
+                        type="button"
+                        size="sm"
+                        color="gray"
+                        outlined
+                        icon="heroicon-m-pencil-square"
+                        wire:click="editCartLine('{{ $line['line_key'] }}')"
+                    >
+                        {{ filled($line['notes']) ? 'Ubah instruksi' : 'Tambah instruksi' }}
+                    </x-filament::button>
                 </div>
             </div>
         @empty
