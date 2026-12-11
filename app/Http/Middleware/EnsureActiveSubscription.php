@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\EntitlementService;
 use Closure;
 use Filament\Facades\Filament;
@@ -31,7 +32,7 @@ class EnsureActiveSubscription
             // Staff must not keep an operational session after the tenant
             // subscription expires. Owners retain read-only access for renewal.
             if ($user !== null && $user->role !== 'tenant_owner' && ! $canWrite) {
-                Auth::logout();
+                User::withoutEvents(fn () => Auth::logout());
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
 
