@@ -355,7 +355,7 @@ class Billing extends Page implements HasTable
         $scheduledPlanChange = ScheduledSubscriptionPlanChange::query()
             ->with(['fromPlan', 'toPlan', 'invoice'])
             ->where('tenant_id', $user->tenant_id)
-            ->where('status', 'scheduled')
+            ->whereIn('status', ['scheduled', 'invoice_created'])
             ->latest('id')
             ->first();
 
