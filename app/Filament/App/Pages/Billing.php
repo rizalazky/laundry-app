@@ -6,6 +6,7 @@ use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
 use App\Models\User;
+use Brick\Math\BigDecimal;
 use App\Services\SubscriptionInvoiceService;
 use App\Services\SubscriptionPaymentService;
 use Filament\Actions\Action;
@@ -268,6 +269,42 @@ class Billing extends Page implements HasTable
             ->where('tenant_id', $user->tenant_id)
             ->first();
 
+        $pendingUpgradeInvoice = SubscriptionInvoice::query()
+            ->where('tenant_id', $user->tenant_id)
+            ->where('type', 'upgrade')
+            ->whereIn('status', ['issued', 'pending'])
+            ->latest('id')
+            ->first();
+
+        $upgradeBreakdown = null;
+
+        if (
+            $pendingUpgradeInvoice !== null
+            && $subscription?->plan !== null
+            && $subscription->current_period_start !== null
+            && $subscription->current_period_end !== null
+        ) {
+            $currentPrice = $pendingUpgradeInvoice->billing_interval === 'yearly'
+                ? $subscription->plan->yearly_price
+                : $subscription->plan->monthly_price;
+
+            if ($currentPrice !== null) {
+                $targetPrice = BigDecimal::of($pendingUpgradeInvoice->unit_price_snapshot);
+                $priceDifference = $targetPrice->minus(BigDecimal::of($currentPrice));
+                $totalPeriodSeconds = max(1, (int) $subscription->current_period_start->diffInSeconds($subscription->current_period_end));
+                $remainingSeconds = max(0, (int) $pendingUpgradeInvoice->period_start->diffInSeconds($pendingUpgradeInvoice->period_end));
+
+                $upgradeBreakdown = [
+                    'invoice' => $pendingUpgradeInvoice,
+                    'current_price' => (string) $currentPrice,
+                    'target_price' => (string) $targetPrice,
+                    'price_difference' => (string) $priceDifference,
+                    'remaining_percentage' => round(($remainingSeconds / $totalPeriodSeconds) * 100, 1),
+                    'period_end' => $pendingUpgradeInvoice->period_end,
+                ];
+            }
+        }
+
         $gatewayDriver = (string) config('services.payment_gateway.driver');
 
         return [
@@ -278,6 +315,7 @@ class Billing extends Page implements HasTable
                 ->orderBy('name')
                 ->get(),
             'subscription' => $subscription,
+            'upgradeBreakdown' => $upgradeBreakdown,
             'gatewayConfigured' => $gatewayDriver === 'midtrans'
                 ? filled(config('services.midtrans.server_key'))
                 : filled($gatewayDriver),
