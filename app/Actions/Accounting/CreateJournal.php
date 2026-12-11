@@ -21,6 +21,7 @@ class CreateJournal
     public const SYSTEM_REFERENCE_TYPES = [
         'order', 'order_cancellation', 'payment', 'expense', 'cash_settlement',
         'investor_profit_sharing', 'bank_transfer', 'capital_movement', 'cash_drawer_request',
+        'employee_loan', 'employee_loan_repayment', 'payroll',
     ];
 
     /**
