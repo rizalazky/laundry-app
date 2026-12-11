@@ -62,30 +62,30 @@ class EmployeeLoanPostingAccountOptions
 
         if ($actor->role !== 'branch_manager') {
             $bankAccounts = BankAccount::withoutGlobalScope('tenant')
-            ->where('tenant_id', $actor->tenant_id)
-            ->where('is_active', true)
-            ->with(['account.parent'])
-            ->orderBy('bank_name')
-            ->get();
+                ->where('tenant_id', $actor->tenant_id)
+                ->where('is_active', true)
+                ->with(['account.parent'])
+                ->orderBy('bank_name')
+                ->get();
 
             foreach ($bankAccounts as $bankAccount) {
                 $account = $bankAccount->account;
 
                 if (
-                $account === null
-                || ! $account->is_active
-                || $account->is_group
-                || $account->account_type !== 'asset'
-                || $account->branch_id !== null
-                || $account->parent?->code !== 'G120'
+                    $account === null
+                    || ! $account->is_active
+                    || $account->is_group
+                    || $account->account_type !== 'asset'
+                    || $account->branch_id !== null
+                    || $account->parent?->code !== 'G120'
                 ) {
                     continue;
                 }
 
                 $options[$account->getKey()] = sprintf(
-                '%s — %s (****%s)',
-                $bankAccount->bank_name,
-                $account->code,
+                    '%s — %s (****%s)',
+                    $bankAccount->bank_name,
+                    $account->code,
                     substr($bankAccount->account_number, -4),
                 );
             }
