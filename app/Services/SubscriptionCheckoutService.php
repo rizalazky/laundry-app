@@ -476,11 +476,31 @@ class SubscriptionCheckoutService
             ->where('expires_at', '<=', now())
             ->orderBy('id')
             ->chunkById(100, function ($sessions) use (&$count): void {
-                foreach ($sessions as $session) {
-                    $from = $session->status;
-                    $session->forceFill(['status' => 'abandoned'])->save();
-                    $this->recordEvent($session, 'checkout_abandoned', $from, 'abandoned');
-                    $count++;
+                foreach ($sessions as $record) {
+                    $wasAbandoned = DB::transaction(function () use ($record): bool {
+                        $session = SubscriptionCheckoutSession::query()
+                            ->whereKey($record->getKey())
+                            ->lockForUpdate()
+                            ->first();
+
+                        if (
+                            $session === null
+                            || ! in_array($session->status, ['review', 'quote_changed'], true)
+                            || $session->expires_at->isFuture()
+                        ) {
+                            return false;
+                        }
+
+                        $from = $session->status;
+                        $session->forceFill(['status' => 'abandoned'])->save();
+                        $this->recordEvent($session, 'checkout_abandoned', $from, 'abandoned');
+
+                        return true;
+                    });
+
+                    if ($wasAbandoned) {
+                        $count++;
+                    }
                 }
             });
 
