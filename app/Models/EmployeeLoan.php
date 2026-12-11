@@ -16,6 +16,7 @@ class EmployeeLoan extends Model
         'tenant_id',
         'user_id',
         'created_by',
+        'funding_coa_id',
         'amount',
         'remaining_amount',
         'status',
