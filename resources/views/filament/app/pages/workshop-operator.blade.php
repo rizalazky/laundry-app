@@ -309,15 +309,7 @@
 
                                 <div>
                                     <label for="workshop-note" class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">Catatan (opsional)</label>
-                                    <x-filament::input.wrapper>
-                                        <textarea
-                                            id="workshop-note"
-                                            wire:model="note"
-                                            rows="2"
-                                            maxlength="500"
-                                            class="fi-input block w-full border-none bg-transparent px-3 py-2 text-sm text-gray-950 outline-none transition duration-75 placeholder:text-gray-400 focus:ring-0 disabled:text-gray-500 disabled:[-webkit-text-fill-color:theme(colors.gray.500)] dark:text-white dark:placeholder:text-gray-500 sm:text-sm"
-                                        ></textarea>
-                                    </x-filament::input.wrapper>
+                                    {{ $this->noteForm }}
                                 </div>
 
                                 <div class="grid gap-2 sm:grid-cols-2">
