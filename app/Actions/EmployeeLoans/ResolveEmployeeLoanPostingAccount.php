@@ -50,12 +50,6 @@ class ResolveEmployeeLoanPostingAccount
             throw new DomainException('Manager cabang harus menggunakan akun kas dari cabang yang dikelolanya.');
         }
 
-        $tenantCash = $this->accounts->cash((int) $actor->tenant_id, null);
-
-        if ((int) $tenantCash->getKey() === (int) $account->getKey()) {
-            return $tenantCash;
-        }
-
-        return $this->accounts->bankAccount((int) $actor->tenant_id, (int) $account->getKey());
+        return $this->accounts->cashOrBank((int) $actor->tenant_id, (int) $account->getKey());
     }
 }
