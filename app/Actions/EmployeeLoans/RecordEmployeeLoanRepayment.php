@@ -11,7 +11,11 @@ use Illuminate\Support\Facades\DB;
 
 class RecordEmployeeLoanRepayment
 {
-    public function __construct(private EmployeeLoanAuthorization $authorization) {}
+    public function __construct(
+        private EmployeeLoanAuthorization $authorization,
+        private ResolveEmployeeLoanPostingAccount $resolvePostingAccount,
+        private PostEmployeeLoanJournal $postJournal,
+    ) {}
 
     public function handle(
         User $actor,
@@ -19,9 +23,16 @@ class RecordEmployeeLoanRepayment
         string|int|float $amount,
         ?Carbon $paidAt = null,
         ?string $notes = null,
+        ?int $receivingAccountId = null,
     ): EmployeeLoanRepayment {
-        return DB::transaction(function () use ($actor, $loanId, $amount, $paidAt, $notes): EmployeeLoanRepayment {
+        return DB::transaction(function () use ($actor, $loanId, $amount, $paidAt, $notes, $receivingAccountId): EmployeeLoanRepayment {
             $actor = $this->authorization->authorizeManager($actor);
+
+            if ($receivingAccountId === null) {
+                throw new DomainException('Pilih akun kas/bank penerima pembayaran cicilan.');
+            }
+
+            $receivingAccount = $this->resolvePostingAccount->handle($actor, $receivingAccountId);
 
             $loan = EmployeeLoan::query()
                 ->withoutGlobalScope('tenant')
@@ -53,6 +64,7 @@ class RecordEmployeeLoanRepayment
                 'tenant_id' => $actor->tenant_id,
                 'employee_loan_id' => $loan->getKey(),
                 'recorded_by' => $actor->getKey(),
+                'receiving_coa_id' => $receivingAccount->getKey(),
                 'amount' => $this->fromCents($paymentInCents),
                 'paid_at' => $paidAt ?? now(),
                 'notes' => $notes,
@@ -63,8 +75,10 @@ class RecordEmployeeLoanRepayment
                 'status' => $newRemainingInCents === 0 ? 'paid' : 'active',
             ])->save();
 
+            $this->postJournal->repayment($actor, $repayment, $receivingAccount);
+
             return $repayment;
-        });
+        }, 3);
     }
 
     private function toCents(string|int|float $amount): int
