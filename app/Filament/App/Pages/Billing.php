@@ -15,7 +15,6 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
 use UnitEnum;
@@ -224,7 +223,7 @@ class Billing extends Page implements HasTable
 
                 TextColumn::make('total_amount')
                     ->label('Total')
-                    ->formatStateUsing(fn ($state, SubscriptionInvoice $record): string => $record->currency.' '.\\App\\Support\\MoneyFormatter::format($state)),
+                    ->formatStateUsing(fn ($state, SubscriptionInvoice $record): string => $record->currency.' '.\App\Support\MoneyFormatter::format($state)),
 
                 TextColumn::make('status')
                     ->label('Status')
