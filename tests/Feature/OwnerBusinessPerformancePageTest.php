@@ -28,6 +28,9 @@ class OwnerBusinessPerformancePageTest extends TestCase
 
         Livewire::test(BusinessPerformance::class)
             ->assertSet('data.branchId', 'all')
+            ->assertSee('Dari tanggal')
+            ->assertSee('Sampai tanggal')
+            ->assertSee('Outlet')
             ->assertSee('Ringkasan performa operasional')
             ->assertSee('Performa outlet')
             ->assertSee('Outlet Tenant A')
