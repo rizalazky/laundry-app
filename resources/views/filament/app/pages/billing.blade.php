@@ -1,15 +1,28 @@
 <x-filament-panels::page>
     <div class="space-y-6">
-        <x-filament::section>
-            <x-slot name="heading">Pilih paket yang sesuai</x-slot>
-            <x-slot name="description">Bandingkan fitur dan harga. Anda akan melihat ringkasan biaya serta waktu perubahan paket sebelum mengonfirmasi pembelian.</x-slot>
+        <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+            <div class="mb-8 text-center">
+                <p class="text-sm font-semibold uppercase tracking-wider text-primary-600 dark:text-primary-400">Paket berlangganan</p>
+                <h2 class="mt-2 text-3xl font-bold tracking-tight text-gray-950 dark:text-white sm:text-4xl">Pilih paket yang cocok untuk bisnismu</h2>
+                <p class="mx-auto mt-3 max-w-2xl text-sm leading-6 text-gray-500 dark:text-gray-400">Mulai dari kebutuhan laundry hari ini, lalu tingkatkan paket kapan pun bisnismu berkembang.</p>
+            </div>
 
-            <div class="mb-5 max-w-xs">
-                <label for="planBillingInterval" class="mb-2 block text-sm font-medium text-gray-950 dark:text-white">Periode berlangganan</label>
-                <x-filament::input.select id="planBillingInterval" wire:model.live="billingInterval">
-                    <option value="monthly">Bulanan</option>
-                    <option value="yearly">Tahunan</option>
-                </x-filament::input.select>
+            <div class="mb-8 flex flex-col items-center gap-3">
+                <p class="text-sm font-medium text-gray-600 dark:text-gray-300">Pilih periode pembayaran</p>
+                <div class="inline-flex rounded-full bg-gray-100 p-1.5 shadow-inner dark:bg-gray-800" role="group" aria-label="Periode berlangganan">
+                    <button
+                        type="button"
+                        wire:click="$set('billingInterval', 'monthly')"
+                        aria-pressed="{{ $billingInterval === 'monthly' ? 'true' : 'false' }}"
+                        class="rounded-full px-6 py-2.5 text-sm font-semibold transition {{ $billingInterval === 'monthly' ? 'bg-white text-gray-950 shadow-sm dark:bg-gray-700 dark:text-white' : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white' }}"
+                    >Bulanan</button>
+                    <button
+                        type="button"
+                        wire:click="$set('billingInterval', 'yearly')"
+                        aria-pressed="{{ $billingInterval === 'yearly' ? 'true' : 'false' }}"
+                        class="flex items-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold transition {{ $billingInterval === 'yearly' ? 'bg-white text-gray-950 shadow-sm dark:bg-gray-700 dark:text-white' : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white' }}"
+                    >Tahunan <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">Lebih hemat</span></button>
+                </div>
             </div>
 
             @if ($plans->isEmpty())
@@ -30,7 +43,7 @@
                             $isDowngrade = !$isInitialPurchase && $currentPrice !== null && $planPrice !== null && (float) $planPrice < (float) $currentPrice;
                         @endphp
 
-                        <article class="flex h-full flex-col rounded-xl border {{ $isCurrentPlan ? 'border-primary-400 ring-1 ring-primary-400' : 'border-gray-200 dark:border-gray-700' }} p-5">
+                        <article class="relative flex h-full flex-col rounded-2xl border {{ $isCurrentPlan ? 'border-primary-400 ring-2 ring-primary-400/30' : 'border-gray-200 dark:border-gray-700' }} bg-white p-6 transition duration-200 hover:-translate-y-1 hover:shadow-lg dark:bg-gray-900">
                             <div class="flex items-start justify-between gap-3">
                                 <div>
                                     <h3 class="text-lg font-semibold text-gray-950 dark:text-white">{{ $plan->name }}</h3>
@@ -45,7 +58,7 @@
 
                             <div class="mt-5">
                                 <p class="text-xs text-gray-500 dark:text-gray-400">{{ $billingInterval === 'yearly' ? 'Tagihan tahunan' : 'Tagihan bulanan' }}</p>
-                                <p class="mt-1 text-2xl font-bold text-gray-950 dark:text-white">
+                                <p class="mt-1 text-3xl font-extrabold tracking-tight text-gray-950 dark:text-white">
                                     @if ($planPrice === null)
                                         Tidak tersedia
                                     @elseif ((float) $planPrice <= 0)
@@ -127,11 +140,11 @@
                     @enderror
                 </div>
             @endif
-        </x-filament::section>
+        </section>
 
         @if ($checkoutSession)
             @php $quote = $checkoutSession->quote_snapshot ?? []; @endphp
-            <x-filament::section>
+            <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
                 <x-slot name="heading">Review pembelian</x-slot>
                 <x-slot name="description">Pastikan paket, periode, dan waktu perubahan sudah benar. Invoice belum dibuat sampai Anda mengonfirmasi.</x-slot>
 
@@ -189,12 +202,12 @@
                         Batalkan
                     </x-filament::button>
                 </div>
-            </x-filament::section>
+            </section>
         @endif
 
         @if ($scheduledPlanChange)
-            <x-filament::section>
-                <x-slot name="heading">Perubahan paket terjadwal</x-slot>
+            <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+                <h2 class="mb-4 text-xl font-bold text-gray-950 dark:text-white">Perubahan paket terjadwal</h2>
                 <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
                     <div>
                         <x-filament::badge color="{{ $scheduledPlanChange->status === 'scheduled' ? 'info' : 'warning' }}">{{ $scheduledPlanChange->status === 'scheduled' ? 'Scheduled' : 'Invoice diterbitkan' }}</x-filament::badge>
@@ -211,12 +224,14 @@
                         </x-filament::button>
                     @endif
                 </div>
-            </x-filament::section>
+            </section>
         @endif
 
-        <x-filament::section>
-            <x-slot name="heading">Status langganan</x-slot>
-            <x-slot name="description">Ringkasan paket dan periode layanan bisnis Anda.</x-slot>
+        <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+            <div class="mb-5">
+                <h2 class="text-xl font-bold text-gray-950 dark:text-white">Langganan Anda</h2>
+                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Ringkasan paket dan periode layanan bisnis Anda.</p>
+            </div>
 
             @if ($subscription)
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -240,24 +255,26 @@
             @else
                 <p class="text-sm text-danger-600">Data subscription belum tersedia. Hubungi administrator platform.</p>
             @endif
-        </x-filament::section>
+        </section>
 
         @if ($upgradeBreakdown)
-            <x-filament::section>
-                <x-slot name="heading">Rincian upgrade yang menunggu pembayaran</x-slot>
+            <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+                <h2 class="mb-3 text-xl font-bold text-gray-950 dark:text-white">Rincian upgrade yang menunggu pembayaran</h2>
                 <p class="text-sm text-gray-600 dark:text-gray-300">Total invoice prorata tersimpan: {{ $upgradeBreakdown['invoice']->currency }} {{ \App\Support\MoneyFormatter::format($upgradeBreakdown['invoice']->total_amount) }}.</p>
-            </x-filament::section>
+            </section>
         @endif
 
-        <x-filament::section>
-            <x-slot name="heading">Riwayat invoice</x-slot>
-            <x-slot name="description">Invoice menampilkan periode layanan, bukan hanya tanggal penerbitan atau pembayaran.</x-slot>
+        <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+            <div class="mb-5">
+                <h2 class="text-xl font-bold text-gray-950 dark:text-white">Riwayat pembayaran</h2>
+                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Invoice menampilkan periode layanan, bukan hanya tanggal penerbitan atau pembayaran.</p>
+            </div>
 
             {{ $this->table }}
 
             @unless ($gatewayConfigured)
                 <p class="mt-4 text-sm text-warning-600">Payment gateway belum dikonfigurasi. Hubungi administrator platform.</p>
             @endunless
-        </x-filament::section>
+        </section>
     </div>
 </x-filament-panels::page>
