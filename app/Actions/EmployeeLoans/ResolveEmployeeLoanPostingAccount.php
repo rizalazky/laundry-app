@@ -2,14 +2,15 @@
 
 namespace App\Actions\EmployeeLoans;
 
-use App\Models\BankAccount;
-use App\Models\Branch;
+use App\Actions\Accounting\AccountingAccountResolver;
 use App\Models\ChartOfAccount;
 use App\Models\User;
 use DomainException;
 
 class ResolveEmployeeLoanPostingAccount
 {
+    public function __construct(private AccountingAccountResolver $accounts) {}
+
     public function handle(User $actor, int $accountId): ChartOfAccount
     {
         $account = ChartOfAccount::withoutGlobalScope('tenant')
@@ -24,54 +25,37 @@ class ResolveEmployeeLoanPostingAccount
             throw new DomainException('Akun kas/bank tidak ditemukan, nonaktif, atau bukan akun aset detail milik tenant ini.');
         }
 
-        $parent = $account->parent_id === null
-            ? null
-            : ChartOfAccount::withoutGlobalScope('tenant')
-                ->where('tenant_id', $actor->tenant_id)
-                ->whereKey($account->parent_id)
-                ->first();
-
         if ($account->branch_id !== null) {
-            $branch = Branch::withoutGlobalScope('tenant')
-                ->where('tenant_id', $actor->tenant_id)
-                ->where('is_active', true)
-                ->whereKey($account->branch_id)
-                ->first();
+            $resolved = $this->accounts->cash((int) $actor->tenant_id, (int) $account->branch_id);
+
+            if ((int) $resolved->getKey() !== (int) $account->getKey()) {
+                throw new DomainException('Akun kas yang dipilih bukan akun kas resmi untuk cabang tersebut.');
+            }
 
             if (
-                $branch === null
-                || ! $account->is_system
-                || $parent?->code !== 'G110'
-                || ($actor->role === 'branch_manager' && ! $actor->branches()
+                $actor->role === 'branch_manager'
+                && ! $actor->branches()
                     ->where('branches.tenant_id', $actor->tenant_id)
                     ->where('branches.is_active', true)
-                    ->whereKey($branch->getKey())
-                    ->exists())
+                    ->whereKey($account->branch_id)
+                    ->exists()
             ) {
-                throw new DomainException('Akun kas cabang tidak valid atau berada di luar cakupan cabang yang Anda kelola.');
+                throw new DomainException('Akun kas cabang berada di luar cakupan cabang yang Anda kelola.');
             }
 
-            return $account;
+            return $resolved;
         }
 
-        if ($account->code === '1000' && $parent?->code === 'G110') {
-            if ($actor->role === 'branch_manager') {
-                throw new DomainException('Manager cabang harus menggunakan akun kas dari cabang yang dikelolanya atau rekening bank terdaftar.');
-            }
-
-            return $account;
+        if ($actor->role === 'branch_manager') {
+            throw new DomainException('Manager cabang harus menggunakan akun kas dari cabang yang dikelolanya.');
         }
 
-        $bankAccountExists = BankAccount::withoutGlobalScope('tenant')
-            ->where('tenant_id', $actor->tenant_id)
-            ->where('coa_id', $account->getKey())
-            ->where('is_active', true)
-            ->exists();
+        $tenantCash = $this->accounts->cash((int) $actor->tenant_id, null);
 
-        if (! $bankAccountExists || $parent?->code !== 'G120' || $actor->role === 'branch_manager') {
-            throw new DomainException('Akun harus berupa kas aktif atau rekening bank aktif yang terhubung ke COA grup Bank.');
+        if ((int) $tenantCash->getKey() === (int) $account->getKey()) {
+            return $tenantCash;
         }
 
-        return $account;
+        return $this->accounts->bankAccount((int) $actor->tenant_id, (int) $account->getKey());
     }
 }
