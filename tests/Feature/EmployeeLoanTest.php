@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\Accounting\EnsureBranchCashAccount;
 use App\Models\ChartOfAccount;
+use App\Models\Journal;
 
 use App\Actions\EmployeeLoans\CreateEmployeeLoan;
 use App\Actions\EmployeeLoans\RecordEmployeeLoanRepayment;
@@ -71,7 +72,7 @@ class EmployeeLoanTest extends TestCase
             (int) $workshopCash->getKey(),
         );
 
-        $disbursementJournal = \\App\\Models\\Journal::query()
+        $disbursementJournal = Journal::query()
             ->where('reference_type', 'employee_loan')
             ->where('reference_id', $loan->id)
             ->firstOrFail();
@@ -107,7 +108,7 @@ class EmployeeLoanTest extends TestCase
             (int) $bankCoa->getKey(),
         );
 
-        $repaymentJournal = \\App\\Models\\Journal::query()
+        $repaymentJournal = Journal::query()
             ->where('reference_type', 'employee_loan_repayment')
             ->where('reference_id', $repayment->id)
             ->firstOrFail();
