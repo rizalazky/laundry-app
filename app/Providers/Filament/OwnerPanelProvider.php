@@ -29,6 +29,7 @@ use App\Filament\Owner\Pages\TenantDataReset;
 use App\Filament\Owner\Resources\Orders\OrderResource as OwnerOrderResource;
 use App\Filament\Owner\Widgets\OutletAccountSummary;
 use App\Filament\Owner\Widgets\OutletCashDrawerSummary;
+use App\Http\Middleware\EnsureActiveSubscription;
 use App\Http\Middleware\EnsureTenantOwnerEmailIsVerified;
 use App\Models\Tenant;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
@@ -55,6 +56,7 @@ class OwnerPanelProvider extends PanelProvider
             ->path('owner')
             ->brandName('Laundry App · Owner')
             ->tenant(Tenant::class, slugAttribute: 'slug')
+            ->tenantMiddleware([EnsureActiveSubscription::class], isPersistent: true)
             ->login(SharedTenantLogin::class)
             ->profile()
             ->multiFactorAuthentication([
