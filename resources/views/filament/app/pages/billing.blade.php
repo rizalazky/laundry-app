@@ -176,9 +176,9 @@
                 </div>
 
                 @if ($checkoutSession->status === 'quote_changed')
-                    <x-filament::callout color="warning" class="mt-4">
+                    <div class="mt-4 rounded-lg border border-warning-300 bg-warning-50 p-3 text-sm text-warning-800 dark:border-warning-700 dark:bg-warning-950 dark:text-warning-200">
                         Harga atau periode berubah sejak checkout dimulai. Tinjau ringkasan terbaru sebelum mengonfirmasi.
-                    </x-filament::callout>
+                    </div>
                 @endif
 
                 <div class="mt-5 flex flex-wrap gap-3">
