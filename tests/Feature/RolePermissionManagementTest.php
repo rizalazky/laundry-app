@@ -6,6 +6,8 @@ use App\Filament\App\Pages\RolePermissions;
 use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Tenant;
+use App\Models\Plan;
+use App\Models\Subscription;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -43,6 +45,46 @@ class RolePermissionManagementTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertDatabaseHas('role_permissions', [
+            'tenant_id' => $tenant->id,
+            'role' => 'cashier',
+            'permission_id' => $permission->id,
+        ]);
+    }
+
+    public function test_read_only_tenant_can_view_but_cannot_change_permission_matrix(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = \App\Models\Branch::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $permission = Permission::query()->create([
+            'name' => 'Lihat Pesanan',
+            'slug' => 'orders.view',
+            'group' => 'Pesanan',
+        ]);
+        $plan = Plan::query()->create([
+            'code' => 'readonly-role-permissions',
+            'name' => 'Read Only',
+            'monthly_price' => 99000,
+            'is_active' => true,
+        ]);
+        Subscription::withoutGlobalScopes()->create([
+            'tenant_id' => $tenant->id,
+            'plan_id' => $plan->id,
+            'status' => 'trialing',
+            'trial_ends_at' => now()->subDay(),
+        ]);
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($branch);
+
+        Livewire::test(RolePermissions::class)
+            ->assertSee('Read-only')
+            ->set('selectedPermissions', [(string) $permission->id])
+            ->call('save')
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('role_permissions', [
             'tenant_id' => $tenant->id,
             'role' => 'cashier',
             'permission_id' => $permission->id,

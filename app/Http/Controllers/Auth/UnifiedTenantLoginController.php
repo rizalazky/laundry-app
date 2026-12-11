@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\EntitlementService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -51,7 +52,7 @@ class UnifiedTenantLoginController extends Controller
             'operator',
             'courier',
         ], true)) {
-            Auth::logout();
+            User::withoutEvents(fn () => Auth::logout());
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
@@ -70,10 +71,23 @@ class UnifiedTenantLoginController extends Controller
         }
 
         if (! $user->is_active || $user->tenant_id === null) {
-            Auth::logout();
+            User::withoutEvents(fn () => Auth::logout());
 
             return redirect()->route('login')
                 ->withErrors(['email' => 'Akun tidak aktif atau belum terhubung ke perusahaan.']);
+        }
+
+        if ($user->role !== 'tenant_owner') {
+            $tenant = Tenant::query()->find($user->tenant_id);
+
+            if ($tenant === null || ! app(EntitlementService::class)->canWrite($tenant)) {
+                User::withoutEvents(fn () => Auth::logout());
+                request()->session()->invalidate();
+                request()->session()->regenerateToken();
+
+                return redirect()->route('login')
+                    ->withErrors(['email' => 'Masa aktif langganan perusahaan telah berakhir. Hubungi Owner perusahaan.']);
+            }
         }
 
         if ($user->role === 'tenant_owner') {
@@ -97,7 +111,7 @@ class UnifiedTenantLoginController extends Controller
             }
         }
 
-        Auth::logout();
+        User::withoutEvents(fn () => Auth::logout());
 
         return redirect()->route('login')
             ->withErrors(['email' => 'Akun belum memiliki perusahaan atau cabang aktif yang dapat diakses.']);

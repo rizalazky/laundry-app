@@ -4,6 +4,7 @@ namespace App\Filament\App\Pages;
 
 use App\Models\Permission;
 use App\Models\User;
+use App\Filament\Concerns\HasSubscriptionReadOnlyState;
 use App\Services\ActivityLogger;
 use App\Services\RolePermissionService;
 use Filament\Notifications\Notification;
@@ -15,6 +16,8 @@ use UnitEnum;
 
 class RolePermissions extends Page
 {
+    use HasSubscriptionReadOnlyState;
+
     protected string $view = 'filament.app.pages.role-permissions';
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-shield-check';
@@ -94,6 +97,8 @@ class RolePermissions extends Page
 
     public function save(RolePermissionService $permissionService, ActivityLogger $activityLogger): void
     {
+        $this->assertTenantCanWrite();
+
         $user = static::authenticatedActor();
 
         abort_unless(

@@ -9,6 +9,7 @@ use App\Models\JournalEntry;
 use App\Models\Tenant;
 use App\Models\TenantResetLog;
 use App\Models\User;
+use App\Services\EntitlementService;
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\NumberFormatException;
 use Brick\Math\Exception\RoundingNecessaryException;
@@ -68,10 +69,12 @@ class ResetTenantData
 
         $resetLog = DB::transaction(function () use ($actor, $tenantId, $scope, $openingBalances, &$photoFilesToDelete): TenantResetLog {
             $photoFilesToDelete = [];
-            Tenant::withoutGlobalScope('tenant')
+            $tenant = Tenant::withoutGlobalScope('tenant')
                 ->whereKey($tenantId)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            app(EntitlementService::class)->assertCanWrite($tenant);
 
             $freshActor = User::withoutGlobalScope('tenant')
                 ->whereKey($actor->getKey())

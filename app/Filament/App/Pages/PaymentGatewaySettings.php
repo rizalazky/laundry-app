@@ -3,6 +3,7 @@
 namespace App\Filament\App\Pages;
 
 use App\Models\TenantPaymentGatewayConfiguration;
+use App\Filament\Concerns\HasSubscriptionReadOnlyState;
 use App\Models\User;
 use App\Services\EntitlementService;
 use App\Services\PaymentGateways\MidtransTenantGatewayClient;
@@ -26,6 +27,7 @@ use UnitEnum;
 
 class PaymentGatewaySettings extends Page implements HasSchemas
 {
+    use HasSubscriptionReadOnlyState;
     use InteractsWithSchemas;
     use RestrictsFileUploadsToSchemaComponents;
 

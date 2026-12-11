@@ -5,6 +5,7 @@ namespace App\Filament\Owner\Pages;
 use App\Actions\Accounting\EnsureDefaultChartOfAccounts;
 use App\Actions\TenantDataReset\ResetTenantData;
 use App\Models\TenantResetLog;
+use App\Filament\Concerns\HasSubscriptionReadOnlyState;
 use App\Models\User;
 use DomainException;
 use Filament\Forms\Components\Repeater;
@@ -24,6 +25,7 @@ use UnitEnum;
 
 class TenantDataReset extends Page implements HasSchemas
 {
+    use HasSubscriptionReadOnlyState;
     use InteractsWithSchemas;
 
     protected string $view = 'filament.owner.pages.tenant-data-reset';
@@ -74,7 +76,9 @@ class TenantDataReset extends Page implements HasSchemas
         $actor = static::authenticatedActor();
         abort_unless($actor !== null && $actor->tenant_id !== null, 403);
 
-        app(EnsureDefaultChartOfAccounts::class)->handle((int) $actor->tenant_id);
+        if (! $this->isReadOnly()) {
+            app(EnsureDefaultChartOfAccounts::class)->handle((int) $actor->tenant_id);
+        }
 
         $this->form->fill([
             'scope' => TenantResetLog::SCOPE_TRANSACTIONS_ONLY,
@@ -152,6 +156,7 @@ class TenantDataReset extends Page implements HasSchemas
     public function resetData(): void
     {
         abort_unless(static::canAccess(), 403);
+        $this->assertTenantCanWrite();
 
         $data = $this->form->getState();
         $scope = (string) ($data['scope'] ?? '');

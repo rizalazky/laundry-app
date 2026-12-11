@@ -34,6 +34,21 @@ class PendingCashDepositRequests extends TableWidget
             && $user->hasPermissionTo('finance.view');
     }
 
+    public static function canManage(): bool
+    {
+        $user = Auth::user();
+        $tenant = $user?->tenant_id === null
+            ? null
+            : \App\Models\Tenant::query()->find($user->tenant_id);
+
+        return $user instanceof User
+            && $user->is_active
+            && $user->role === 'tenant_owner'
+            && $user->hasPermissionTo('finance.manage')
+            && $tenant !== null
+            && app(\App\Services\EntitlementService::class)->canWrite($tenant);
+    }
+
     public function table(Table $table): Table
     {
         $user = Auth::user();
@@ -63,7 +78,7 @@ class PendingCashDepositRequests extends TableWidget
                     ->label('Verifikasi & Setujui')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
-                    ->visible(fn (): bool => Auth::user()?->hasPermissionTo('finance.manage') === true)
+                    ->visible(fn (): bool => static::canManage())
                     ->schema([
                         IdrInput::make('verified_amount')
                             ->label('Nominal Fisik / Terverifikasi')

@@ -7,6 +7,8 @@ use App\Models\ChartOfAccount;
 use App\Models\Journal;
 use App\Models\JournalEntry;
 use App\Models\User;
+use App\Models\Tenant;
+use App\Services\EntitlementService;
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\NumberFormatException;
 use Brick\Math\Exception\RoundingNecessaryException;
@@ -68,6 +70,14 @@ class CreateJournal
             ) {
                 throw new DomainException('Akun pengguna tidak aktif atau tenant jurnal tidak sesuai dengan akun yang sedang login.');
             }
+
+            $tenant = Tenant::query()->find($tenantId);
+
+            if ($tenant === null) {
+                throw new DomainException('Tenant jurnal tidak ditemukan.');
+            }
+
+            app(EntitlementService::class)->assertCanWrite($tenant);
 
             $createdBy ??= (int) $authenticatedUser->getKey();
         }

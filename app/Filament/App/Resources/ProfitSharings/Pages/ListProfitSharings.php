@@ -21,8 +21,7 @@ class ListProfitSharings extends ListRecords
             Action::make('generate')
                 ->label('Generate Bagi Hasil')
                 ->icon('heroicon-o-calculator')
-                ->visible(fn (): bool => Auth::user()?->role === 'tenant_owner'
-                    && (Auth::user()?->hasPermissionTo('investors.manage') ?? false))
+                ->visible(fn (): bool => ProfitSharingResource::canManage())
                 ->form([
                     Select::make('branch_id')
                         ->label('Cabang')

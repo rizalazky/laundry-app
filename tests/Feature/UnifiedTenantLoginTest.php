@@ -51,6 +51,26 @@ class UnifiedTenantLoginTest extends TestCase
         $this->assertAuthenticatedAs($staff);
     }
 
+    public function test_staff_cannot_sign_in_when_tenant_subscription_is_read_only(): void
+    {
+        $tenant = Tenant::factory()->create([
+            'subscription_ends_at' => now()->subDay(),
+        ]);
+        $branch = Branch::factory()->for($tenant)->create(['code' => 'EXPIRED']);
+        $staff = User::factory()->for($tenant)->withRole('cashier')->create([
+            'password' => 'password',
+        ]);
+        $staff->branches()->attach($branch, ['tenant_id' => $tenant->id]);
+
+        $this->post('/login', [
+            'email' => $staff->email,
+            'password' => 'password',
+        ])->assertRedirect(route('login'))
+            ->assertSessionHasErrors('email');
+
+        $this->assertGuest();
+    }
+
     public function test_super_admin_cannot_use_the_tenant_login_but_keeps_its_own_login_route(): void
     {
         $admin = User::factory()->superAdmin()->create([

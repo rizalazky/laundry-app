@@ -182,6 +182,17 @@
         }
     </style>
 
+    @if ($this->isReadOnly())
+        <x-filament::section>
+            <div class="flex items-center gap-3">
+                <x-filament::badge color="warning">Read-only</x-filament::badge>
+                <p class="text-sm text-gray-600 dark:text-gray-300">
+                    Masa aktif langganan telah berakhir. Matriks hak akses dapat dilihat, tetapi tidak dapat diubah sampai langganan diperpanjang.
+                </p>
+            </div>
+        </x-filament::section>
+    @endif
+
     <div class="role-permissions-page">
         <x-filament::section>
             <div class="role-permissions-intro">
@@ -205,7 +216,7 @@
                 <div class="role-permissions-role">
                     <label for="role">Jabatan yang diatur</label>
                     <x-filament::input.wrapper>
-                        <x-filament::input.select id="role" wire:model.live="role">
+                        <x-filament::input.select id="role" wire:model.live="role" :disabled="$this->isReadOnly()">
                             @foreach ($roleLabels as $value => $label)
                                 <option value="{{ $value }}">{{ $label }}</option>
                             @endforeach
@@ -246,7 +257,8 @@
                                     <span class="role-permissions-item__checkbox">
                                         <x-filament::input.checkbox
                                             wire:model="selectedPermissions"
-                                            value="{{ $permission->id }}"
+                                            value="{{ $permission->id }}" :disabled="$this->isReadOnly()"
+                                            :disabled="$this->isReadOnly()"
                                         />
                                     </span>
                                     <span class="role-permissions-item__copy">
@@ -274,13 +286,14 @@
 
         <div class="role-permissions-footer">
             <p class="role-permissions-footer__hint">
-                Pastikan perubahan sudah sesuai sebelum disimpan.
+                {{ $this->isReadOnly() ? "Matriks hak akses sedang dalam mode read-only." : "Pastikan perubahan sudah sesuai sebelum disimpan." }}
             </p>
 
             <x-filament::button
                 wire:click="save"
                 wire:loading.attr="disabled"
                 wire:target="save"
+                :disabled="$this->isReadOnly()"
                 icon="heroicon-m-check"
             >
                 <span wire:loading.remove wire:target="save">Simpan perubahan</span>

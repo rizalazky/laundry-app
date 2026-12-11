@@ -1,5 +1,14 @@
 <x-filament-panels::page>
     <div class="space-y-6">
+        @if ($this->isReadOnly())
+            <x-filament::section>
+                <div class="flex items-center gap-3">
+                    <x-filament::badge color="warning">Read-only</x-filament::badge>
+                    <p class="text-sm text-gray-600 dark:text-gray-300">Reset transaksi dinonaktifkan sampai langganan diperpanjang.</p>
+                </div>
+            </x-filament::section>
+        @endif
+
         <x-filament::section heading="Peringatan: tindakan ini tidak dapat dibatalkan">
             <p class="text-sm text-gray-600 dark:text-gray-300">
                 Reset hanya tersedia untuk Owner. Pastikan tidak ada order aktif atau belum lunas, pembayaran gateway yang sedang diproses,
@@ -16,18 +25,20 @@
         </x-filament::section>
 
         <form wire:submit="resetData" class="space-y-6">
-            {{ $this->form }}
+            <fieldset @disabled($this->isReadOnly()) class="m-0 min-w-0 space-y-6 border-0 p-0">
+                {{ $this->form }}
 
-            <div class="flex justify-end">
-                <x-filament::button
-                    type="submit"
-                    color="danger"
-                    icon="heroicon-o-trash"
-                    wire:loading.attr="disabled"
-                >
-                    Jalankan reset
-                </x-filament::button>
-            </div>
+                <div class="flex justify-end">
+                    <x-filament::button
+                        type="submit"
+                        color="danger"
+                        icon="heroicon-o-trash"
+                        wire:loading.attr="disabled"
+                    >
+                        Jalankan reset
+                    </x-filament::button>
+                </div>
+            </fieldset>
         </form>
     </div>
 </x-filament-panels::page>

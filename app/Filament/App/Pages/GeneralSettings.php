@@ -3,6 +3,7 @@
 namespace App\Filament\App\Pages;
 
 use App\Models\User;
+use App\Filament\Concerns\HasSubscriptionReadOnlyState;
 use App\Services\EntitlementService;
 use DateTimeZone;
 use Filament\Forms\Components\Select;
@@ -20,6 +21,7 @@ use UnitEnum;
 
 class GeneralSettings extends Page implements HasSchemas
 {
+    use HasSubscriptionReadOnlyState;
     use InteractsWithSchemas;
 
     protected string $view = 'filament.app.pages.general-settings';
