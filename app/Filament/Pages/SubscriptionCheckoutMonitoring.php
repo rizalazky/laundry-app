@@ -5,6 +5,7 @@ namespace App\Filament\Pages;
 use App\Models\SubscriptionCheckoutSession;
 use App\Models\User;
 use App\Support\MoneyFormatter;
+use Filament\Actions\Action;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -57,7 +58,7 @@ class SubscriptionCheckoutMonitoring extends Page implements HasTable
         abort_unless(static::canAccess(), 403);
 
         return $table
-            ->query(SubscriptionCheckoutSession::query()->with(['tenant', 'user', 'plan', 'invoice'])->withCount('events'))
+            ->query(SubscriptionCheckoutSession::query()->with(['tenant', 'user', 'plan', 'invoice.payments', 'events.actor'])->withCount('events'))
             ->columns([
                 TextColumn::make('created_at')
                     ->label('Mulai')
@@ -118,6 +119,18 @@ class SubscriptionCheckoutMonitoring extends Page implements HasTable
                     ->label('Kedaluwarsa')
                     ->dateTime('d M Y H:i')
                     ->sortable(),
+            ])
+            ->recordActions([
+                Action::make('view')
+                    ->label('Detail')
+                    ->icon('heroicon-m-eye')
+                    ->modalHeading('Detail checkout subscription')
+                    ->modalSubmitAction(false)
+                    ->modalCancelActionLabel('Tutup')
+                    ->modalContent(fn (SubscriptionCheckoutSession $record) => view(
+                        'filament.pages.partials.subscription-checkout-detail',
+                        ['record' => $record],
+                    )),
             ])
             ->filters([
                 SelectFilter::make('status')
