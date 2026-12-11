@@ -24,15 +24,16 @@ class RecordEmployeeLoanRepayment
         ?Carbon $paidAt = null,
         ?string $notes = null,
         ?int $receivingAccountId = null,
+        ?string $idempotencyKey = null,
     ): EmployeeLoanRepayment {
-        return DB::transaction(function () use ($actor, $loanId, $amount, $paidAt, $notes, $receivingAccountId): EmployeeLoanRepayment {
+        $idempotencyKey = trim((string) $idempotencyKey);
+
+        if ($idempotencyKey === '' || strlen($idempotencyKey) > 128) {
+            throw new DomainException('Kunci idempotensi pembayaran kasbon tidak valid.');
+        }
+
+        return DB::transaction(function () use ($actor, $loanId, $amount, $paidAt, $notes, $receivingAccountId, $idempotencyKey): EmployeeLoanRepayment {
             $actor = $this->authorization->authorizeManager($actor);
-
-            if ($receivingAccountId === null) {
-                throw new DomainException('Pilih akun kas/bank penerima pembayaran cicilan.');
-            }
-
-            $receivingAccount = $this->resolvePostingAccount->handle($actor, $receivingAccountId);
 
             $loan = EmployeeLoan::query()
                 ->withoutGlobalScope('tenant')
@@ -47,17 +48,53 @@ class RecordEmployeeLoanRepayment
 
             $this->authorization->authorizeEmployee($actor, $loan->user, false);
 
+            if ($receivingAccountId === null) {
+                throw new DomainException('Pilih akun kas/bank penerima pembayaran cicilan.');
+            }
+
+            $paymentInCents = $this->toCents($amount);
+
+            if ($paymentInCents <= 0) {
+                throw new DomainException('Pembayaran harus lebih dari nol.');
+            }
+
+            $formattedAmount = $this->fromCents($paymentInCents);
+            $payloadHash = $this->payloadHash(
+                $loanId,
+                $formattedAmount,
+                $paidAt?->toIso8601String(),
+                $notes,
+                $receivingAccountId,
+            );
+
+            $existing = EmployeeLoanRepayment::withoutGlobalScope('tenant')
+                ->where('tenant_id', $actor->tenant_id)
+                ->where('idempotency_key', $idempotencyKey)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing !== null) {
+                if (
+                    (int) $existing->employee_loan_id === $loanId
+                    && hash_equals((string) $existing->payload_hash, $payloadHash)
+                ) {
+                    return $existing;
+                }
+
+                throw new DomainException('Kunci idempotensi pembayaran sudah digunakan untuk data transaksi yang berbeda.');
+            }
+
             if ($loan->status !== 'active') {
                 throw new DomainException('Kasbon ini sudah lunas dan tidak menerima pembayaran lagi.');
             }
 
-            $paymentInCents = $this->toCents($amount);
             $remainingInCents = $this->toCents($loan->remaining_amount);
 
-            if ($paymentInCents <= 0 || $paymentInCents > $remainingInCents) {
-                throw new DomainException('Pembayaran harus lebih dari nol dan tidak boleh melebihi sisa kasbon.');
+            if ($paymentInCents > $remainingInCents) {
+                throw new DomainException('Pembayaran tidak boleh melebihi sisa kasbon.');
             }
 
+            $receivingAccount = $this->resolvePostingAccount->handle($actor, $receivingAccountId);
             $newRemainingInCents = $remainingInCents - $paymentInCents;
 
             $repayment = EmployeeLoanRepayment::query()->create([
@@ -65,7 +102,9 @@ class RecordEmployeeLoanRepayment
                 'employee_loan_id' => $loan->getKey(),
                 'recorded_by' => $actor->getKey(),
                 'receiving_coa_id' => $receivingAccount->getKey(),
-                'amount' => $this->fromCents($paymentInCents),
+                'idempotency_key' => $idempotencyKey,
+                'payload_hash' => $payloadHash,
+                'amount' => $formattedAmount,
                 'paid_at' => $paidAt ?? now(),
                 'notes' => $notes,
             ]);
@@ -79,6 +118,22 @@ class RecordEmployeeLoanRepayment
 
             return $repayment;
         }, 3);
+    }
+
+    private function payloadHash(
+        int $loanId,
+        string $amount,
+        ?string $paidAt,
+        ?string $notes,
+        int $receivingAccountId,
+    ): string {
+        return hash('sha256', json_encode([
+            'employee_loan_id' => $loanId,
+            'amount' => $amount,
+            'paid_at' => $paidAt,
+            'notes' => $notes,
+            'receiving_coa_id' => $receivingAccountId,
+        ], JSON_THROW_ON_ERROR));
     }
 
     private function toCents(string|int|float $amount): int
