@@ -179,7 +179,13 @@ class SubscriptionInvoiceService
             }
 
             $unitPrice = $billingInterval === 'yearly' ? $plan->yearly_price : $plan->monthly_price;
-            if ($unitPrice === null || (string) $unitPrice !== (string) ($quote['unit_price'] ?? null)) {
+            if (
+                $unitPrice === null
+                || (string) $unitPrice !== (string) ($quote['unit_price'] ?? null)
+                || $plan->currency !== (string) ($quote['currency'] ?? '')
+                || $plan->code !== (string) ($quote['plan_code'] ?? '')
+                || $plan->name !== (string) ($quote['plan_name'] ?? '')
+            ) {
                 throw ValidationException::withMessages([
                     'checkout' => 'Harga paket berubah. Silakan tinjau kembali ringkasan pembelian.',
                 ]);
@@ -243,6 +249,16 @@ class SubscriptionInvoiceService
                 $quotedAt = Carbon::parse((string) ($quote['quoted_at'] ?? ''));
                 $totalSeconds = max(1, (int) $subscription->current_period_start->diffInSeconds($subscription->current_period_end));
                 $remainingSeconds = max(0, (int) $quotedAt->diffInSeconds($subscription->current_period_end, false));
+
+                if (
+                    $totalSeconds !== (int) ($quote['total_period_seconds'] ?? 0)
+                    || $remainingSeconds !== (int) ($quote['remaining_seconds'] ?? 0)
+                ) {
+                    throw ValidationException::withMessages([
+                        'checkout' => 'Sisa periode berubah. Silakan tinjau kembali ringkasan prorata.',
+                    ]);
+                }
+
                 $expectedAmount = BigDecimal::of($unitPrice)
                     ->minus(BigDecimal::of($currentPrice))
                     ->multipliedBy((string) $remainingSeconds)
