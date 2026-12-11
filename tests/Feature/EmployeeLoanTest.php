@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Accounting\EnsureBranchCashAccount;
+use App\Models\ChartOfAccount;
+
 use App\Actions\EmployeeLoans\CreateEmployeeLoan;
 use App\Actions\EmployeeLoans\RecordEmployeeLoanRepayment;
 use App\Filament\App\Resources\EmployeeLoans\EmployeeLoanResource;
@@ -192,7 +195,7 @@ class EmployeeLoanTest extends TestCase
         $loan = app(CreateEmployeeLoan::class)->handle($owner, $employee->id, '100.00', null, $this->postingAccountId($owner));
 
         $this->actingAs($foreignOwner);
-        app(CreateEmployeeLoan::class)->handle($foreignOwner, $foreignEmployee->id, '200.00', null, $this->postingAccountId($owner));
+        app(CreateEmployeeLoan::class)->handle($foreignOwner, $foreignEmployee->id, '200.00', null, $this->postingAccountId($foreignOwner));
 
         $this->actingAs($owner);
 
