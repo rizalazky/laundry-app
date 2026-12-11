@@ -151,9 +151,6 @@
                         </button>
                     </div>
                     <div class="max-h-[70vh] space-y-4 overflow-y-auto p-6">
-                <x-slot name="heading">Review pembelian</x-slot>
-                <x-slot name="description">Pastikan paket, periode, dan waktu perubahan sudah benar. Invoice belum dibuat sampai Anda mengonfirmasi.</x-slot>
-
                 <div class="grid gap-4 md:grid-cols-2">
                     <div class="rounded-xl bg-gray-50 p-4 dark:bg-gray-800">
                         <p class="text-xs text-gray-500 dark:text-gray-400">Paket yang dipilih</p>
