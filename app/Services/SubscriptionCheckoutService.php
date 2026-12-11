@@ -380,7 +380,15 @@ class SubscriptionCheckoutService
                             return false;
                         }
 
-                        $plan = Plan::query()->where('is_active', true)->find($scheduled->to_plan_id);
+                        $session = SubscriptionCheckoutSession::query()
+                            ->where('scheduled_plan_change_id', $scheduled->getKey())
+                            ->latest('id')
+                            ->first();
+                        $quote = $session?->quote_snapshot ?? [];
+
+                        // The downgrade price was accepted during confirmation.
+                        // Keep that quote snapshot even if the public plan price changes later.
+                        $plan = Plan::query()->find($scheduled->to_plan_id);
 
                         if ($plan === null) {
                             $scheduled->forceFill(['status' => 'blocked'])->save();
@@ -388,9 +396,9 @@ class SubscriptionCheckoutService
                             return false;
                         }
 
-                        $price = $scheduled->billing_interval === 'yearly'
+                        $price = $quote['unit_price'] ?? ($scheduled->billing_interval === 'yearly'
                             ? $plan->yearly_price
-                            : $plan->monthly_price;
+                            : $plan->monthly_price);
 
                         if ($price === null || BigDecimal::of($price)->isLessThan(0)) {
                             $scheduled->forceFill(['status' => 'blocked'])->save();
@@ -409,14 +417,14 @@ class SubscriptionCheckoutService
                             'plan_id' => $plan->getKey(),
                             'invoice_number' => sprintf('SUB-%d-%s-%s', $scheduled->tenant_id, now()->format('Ymd'), Str::upper(Str::random(8))),
                             'type' => 'renewal',
-                            'plan_code_snapshot' => $plan->code,
-                            'plan_name_snapshot' => $plan->name,
+                            'plan_code_snapshot' => $quote['plan_code'] ?? $plan->code,
+                            'plan_name_snapshot' => $quote['plan_name'] ?? $plan->name,
                             'billing_interval' => $scheduled->billing_interval,
                             'unit_price_snapshot' => (string) $price,
                             'subtotal' => (string) $price,
                             'discount_amount' => '0.00',
                             'total_amount' => (string) $price,
-                            'currency' => $plan->currency,
+                            'currency' => $quote['currency'] ?? $plan->currency,
                             'status' => BigDecimal::of($price)->isZero() ? 'paid' : 'issued',
                             'period_start' => $periodStart,
                             'period_end' => $periodEnd,
@@ -428,11 +436,6 @@ class SubscriptionCheckoutService
                             'invoice_id' => $invoice->getKey(),
                             'status' => $invoice->status === 'paid' ? 'invoice_created' : 'invoice_created',
                         ])->save();
-
-                        $session = SubscriptionCheckoutSession::query()
-                            ->where('scheduled_plan_change_id', $scheduled->getKey())
-                            ->latest('id')
-                            ->first();
 
                         if ($session !== null) {
                             $session->forceFill([
