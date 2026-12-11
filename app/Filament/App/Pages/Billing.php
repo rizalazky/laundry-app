@@ -253,6 +253,12 @@ class Billing extends Page implements HasTable
                     ->label('Periode')
                     ->formatStateUsing(fn (?string $state): string => str($state)->title()),
 
+                TextColumn::make('period_start')
+                    ->label('Periode layanan')
+                    ->dateTime('d M Y')
+                    ->description(fn (SubscriptionInvoice $record): string => 's.d. '.$record->period_end?->format('d M Y'))
+                    ->sortable(),
+
                 TextColumn::make('total_amount')
                     ->label('Total')
                     ->formatStateUsing(fn ($state, SubscriptionInvoice $record): string => $record->currency.' '.\App\Support\MoneyFormatter::format($state)),
