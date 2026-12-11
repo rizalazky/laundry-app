@@ -103,20 +103,23 @@
                             @endif
 
                             <div class="mt-6">
-                                @if ($isInitialPurchase)
-                                    <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm dark:border-gray-700">
-                                        <x-filament::input.radio name="selectedPlanId" value="{{ $plan->id }}" wire:model="selectedPlanId" />
-                                        Pilih paket ini
-                                    </label>
-                                @elseif ($subscription && $planPrice !== null)
+                                @if ($isCurrentPlan)
+                                    <div class="flex w-full items-center justify-center gap-2 rounded-xl bg-primary-50 px-4 py-3 text-sm font-semibold text-primary-700 dark:bg-primary-950/40 dark:text-primary-300">
+                                        <x-filament::icon icon="heroicon-m-check-circle" class="h-5 w-5" />
+                                        Paket saat ini
+                                    </div>
+                                @elseif ($planPrice !== null)
                                     <x-filament::button
                                         class="w-full"
-                                        color="{{ $isCurrentPlan ? 'gray' : 'primary' }}"
+                                        size="lg"
                                         wire:click="startCheckout({{ $plan->id }})"
                                         wire:loading.attr="disabled"
                                         wire:target="startCheckout({{ $plan->id }})"
                                     >
-                                        {{ $isCurrentPlan ? 'Perpanjang paket' : ($isUpgrade ? 'Upgrade paket' : ($isDowngrade ? 'Jadwalkan downgrade' : 'Pilih paket')) }}
+                                        Upgrade plan
+                                        <x-slot name="icon">
+                                            <x-filament::icon icon="heroicon-m-arrow-up-right" />
+                                        </x-slot>
                                     </x-filament::button>
                                 @endif
                             </div>
@@ -125,26 +128,29 @@
                 </div>
             @endif
 
-            @if ($subscription && $subscription->current_period_start === null && $subscription->current_period_end === null)
-                <div class="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
-                    <x-filament::button
-                        wire:click="startInitialCheckout"
-                        wire:loading.attr="disabled"
-                        wire:target="startInitialCheckout"
-                        icon="heroicon-m-arrow-right"
-                    >
-                        Lanjutkan ke review pembelian
-                    </x-filament::button>
-                    @error('selectedPlanId')
-                        <p class="text-sm text-danger-600">{{ $message }}</p>
-                    @enderror
-                </div>
-            @endif
+
         </section>
 
         @if ($checkoutSession)
             @php $quote = $checkoutSession->quote_snapshot ?? []; @endphp
-            <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
+            <div
+                class="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-gray-950/60 p-4 backdrop-blur-sm"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="checkout-review-title"
+            >
+                <div class="my-auto w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-gray-950/10 dark:bg-gray-900 dark:ring-white/10">
+                    <div class="flex items-start justify-between border-b border-gray-200 px-6 py-5 dark:border-gray-800">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wider text-primary-600 dark:text-primary-400">Checkout</p>
+                            <h2 id="checkout-review-title" class="mt-1 text-xl font-bold text-gray-950 dark:text-white">Review pembelian</h2>
+                            <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Pastikan detail paket dan pembayaran sudah benar.</p>
+                        </div>
+                        <button type="button" wire:click="cancelCheckout" aria-label="Tutup review" class="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200">
+                            <x-filament::icon icon="heroicon-m-x-mark" class="h-5 w-5" />
+                        </button>
+                    </div>
+                    <div class="max-h-[70vh] space-y-4 overflow-y-auto p-6">
                 <x-slot name="heading">Review pembelian</x-slot>
                 <x-slot name="description">Pastikan paket, periode, dan waktu perubahan sudah benar. Invoice belum dibuat sampai Anda mengonfirmasi.</x-slot>
 
@@ -202,10 +208,13 @@
                         Batalkan
                     </x-filament::button>
                 </div>
-            </section>
+
+                    </div>
+                </div>
+            </div>
         @endif
 
-        @if ($scheduledPlanChange)
+        @if ($scheduledPlanChange)        @if ($scheduledPlanChange)
             <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
                 <h2 class="mb-4 text-xl font-bold text-gray-950 dark:text-white">Perubahan paket terjadwal</h2>
                 <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
