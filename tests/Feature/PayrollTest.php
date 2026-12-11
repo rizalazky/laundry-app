@@ -27,6 +27,7 @@ use App\Models\User;
 use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class PayrollTest extends TestCase
@@ -122,6 +123,51 @@ class PayrollTest extends TestCase
         } catch (DomainException) {
             $this->assertSame(1, $loan->repayments()->count());
             $this->assertSame('300000.00', $loan->fresh()->remaining_amount);
+            $this->assertDatabaseCount('journals', 2);
+        }
+    }
+
+    public function test_payroll_payment_rolls_back_loan_deductions_when_salary_coa_cannot_be_resolved(): void
+    {
+        [$tenant, $owner, $employee] = $this->context();
+        $this->actingAs($owner);
+
+        $loan = app(CreateEmployeeLoan::class)->handle(
+            $owner,
+            (int) $employee->getKey(),
+            '500000.00',
+            null,
+            $this->postingAccountId($owner),
+        );
+
+        $payroll = app(CreatePayroll::class)->handle(
+            $owner,
+            (int) $employee->getKey(),
+            now()->format('Y-m'),
+            '200000.00',
+        );
+
+        DB::table('chart_of_accounts')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', '5100')
+            ->delete();
+
+        try {
+            app(MarkPayrollPaid::class)->handle(
+                $owner,
+                (int) $payroll->getKey(),
+                $this->postingAccountId($owner),
+            );
+            $this->fail('Payroll must not be marked paid when its salary expense account cannot be posted.');
+        } catch (DomainException) {
+            $this->assertSame('draft', $payroll->fresh()->status);
+            $this->assertSame('500000.00', $loan->fresh()->remaining_amount);
+            $this->assertDatabaseCount('employee_loan_repayments', 0);
+            $this->assertDatabaseCount('journals', 1);
+            $this->assertDatabaseMissing('journals', [
+                'reference_type' => 'payroll',
+                'reference_id' => $payroll->id,
+            ]);
         }
     }
 
