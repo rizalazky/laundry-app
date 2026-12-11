@@ -68,7 +68,7 @@ class ResolveEmployeeLoanPostingAccount
             ->where('is_active', true)
             ->exists();
 
-        if (! $bankAccountExists || $parent?->code !== 'G120') {
+        if (! $bankAccountExists || $parent?->code !== 'G120' || $actor->role === 'branch_manager') {
             throw new DomainException('Akun harus berupa kas aktif atau rekening bank aktif yang terhubung ke COA grup Bank.');
         }
 
