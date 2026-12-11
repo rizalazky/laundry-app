@@ -17,6 +17,8 @@ class EmployeeLoan extends Model
         'user_id',
         'created_by',
         'funding_coa_id',
+        'idempotency_key',
+        'payload_hash',
         'amount',
         'remaining_amount',
         'status',
