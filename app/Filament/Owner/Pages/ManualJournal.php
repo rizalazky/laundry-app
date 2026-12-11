@@ -4,7 +4,7 @@ namespace App\Filament\Owner\Pages;
 
 use Illuminate\Support\Facades\Auth;
 
-class ManualJournal extends \\App\\Filament\\App\\Pages\\ManualJournal
+class ManualJournal extends \App\Filament\App\Pages\ManualJournal
 {
     public static function canAccess(): bool
     {
