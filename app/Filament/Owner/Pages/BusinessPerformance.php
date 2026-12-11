@@ -17,9 +17,4 @@ class BusinessPerformance extends \App\Filament\App\Pages\BusinessPerformance
             && $user->hasPermissionTo('reports.view');
     }
 
-    public function mount(): void
-    {
-        parent::mount();
-        $this->branchId = 'all';
-    }
 }
