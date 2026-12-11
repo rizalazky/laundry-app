@@ -535,6 +535,8 @@ class SubscriptionCheckoutService
         $priceDifference = null;
         $totalSeconds = null;
         $remainingSeconds = null;
+        $proratedSubtotal = null;
+        $prorateCredit = null;
 
         if ($periodStart !== null && $periodEnd !== null && $periodEnd->isFuture()) {
             $currentPrice = $billingInterval === 'yearly' ? $currentPlan?->yearly_price : $currentPlan?->monthly_price;
@@ -573,6 +575,12 @@ class SubscriptionCheckoutService
                     ->multipliedBy((string) $remainingSeconds)
                     ->dividedBy((string) $totalSeconds, 0, RoundingMode::HalfUp)
                     ->toScale(2);
+                $prorateCredit = BigDecimal::of($currentPrice)
+                    ->multipliedBy((string) $remainingSeconds)
+                    ->dividedBy((string) $totalSeconds, 0, RoundingMode::HalfUp)
+                    ->toScale(2);
+                // Keep the displayed subtotal and credit reconciled to the exact invoice amount.
+                $proratedSubtotal = $amountDueNow->plus($prorateCredit)->toScale(2);
             } elseif ($comparison < 0) {
                 $changeType = 'downgrade';
                 $effectiveAt = $periodEnd;
@@ -612,6 +620,8 @@ class SubscriptionCheckoutService
             'current_plan_name' => $currentPlan?->name,
             'current_unit_price' => $currentPrice === null ? null : (string) $currentPrice,
             'price_difference' => $priceDifference === null ? null : (string) $priceDifference,
+            'prorated_subtotal' => $proratedSubtotal === null ? null : (string) $proratedSubtotal,
+            'prorate_credit' => $prorateCredit === null ? null : (string) $prorateCredit,
             'total_period_seconds' => $totalSeconds,
             'remaining_seconds' => $remainingSeconds,
             'amount_due_now' => (string) $amountDueNow,
@@ -624,7 +634,7 @@ class SubscriptionCheckoutService
 
     private function sameQuote(array $old, array $new): bool
     {
-        foreach (['change_type', 'plan_id', 'plan_code', 'plan_name', 'billing_interval', 'currency', 'unit_price', 'current_plan_id', 'current_plan_name', 'current_unit_price', 'total_period_seconds', 'remaining_seconds', 'amount_due_now', 'next_period_amount', 'effective_at', 'period_start', 'period_end'] as $key) {
+        foreach (['change_type', 'plan_id', 'plan_code', 'plan_name', 'billing_interval', 'currency', 'unit_price', 'current_plan_id', 'current_plan_name', 'current_unit_price', 'prorated_subtotal', 'prorate_credit', 'total_period_seconds', 'remaining_seconds', 'amount_due_now', 'next_period_amount', 'effective_at', 'period_start', 'period_end'] as $key) {
             if (($old[$key] ?? null) !== ($new[$key] ?? null)) {
                 return false;
             }
