@@ -87,7 +87,7 @@ class PayrollResource extends Resource
 
         $query = parent::getEloquentQuery()
             ->where('tenant_id', $actor?->tenant_id)
-            ->with(['employee', 'creator', 'loanRepayments']);
+            ->with(['employee', 'creator', 'paymentAccount', 'loanRepayments']);
 
         if ($actor?->role === 'branch_manager') {
             $managedBranchIds = $actor->branches()
@@ -117,6 +117,7 @@ class PayrollResource extends Resource
                 TextColumn::make('base_salary')->label('Gaji Pokok')->money('IDR', locale: 'id'),
                 TextColumn::make('commission_total')->label('Total Komisi')->money('IDR', locale: 'id'),
                 TextColumn::make('loan_deduction')->label('Potongan Kasbon')->money('IDR', locale: 'id'),
+                TextColumn::make('paymentAccount.code')->label('Akun Pembayaran')->placeholder('—'),
                 TextColumn::make('net_salary')->label('Gaji Bersih')->money('IDR', locale: 'id')->weight('bold'),
                 TextColumn::make('status')
                     ->label('Status')
