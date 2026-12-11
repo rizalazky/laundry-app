@@ -17,6 +17,8 @@ class EmployeeLoanRepayment extends Model
         'payroll_id',
         'recorded_by',
         'receiving_coa_id',
+        'idempotency_key',
+        'payload_hash',
         'amount',
         'paid_at',
         'notes',
