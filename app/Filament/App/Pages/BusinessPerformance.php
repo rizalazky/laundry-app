@@ -36,6 +36,11 @@ class BusinessPerformance extends Page implements HasSchemas
 
     public ?array $data = [];
 
+    protected function getForms(): array
+    {
+        return ['filtersForm'];
+    }
+
     public static function canAccess(): bool
     {
         $user = static::authenticatedActor();
@@ -58,7 +63,7 @@ class BusinessPerformance extends Page implements HasSchemas
     {
         $today = CarbonImmutable::today();
 
-        $this->form->fill([
+        $this->filtersForm->fill([
             'fromDate' => $today->startOfMonth()->toDateString(),
             'toDate' => $today->toDateString(),
             'branchId' => Auth::user()?->role === 'tenant_owner'
@@ -67,7 +72,7 @@ class BusinessPerformance extends Page implements HasSchemas
         ]);
     }
 
-    public function form(Schema $schema): Schema
+    public function filtersForm(Schema $schema): Schema
     {
         return $schema
             ->components([
