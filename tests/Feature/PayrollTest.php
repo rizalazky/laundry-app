@@ -36,7 +36,7 @@ class PayrollTest extends TestCase
 
         $this->addCommission($tenant, $employee, '250000.00');
         $this->addCommission($tenant, $employee, '125000.00');
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00');
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00', null, $this->postingAccountId($owner));
 
         $payroll = app(CreatePayroll::class)->handle(
             $owner,
@@ -61,7 +61,7 @@ class PayrollTest extends TestCase
         [, $owner, $employee] = $this->context();
         $this->actingAs($owner);
 
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00');
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00', null, $this->postingAccountId($owner));
         $payroll = app(CreatePayroll::class)->handle(
             $owner,
             (int) $employee->getKey(),
@@ -69,7 +69,7 @@ class PayrollTest extends TestCase
             '200000.00',
         );
 
-        $paidPayroll = app(MarkPayrollPaid::class)->handle($owner, (int) $payroll->getKey());
+        $paidPayroll = app(MarkPayrollPaid::class)->handle($owner, (int) $payroll->getKey(), $this->postingAccountId($owner));
 
         $this->assertSame('paid', $paidPayroll->status);
         $this->assertNotNull($paidPayroll->paid_at);
@@ -86,7 +86,7 @@ class PayrollTest extends TestCase
         ]);
 
         try {
-            app(MarkPayrollPaid::class)->handle($owner, (int) $payroll->getKey());
+            app(MarkPayrollPaid::class)->handle($owner, (int) $payroll->getKey(), $this->postingAccountId($owner));
             $this->fail('A paid payroll must not be paid twice.');
         } catch (DomainException) {
             $this->assertSame(1, $loan->repayments()->count());
@@ -99,7 +99,7 @@ class PayrollTest extends TestCase
         [, $owner, $employee] = $this->context();
         $this->actingAs($owner);
 
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '100000.00');
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '100000.00', null, $this->postingAccountId($owner));
 
         app(CreatePayroll::class)->handle(
             $owner,
@@ -128,7 +128,7 @@ class PayrollTest extends TestCase
     {
         [, $owner, $employee] = $this->context(baseSalary: '100000.00');
         $this->actingAs($owner);
-        app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '150000.00');
+        app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '150000.00', null, $this->postingAccountId($owner));
 
         try {
             app(CreatePayroll::class)->handle(
@@ -148,7 +148,7 @@ class PayrollTest extends TestCase
         [, $owner, $employee] = $this->context();
         $this->actingAs($owner);
 
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00');
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00', null, $this->postingAccountId($owner));
         $payroll = app(CreatePayroll::class)->handle(
             $owner,
             (int) $employee->getKey(),
@@ -156,10 +156,10 @@ class PayrollTest extends TestCase
             '300000.00',
         );
 
-        app(RecordEmployeeLoanRepayment::class)->handle($owner, (int) $loan->getKey(), '250000.00');
+        app(RecordEmployeeLoanRepayment::class)->handle($owner, (int) $loan->getKey(), '250000.00', null, null, $this->postingAccountId($owner));
 
         try {
-            app(MarkPayrollPaid::class)->handle($owner, (int) $payroll->getKey());
+            app(MarkPayrollPaid::class)->handle($owner, (int) $payroll->getKey(), $this->postingAccountId($owner));
             $this->fail('A payroll must not deduct more than the remaining loan balance.');
         } catch (DomainException) {
             $this->assertSame('draft', $payroll->fresh()->status);
@@ -306,18 +306,36 @@ class PayrollTest extends TestCase
         [$tenant, $owner, $employee] = $this->context();
         $this->actingAs($owner);
 
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00');
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500000.00', null, $this->postingAccountId($owner));
         $payroll = app(CreatePayroll::class)->handle($owner, (int) $employee->getKey(), now()->format('Y-m'), '200000.00');
         $tenant->forceFill(['subscription_ends_at' => now()->subDay()])->save();
 
         try {
-            app(MarkPayrollPaid::class)->handle($owner, (int) $payroll->getKey());
+            app(MarkPayrollPaid::class)->handle($owner, (int) $payroll->getKey(), $this->postingAccountId($owner));
             $this->fail('A read-only tenant must not mark payroll as paid.');
         } catch (AuthorizationException) {
             $this->assertSame('draft', $payroll->fresh()->status);
             $this->assertSame('500000.00', $loan->fresh()->remaining_amount);
             $this->assertDatabaseCount('employee_loan_repayments', 0);
         }
+    }
+
+    private function postingAccountId(User $actor): int
+    {
+        if ($actor->role === 'branch_manager') {
+            $branch = $actor->branches()
+                ->where('branches.tenant_id', $actor->tenant_id)
+                ->where('branches.is_active', true)
+                ->firstOrFail();
+
+            return (int) app(EnsureBranchCashAccount::class)->handle($branch)->getKey();
+        }
+
+        return (int) ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $actor->tenant_id)
+            ->whereNull('branch_id')
+            ->where('code', '1000')
+            ->value('id');
     }
 
     private function context(string $baseSalary = '5000000.00'): array
