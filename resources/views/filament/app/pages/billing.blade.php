@@ -1,10 +1,48 @@
 <x-filament-panels::page>
-    <div class="space-y-6">
+    <div class="space-y-8">\n    <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10 sm:p-6">
+        <div class="flex flex-col justify-between gap-5 lg:flex-row lg:items-center">
+            <div class="min-w-0 space-y-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <p class="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500 dark:text-gray-400">Langganan Anda</p>
+                    <x-filament::badge :color="match ($subscription?->status) {
+                        'active' => 'success',
+                        'trialing' => 'info',
+                        'past_due', 'grace_period' => 'warning',
+                        'expired', 'cancelled' => 'danger',
+                        default => 'gray',
+                    }">
+                        {{ str($subscription?->status ?? 'unknown')->replace('_', ' ')->title() }}
+                    </x-filament::badge>
+                </div>
+                <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <h2 class="text-2xl font-bold tracking-tight text-gray-950 dark:text-white">{{ $subscription?->plan?->name ?? 'Belum berlangganan' }}</h2>
+                    @if ($subscription?->current_period_end)
+                        <span class="text-sm text-gray-500 dark:text-gray-400">Aktif sampai {{ $subscription->current_period_end->format('d M Y') }}</span>
+                    @elseif ($subscription?->trial_ends_at)
+                        <span class="text-sm text-gray-500 dark:text-gray-400">Trial sampai {{ $subscription->trial_ends_at->format('d M Y') }}</span>
+                    @endif
+                </div>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Kelola paket dan penagihan untuk operasional laundry Anda.</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3 sm:min-w-64">
+                <div class="rounded-xl bg-gray-50 px-4 py-3 dark:bg-gray-800">
+                    <p class="text-xs text-gray-500 dark:text-gray-400">Mulai periode</p>
+                    <p class="mt-1 text-sm font-semibold text-gray-950 dark:text-white">{{ $subscription?->current_period_start?->format('d M Y') ?? '—' }}</p>
+                </div>
+                <div class="rounded-xl bg-gray-50 px-4 py-3 dark:bg-gray-800">
+                    <p class="text-xs text-gray-500 dark:text-gray-400">Akhir periode</p>
+                    <p class="mt-1 text-sm font-semibold text-gray-950 dark:text-white">{{ $subscription?->current_period_end?->format('d M Y') ?? '—' }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
         <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
             <div class="mb-8 text-center">
                 <p class="text-sm font-semibold uppercase tracking-wider text-primary-600 dark:text-primary-400">Paket berlangganan</p>
-                <h2 class="mt-2 text-3xl font-bold tracking-tight text-gray-950 dark:text-white sm:text-4xl">Pilih paket yang cocok untuk bisnismu</h2>
-                <p class="mx-auto mt-3 max-w-2xl text-sm leading-6 text-gray-500 dark:text-gray-400">Mulai dari kebutuhan laundry hari ini, lalu tingkatkan paket kapan pun bisnismu berkembang.</p>
+                <h2 class="mt-2 text-3xl font-bold tracking-tight text-gray-950 dark:text-white sm:text-4xl">Pilih paket yang tepat untuk bisnis laundry Anda</h2>
+                <p class="mx-auto mt-3 max-w-2xl text-sm leading-6 text-gray-500 dark:text-gray-400">Sesuaikan paket dengan kebutuhan outlet dan tim Anda. Anda dapat mengubah paket kapan saja.</p>
             </div>
 
             <div class="mb-8 flex flex-col items-center gap-3">
@@ -232,36 +270,6 @@
                 </div>
             </section>
         @endif
-
-        <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
-            <div class="mb-5">
-                <h2 class="text-xl font-bold text-gray-950 dark:text-white">Langganan Anda</h2>
-                <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Ringkasan paket dan periode layanan bisnis Anda.</p>
-            </div>
-
-            @if ($subscription)
-                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <div>
-                        <p class="text-sm text-gray-500 dark:text-gray-400">Paket saat ini</p>
-                        <p class="mt-1 text-lg font-semibold text-gray-950 dark:text-white">{{ $subscription->plan?->name ?? '—' }}</p>
-                    </div>
-                    <div>
-                        <p class="text-sm text-gray-500 dark:text-gray-400">Status</p>
-                        <p class="mt-1 text-lg font-semibold text-gray-950 dark:text-white">{{ str($subscription->status)->replace('_', ' ')->title() }}</p>
-                    </div>
-                    <div>
-                        <p class="text-sm text-gray-500 dark:text-gray-400">Trial berakhir</p>
-                        <p class="mt-1 font-medium text-gray-950 dark:text-white">{{ $subscription->trial_ends_at?->format('d M Y H:i') ?? '—' }}</p>
-                    </div>
-                    <div>
-                        <p class="text-sm text-gray-500 dark:text-gray-400">Periode layanan berakhir</p>
-                        <p class="mt-1 font-medium text-gray-950 dark:text-white">{{ $subscription->current_period_end?->format('d M Y H:i') ?? 'Belum ada' }}</p>
-                    </div>
-                </div>
-            @else
-                <p class="text-sm text-danger-600">Data subscription belum tersedia. Hubungi administrator platform.</p>
-            @endif
-        </section>
 
         @if ($upgradeBreakdown)
             <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
