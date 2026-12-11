@@ -65,33 +65,7 @@
         </x-filament::section>
 
         <x-filament::section>
-            <div class="business-performance__filters">
-                <div class="business-performance__field">
-                    <label for="performance-from-date">Dari tanggal</label>
-                    <x-filament::input.wrapper>
-                        <x-filament::input id="performance-from-date" type="date" wire:model.live="fromDate" />
-                    </x-filament::input.wrapper>
-                </div>
-                <div class="business-performance__field">
-                    <label for="performance-to-date">Sampai tanggal</label>
-                    <x-filament::input.wrapper>
-                        <x-filament::input id="performance-to-date" type="date" wire:model.live="toDate" />
-                    </x-filament::input.wrapper>
-                </div>
-                @if (auth()->user()?->role === 'tenant_owner')
-                    <div class="business-performance__field">
-                        <label for="performance-branch">Outlet</label>
-                        <x-filament::input.wrapper>
-                            <x-filament::input.select id="performance-branch" wire:model.live="branchId">
-                                <option value="all">Semua outlet</option>
-                                @foreach ($this->getBranchOptions() as $id => $name)
-                                    <option value="{{ $id }}">{{ $name }}</option>
-                                @endforeach
-                            </x-filament::input.select>
-                        </x-filament::input.wrapper>
-                    </div>
-                @endif
-            </div>
+            {{ $this->form }}
         </x-filament::section>
 
         @if ($hasError)
