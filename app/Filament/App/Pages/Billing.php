@@ -5,9 +5,12 @@ namespace App\Filament\App\Pages;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\SubscriptionInvoice;
+use App\Models\SubscriptionCheckoutSession;
+use App\Models\SubscriptionCheckoutEvent;
+use App\Models\ScheduledSubscriptionPlanChange;
 use App\Models\User;
 use Brick\Math\BigDecimal;
-use App\Services\SubscriptionInvoiceService;
+use App\Services\SubscriptionCheckoutService;
 use App\Services\SubscriptionPaymentService;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -17,7 +20,6 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\ValidationException;
 use UnitEnum;
 
 class Billing extends Page implements HasTable
