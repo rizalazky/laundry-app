@@ -24,7 +24,7 @@ class EmployeeLoanTest extends TestCase
         [$tenant, $owner, $employee] = $this->context();
         $this->actingAs($owner);
 
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, $employee->id, '1000.00', 'Keperluan mendesak');
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, $employee->id, '1000.00', 'Keperluan mendesak', $this->postingAccountId($owner));
 
         $this->assertSame($tenant->id, $loan->tenant_id);
         $this->assertSame($employee->id, $loan->user_id);
@@ -32,7 +32,7 @@ class EmployeeLoanTest extends TestCase
         $this->assertSame('1000.00', $loan->remaining_amount);
         $this->assertSame('active', $loan->status);
 
-        $firstRepayment = app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '250.00');
+        $firstRepayment = app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '250.00', null, null, $this->postingAccountId($owner));
         $loan->refresh();
 
         $this->assertSame('250.00', $firstRepayment->amount);
@@ -40,7 +40,7 @@ class EmployeeLoanTest extends TestCase
         $this->assertSame('750.00', $loan->remaining_amount);
         $this->assertSame('active', $loan->status);
 
-        app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '750.00');
+        app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '750.00', null, null, $this->postingAccountId($owner));
         $loan->refresh();
 
         $this->assertSame('0.00', $loan->remaining_amount);
@@ -53,20 +53,20 @@ class EmployeeLoanTest extends TestCase
         [, $owner, $employee] = $this->context();
         $this->actingAs($owner);
 
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, $employee->id, '500.00');
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, $employee->id, '500.00', null, $this->postingAccountId($owner));
 
         try {
-            app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '500.01');
+            app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '500.01', null, null, $this->postingAccountId($owner));
             $this->fail('Repayment above the remaining balance must be rejected.');
         } catch (DomainException) {
             $this->assertSame('500.00', $loan->fresh()->remaining_amount);
             $this->assertDatabaseCount('employee_loan_repayments', 0);
         }
 
-        app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '500.00');
+        app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '500.00', null, null, $this->postingAccountId($owner));
 
         try {
-            app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '1.00');
+            app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '1.00', null, null, $this->postingAccountId($owner));
             $this->fail('A fully paid loan must reject additional repayments.');
         } catch (DomainException) {
             $this->assertDatabaseCount('employee_loan_repayments', 1);
@@ -80,7 +80,7 @@ class EmployeeLoanTest extends TestCase
         $this->actingAs($owner);
 
         try {
-            app(CreateEmployeeLoan::class)->handle($owner, $foreignEmployee->id, '100.00');
+            app(CreateEmployeeLoan::class)->handle($owner, $foreignEmployee->id, '100.00', null, $this->postingAccountId($owner));
             $this->fail('An employee from another tenant must be rejected.');
         } catch (DomainException) {
             $this->assertDatabaseCount('employee_loans', 0);
@@ -108,7 +108,7 @@ class EmployeeLoanTest extends TestCase
         $this->assertFalse(EmployeeLoanResource::canManage());
 
         try {
-            app(CreateEmployeeLoan::class)->handle($manager, $assignedEmployee->id, '100.00');
+            app(CreateEmployeeLoan::class)->handle($manager, $assignedEmployee->id, '100.00', null, $this->postingAccountId($manager));
             $this->fail('Viewing staff does not grant permission to manage loans.');
         } catch (DomainException) {
             $this->assertDatabaseCount('employee_loans', 0);
@@ -116,11 +116,11 @@ class EmployeeLoanTest extends TestCase
 
         $this->grantPermission($tenant, 'branch_manager', 'staff.manage');
 
-        $loan = app(CreateEmployeeLoan::class)->handle($manager, $assignedEmployee->id, '100.00');
+        $loan = app(CreateEmployeeLoan::class)->handle($manager, $assignedEmployee->id, '100.00', null, $this->postingAccountId($manager));
         $this->assertSame($assignedEmployee->id, $loan->user_id);
 
         try {
-            app(CreateEmployeeLoan::class)->handle($manager, $outsideEmployee->id, '100.00');
+            app(CreateEmployeeLoan::class)->handle($manager, $outsideEmployee->id, '100.00', null, $this->postingAccountId($manager));
             $this->fail('A branch manager cannot issue loans outside assigned branches.');
         } catch (DomainException) {
             $this->assertDatabaseCount('employee_loans', 1);
@@ -144,20 +144,20 @@ class EmployeeLoanTest extends TestCase
         // paths as the branch manager. The inactive assignment must still count
         // as an out-of-scope branch relationship.
         $this->actingAs($owner);
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, $employee->id, '500.00');
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, $employee->id, '500.00', null, $this->postingAccountId($owner));
 
         $this->grantPermission($tenant, 'branch_manager', 'staff.manage');
         $this->actingAs($manager);
 
         try {
-            app(CreateEmployeeLoan::class)->handle($manager, $employee->id, '100.00');
+            app(CreateEmployeeLoan::class)->handle($manager, $employee->id, '100.00', null, $this->postingAccountId($manager));
             $this->fail('A manager cannot issue a loan to staff shared with an inactive, unmanaged branch.');
         } catch (DomainException $exception) {
             $this->assertSame('Karyawan berada di luar cakupan cabang yang Anda kelola.', $exception->getMessage());
         }
 
         try {
-            app(RecordEmployeeLoanRepayment::class)->handle($manager, $loan->id, '100.00');
+            app(RecordEmployeeLoanRepayment::class)->handle($manager, $loan->id, '100.00', null, null, $this->postingAccountId($manager));
             $this->fail('A manager cannot record repayment for staff shared with an inactive, unmanaged branch.');
         } catch (DomainException $exception) {
             $this->assertSame('Karyawan berada di luar cakupan cabang yang Anda kelola.', $exception->getMessage());
@@ -176,7 +176,7 @@ class EmployeeLoanTest extends TestCase
         $this->actingAs($owner);
 
         try {
-            app(CreateEmployeeLoan::class)->handle($owner, $employee->id, '100.00');
+            app(CreateEmployeeLoan::class)->handle($owner, $employee->id, '100.00', null, $this->postingAccountId($owner));
             $this->fail('Inactive employees cannot receive new loans.');
         } catch (DomainException) {
             $this->assertDatabaseCount('employee_loans', 0);
@@ -189,10 +189,10 @@ class EmployeeLoanTest extends TestCase
         [, $foreignOwner, $foreignEmployee] = $this->context();
 
         $this->actingAs($owner);
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, $employee->id, '100.00');
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, $employee->id, '100.00', null, $this->postingAccountId($owner));
 
         $this->actingAs($foreignOwner);
-        app(CreateEmployeeLoan::class)->handle($foreignOwner, $foreignEmployee->id, '200.00');
+        app(CreateEmployeeLoan::class)->handle($foreignOwner, $foreignEmployee->id, '200.00', null, $this->postingAccountId($owner));
 
         $this->actingAs($owner);
 
@@ -217,7 +217,7 @@ class EmployeeLoanTest extends TestCase
         ], true);
 
         try {
-            app(CreateEmployeeLoan::class)->handle($forgedActor, (int) $employee->getKey(), '100.00');
+            app(CreateEmployeeLoan::class)->handle($forgedActor, (int) $employee->getKey(), '100.00', null, $this->postingAccountId($owner));
             $this->fail('The action must authorize the persisted cashier role, not forged model attributes.');
         } catch (DomainException $exception) {
             $this->assertSame('Anda tidak memiliki izin untuk mengelola kasbon karyawan.', $exception->getMessage());
@@ -233,7 +233,7 @@ class EmployeeLoanTest extends TestCase
         $this->actingAs($owner);
 
         try {
-            app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '100.00');
+            app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '100.00', null, $this->postingAccountId($owner));
             $this->fail('A read-only tenant must not issue employee loans.');
         } catch (AuthorizationException) {
             $this->assertDatabaseCount('employee_loans', 0);
@@ -244,17 +244,35 @@ class EmployeeLoanTest extends TestCase
     {
         [$tenant, $owner, $employee] = $this->context();
         $this->actingAs($owner);
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500.00');
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, (int) $employee->getKey(), '500.00', null, $this->postingAccountId($owner));
         $tenant->forceFill(['subscription_ends_at' => now()->subDay()])->save();
 
         try {
-            app(RecordEmployeeLoanRepayment::class)->handle($owner, (int) $loan->getKey(), '100.00');
+            app(RecordEmployeeLoanRepayment::class)->handle($owner, (int) $loan->getKey(), '100.00', null, null, $this->postingAccountId($owner));
             $this->fail('A read-only tenant must not record employee loan repayments.');
         } catch (AuthorizationException) {
             $this->assertSame('500.00', $loan->fresh()->remaining_amount);
             $this->assertSame('active', $loan->fresh()->status);
             $this->assertDatabaseCount('employee_loan_repayments', 0);
         }
+    }
+
+    private function postingAccountId(User $actor): int
+    {
+        if ($actor->role === 'branch_manager') {
+            $branch = $actor->branches()
+                ->where('branches.tenant_id', $actor->tenant_id)
+                ->where('branches.is_active', true)
+                ->firstOrFail();
+
+            return (int) app(EnsureBranchCashAccount::class)->handle($branch)->getKey();
+        }
+
+        return (int) ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $actor->tenant_id)
+            ->whereNull('branch_id')
+            ->where('code', '1000')
+            ->value('id');
     }
 
     private function context(): array
