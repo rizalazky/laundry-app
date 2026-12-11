@@ -7,6 +7,7 @@ use App\Actions\Accounting\CreateJournal;
 use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\User;
+use App\Filament\Concerns\HasSubscriptionReadOnlyState;
 use Brick\Math\BigDecimal;
 use Carbon\CarbonImmutable;
 use DomainException;
@@ -31,6 +32,7 @@ use BackedEnum;
 
 class ManualJournal extends Page implements HasSchemas
 {
+    use HasSubscriptionReadOnlyState;
     use InteractsWithSchemas;
 
     protected string $view = 'filament.app.pages.manual-journal';
@@ -257,6 +259,7 @@ class ManualJournal extends Page implements HasSchemas
     public function createJournal(): void
     {
         abort_unless(static::canAccess(), 403);
+        $this->assertTenantCanWrite();
 
         $data = $this->form->getState();
 
