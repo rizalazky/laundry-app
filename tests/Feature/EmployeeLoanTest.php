@@ -31,7 +31,8 @@ class EmployeeLoanTest extends TestCase
         [$tenant, $owner, $employee] = $this->context();
         $this->actingAs($owner);
 
-        $loan = app(CreateEmployeeLoan::class)->handle($owner, $employee->id, '1000.00', 'Keperluan mendesak', $this->postingAccountId($owner), $this->idempotencyKey());
+        $loanIdempotencyKey = $this->idempotencyKey();
+        $loan = app(CreateEmployeeLoan::class)->handle($owner, $employee->id, '1000.00', 'Keperluan mendesak', $this->postingAccountId($owner), $loanIdempotencyKey);
 
         $this->assertSame($tenant->id, $loan->tenant_id);
         $this->assertSame($employee->id, $loan->user_id);
@@ -40,7 +41,12 @@ class EmployeeLoanTest extends TestCase
         $this->assertSame('active', $loan->status);
         $this->assertDatabaseHas('journals', ['reference_type' => 'employee_loan', 'reference_id' => $loan->id]);
 
-        $firstRepayment = app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '250.00', null, null, $this->postingAccountId($owner), $this->idempotencyKey());
+        $retriedLoan = app(CreateEmployeeLoan::class)->handle($owner, $employee->id, '1000.00', 'Keperluan mendesak', $this->postingAccountId($owner), $loanIdempotencyKey);
+        $this->assertSame($loan->id, $retriedLoan->id);
+        $this->assertDatabaseCount('journals', 1);
+
+        $repaymentIdempotencyKey = $this->idempotencyKey();
+        $firstRepayment = app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '250.00', null, null, $this->postingAccountId($owner), $repaymentIdempotencyKey);
         $loan->refresh();
 
         $this->assertSame('250.00', $firstRepayment->amount);
@@ -48,6 +54,10 @@ class EmployeeLoanTest extends TestCase
         $this->assertSame('750.00', $loan->remaining_amount);
         $this->assertSame('active', $loan->status);
         $this->assertDatabaseHas('journals', ['reference_type' => 'employee_loan_repayment', 'reference_id' => $firstRepayment->id]);
+
+        $retriedRepayment = app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '250.00', null, null, $this->postingAccountId($owner), $repaymentIdempotencyKey);
+        $this->assertSame($firstRepayment->id, $retriedRepayment->id);
+        $this->assertDatabaseCount('journals', 2);
 
         app(RecordEmployeeLoanRepayment::class)->handle($owner, $loan->id, '750.00', null, null, $this->postingAccountId($owner), $this->idempotencyKey());
         $loan->refresh();
