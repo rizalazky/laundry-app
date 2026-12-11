@@ -37,7 +37,7 @@ class ProfitSharingResource extends Resource
         $user = Auth::user();
         $tenant = $user?->tenant_id === null
             ? null
-            : \\App\\Models\\Tenant::query()->find($user->tenant_id);
+            : \App\Models\Tenant::query()->find($user->tenant_id);
 
         return $user !== null
             && $user->is_active
@@ -45,7 +45,7 @@ class ProfitSharingResource extends Resource
             && $user->tenant_id !== null
             && $user->hasPermissionTo('investors.manage')
             && $tenant !== null
-            && app(\\App\\Services\\EntitlementService::class)->canWrite($tenant);
+            && app(\App\Services\EntitlementService::class)->canWrite($tenant);
     }
 
     public static function getEloquentQuery(): Builder
