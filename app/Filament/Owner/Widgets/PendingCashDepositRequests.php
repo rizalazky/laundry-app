@@ -39,14 +39,14 @@ class PendingCashDepositRequests extends TableWidget
         $user = Auth::user();
         $tenant = $user?->tenant_id === null
             ? null
-            : \\App\\Models\\Tenant::query()->find($user->tenant_id);
+            : \App\Models\Tenant::query()->find($user->tenant_id);
 
         return $user instanceof User
             && $user->is_active
             && $user->role === 'tenant_owner'
             && $user->hasPermissionTo('finance.manage')
             && $tenant !== null
-            && app(\\App\\Services\\EntitlementService::class)->canWrite($tenant);
+            && app(\App\Services\EntitlementService::class)->canWrite($tenant);
     }
 
     public function table(Table $table): Table
