@@ -94,7 +94,7 @@ class EmployeeLoanResource extends Resource
 
         $query = parent::getEloquentQuery()
             ->where('tenant_id', $actor?->tenant_id)
-            ->with(['user', 'creator', 'repayments.recorder'])
+            ->with(['user', 'creator', 'fundingAccount', 'repayments.recorder', 'repayments.receivingAccount'])
             ->withCount('repayments');
 
         if ($actor?->role === 'branch_manager') {
@@ -126,6 +126,10 @@ class EmployeeLoanResource extends Resource
                     ->searchable()
                     ->sortable(),
 
+                TextColumn::make('fundingAccount.code')
+                    ->label('Akun Sumber Dana')
+                    ->placeholder('—'),
+
                 TextColumn::make('amount')
                     ->label('Nominal Kasbon')
                     ->formatStateUsing(fn ($state): string => 'Rp '.number_format((float) $state, 2, ',', '.'))
@@ -135,6 +139,11 @@ class EmployeeLoanResource extends Resource
                     ->label('Sisa Kasbon')
                     ->formatStateUsing(fn ($state): string => 'Rp '.number_format((float) $state, 2, ',', '.'))
                     ->sortable(),
+
+                TextColumn::make('repayments.receivingAccount.code')
+                    ->label('Akun Penerima Cicilan')
+                    ->listWithLineBreaks()
+                    ->limitList(3),
 
                 TextColumn::make('repayments_count')
                     ->label('Jumlah Cicilan'),
