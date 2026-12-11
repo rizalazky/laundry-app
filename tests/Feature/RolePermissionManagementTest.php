@@ -54,7 +54,7 @@ class RolePermissionManagementTest extends TestCase
     public function test_read_only_tenant_can_view_but_cannot_change_permission_matrix(): void
     {
         $tenant = Tenant::factory()->create();
-        $branch = \\App\\Models\\Branch::factory()->for($tenant)->create();
+        $branch = \App\Models\Branch::factory()->for($tenant)->create();
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
         $permission = Permission::query()->create([
             'name' => 'Lihat Pesanan',
