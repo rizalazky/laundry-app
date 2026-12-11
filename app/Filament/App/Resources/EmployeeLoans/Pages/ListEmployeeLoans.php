@@ -32,6 +32,13 @@ class ListEmployeeLoans extends ListRecords
                         ->searchable()
                         ->required(),
 
+                    Select::make('funding_coa_id')
+                        ->label('Sumber Dana Kasbon')
+                        ->options(fn (): array => EmployeeLoanPostingAccountOptions::forActor(Auth::user()))
+                        ->searchable()
+                        ->required()
+                        ->helperText('Pilih kas cabang atau rekening bank yang benar-benar digunakan.'),
+
                     TextInput::make('amount')
                         ->label('Nominal Kasbon')
                         ->numeric()
@@ -51,6 +58,7 @@ class ListEmployeeLoans extends ListRecords
                             (int) $data['user_id'],
                             $data['amount'],
                             $data['notes'] ?? null,
+                            (int) $data['funding_coa_id'],
                         );
 
                         Notification::make()
