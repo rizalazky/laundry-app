@@ -35,6 +35,11 @@ class Billing extends Page implements HasTable
 
     protected static ?int $navigationSort = 90;
 
+    protected function getHeading(): ?string
+    {
+        return null;
+    }
+
     public string $billingInterval = 'monthly';
 
     public ?int $checkoutSessionId = null;
