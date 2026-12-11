@@ -355,6 +355,19 @@ class SubscriptionCheckoutService
                                 'status' => 'invoice_created',
                             ])->save();
 
+                            $session = SubscriptionCheckoutSession::query()
+                                ->where('scheduled_plan_change_id', $scheduled->getKey())
+                                ->latest('id')
+                                ->first();
+
+                            if ($session !== null) {
+                                $session->forceFill([
+                                    'invoice_id' => $existing->getKey(),
+                                    'status' => 'invoice_created',
+                                    'last_activity_at' => now(),
+                                ])->save();
+                            }
+
                             return false;
                         }
 
@@ -422,6 +435,12 @@ class SubscriptionCheckoutService
                             ->first();
 
                         if ($session !== null) {
+                            $session->forceFill([
+                                'invoice_id' => $invoice->getKey(),
+                                'status' => 'invoice_created',
+                                'last_activity_at' => now(),
+                            ])->save();
+
                             $this->recordEvent($session, 'invoice_created', 'scheduled', 'invoice_created', [
                                 'invoice_id' => $invoice->getKey(),
                                 'invoice_number' => $invoice->invoice_number,
