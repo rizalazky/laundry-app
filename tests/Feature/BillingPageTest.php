@@ -174,7 +174,7 @@ class BillingPageTest extends TestCase
         Livewire::actingAs($owner)
             ->test(Billing::class)
             ->assertOk()
-            ->assertSee('Pilih paket yang sesuai', escape: false)
+            ->assertSee('Pilih paket yang tepat untuk bisnis laundry Anda')
             ->assertSee('Professional')
             ->assertSee('IDR 250.000,50')
             ->assertSee('Maksimal Outlet')
