@@ -603,7 +603,7 @@ class SubscriptionCheckoutService
 
     private function sameQuote(array $old, array $new): bool
     {
-        foreach (['change_type', 'plan_id', 'billing_interval', 'unit_price', 'current_plan_id', 'current_unit_price', 'amount_due_now', 'next_period_amount', 'effective_at', 'period_start', 'period_end'] as $key) {
+        foreach (['change_type', 'plan_id', 'plan_code', 'plan_name', 'billing_interval', 'currency', 'unit_price', 'current_plan_id', 'current_plan_name', 'current_unit_price', 'total_period_seconds', 'remaining_seconds', 'amount_due_now', 'next_period_amount', 'effective_at', 'period_start', 'period_end'] as $key) {
             if (($old[$key] ?? null) !== ($new[$key] ?? null)) {
                 return false;
             }
