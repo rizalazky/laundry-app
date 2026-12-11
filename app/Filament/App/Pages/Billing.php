@@ -169,18 +169,19 @@ class Billing extends Page implements HasTable
                 ->first();
 
             if ($session !== null && in_array($session->status, ['review', 'quote_changed'], true)) {
+                $fromStatus = $session->status;
                 $session->forceFill([
                     'status' => 'cancelled',
                     'cancelled_at' => now(),
                     'last_activity_at' => now(),
                 ])->save();
 
-                \\App\\Models\\SubscriptionCheckoutEvent::query()->create([
+                SubscriptionCheckoutEvent::query()->create([
                     'tenant_id' => $session->tenant_id,
                     'checkout_session_id' => $session->getKey(),
                     'actor_id' => $user->getKey(),
                     'event_type' => 'checkout_cancelled',
-                    'from_status' => $session->getOriginal('status'),
+                    'from_status' => $fromStatus,
                     'to_status' => 'cancelled',
                     'occurred_at' => now(),
                 ]);
