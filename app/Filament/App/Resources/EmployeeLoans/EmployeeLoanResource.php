@@ -174,6 +174,13 @@ class EmployeeLoanResource extends Resource
                             ->prefix('Rp')
                             ->required(),
 
+                        Select::make('receiving_coa_id')
+                            ->label('Akun Penerima Cicilan')
+                            ->options(fn (): array => EmployeeLoanPostingAccountOptions::forActor(Auth::user()))
+                            ->searchable()
+                            ->required()
+                            ->helperText('Pilih kas cabang atau rekening bank tempat cicilan diterima.'),
+
                         DateTimePicker::make('paid_at')
                             ->label('Tanggal Pembayaran')
                             ->default(now())
@@ -191,6 +198,7 @@ class EmployeeLoanResource extends Resource
                                 $data['amount'],
                                 Carbon::parse($data['paid_at']),
                                 $data['notes'] ?? null,
+                                (int) $data['receiving_coa_id'],
                             );
 
                             Notification::make()
