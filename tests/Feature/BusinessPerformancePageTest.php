@@ -25,7 +25,7 @@ class BusinessPerformancePageTest extends TestCase
         $this->actingAs($owner);
 
         Livewire::test(BusinessPerformance::class)
-            ->assertSet('branchId', 'all')
+            ->assertSet('data.branchId', 'all')
             ->assertSee('Ringkasan performa operasional')
             ->assertSee('Omzet kotor')
             ->assertSee('Total diskon')
@@ -48,8 +48,8 @@ class BusinessPerformancePageTest extends TestCase
         $this->actingAs($owner);
 
         Livewire::test(BusinessPerformance::class)
-            ->set('fromDate', '2026-11-30')
-            ->set('toDate', '2026-11-01')
+            ->set('data.fromDate', '2026-11-30')
+            ->set('data.toDate', '2026-11-01')
             ->assertSee('Tanggal awal tidak boleh melewati tanggal akhir.');
     }
 
