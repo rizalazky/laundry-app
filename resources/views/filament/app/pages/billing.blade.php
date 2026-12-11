@@ -211,7 +211,7 @@
             </div>
         @endif
 
-        @if ($scheduledPlanChange)        @if ($scheduledPlanChange)
+        @if ($scheduledPlanChange)
             <section class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
                 <h2 class="mb-4 text-xl font-bold text-gray-950 dark:text-white">Perubahan paket terjadwal</h2>
                 <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
