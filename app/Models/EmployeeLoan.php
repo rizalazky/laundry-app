@@ -33,6 +33,11 @@ class EmployeeLoan extends Model
         ];
     }
 
+    public function fundingAccount(): BelongsTo
+    {
+        return $this->belongsTo(ChartOfAccount::class, 'funding_coa_id');
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
