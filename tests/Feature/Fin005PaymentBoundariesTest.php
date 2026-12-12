@@ -149,7 +149,7 @@ class Fin005PaymentBoundariesTest extends TestCase
 
         $order->refresh();
 
-        $this->assertSame(PaymentStatus::PartiallyPaid, $order->payment_status);
+        $this->assertSame(PaymentStatus::Partial, $order->payment_status);
         $this->assertSame('40000.00', (string) $order->paid_amount);
         $this->assertSame('60000.00', $order->balanceDue());
         $this->assertSame('40000.00', (string) $firstPayment->amount);
