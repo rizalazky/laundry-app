@@ -11,6 +11,7 @@ use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Journal;
 use App\Models\JournalEntry;
+use App\Models\Order;
 use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Service;
@@ -124,7 +125,7 @@ class Fin001OrderPaymentAccountingTest extends TestCase
             ->call('create')
             ->assertHasNoFormErrors();
 
-        $order = $this->tenant->orders()->sole();
+        $order = Order::query()->sole();
 
         $this->assertSame('30000.00', (string) $order->subtotal);
         $this->assertSame('0.00', (string) $order->discount);
