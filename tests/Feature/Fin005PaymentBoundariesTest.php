@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Actions\Orders\RecordPayment;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
+use App\Filament\App\Resources\Orders\Pages\ViewOrder;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Journal;
@@ -18,7 +19,9 @@ use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
 use App\Models\User;
 use DomainException;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class Fin005PaymentBoundariesTest extends TestCase
@@ -77,6 +80,14 @@ class Fin005PaymentBoundariesTest extends TestCase
             ->where('code', 'cash')
             ->where('is_active', true)
             ->sole();
+    }
+
+    private function actAsCashier(): void
+    {
+        $this->actingAs($this->cashier);
+
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($this->branch);
     }
 
     private function makeOrder(): Order
@@ -195,6 +206,28 @@ class Fin005PaymentBoundariesTest extends TestCase
             '1100' => ['0.00', '100000.00'],
             'CASH-'.$this->branch->getKey() => ['100000.00', '0.00'],
         ], $this->journalLines($this->paymentJournal($payment)));
+    }
+
+    public function test_fin_005_filament_5_action_rejects_amount_above_outstanding_at_form_validation(): void
+    {
+        $order = $this->makeOrder();
+
+        $this->actAsCashier();
+
+        Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
+            ->assertActionExists('recordPayment')
+            ->callAction('recordPayment', [
+                'amount' => '100001',
+                'method' => $this->cashMethod->getKey(),
+                'idempotency_key' => 'fin005-filament-overpayment',
+            ])
+            ->assertHasFormErrors(['amount' => 'max']);
+
+        $this->assertSame(0, Payment::query()->where('order_id', $order->getKey())->count());
+        $this->assertSame(0, Journal::query()
+            ->where('tenant_id', $this->tenant->getKey())
+            ->where('reference_type', 'payment')
+            ->count());
     }
 
     public function test_fin_005_rejects_overpayment_without_creating_payment_or_payment_journal(): void
