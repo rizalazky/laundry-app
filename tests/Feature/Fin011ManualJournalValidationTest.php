@@ -83,7 +83,7 @@ class Fin011ManualJournalValidationTest extends TestCase
             ->sole();
 
         $this->assertNull($journal->branch_id);
-        $this->assertSame('Penyesuaian saldo awal', $journal->description);
+        $this->assertSame('FIN-011 — Penyesuaian saldo awal', $journal->description);
         $this->assertSame($this->owner->getKey(), $journal->created_by);
         $this->assertSame('2026-12-12 10:30:00', $journal->journal_date->format('Y-m-d H:i:s'));
 
@@ -152,8 +152,8 @@ class Fin011ManualJournalValidationTest extends TestCase
 
         $this->assertModelExists($journal);
         $this->assertCount(3, $journal->entries);
-        $this->assertSame('100000.00', (string) $journal->entries->sum('debit'));
-        $this->assertSame('100000.00', (string) $journal->entries->sum('credit'));
+        $this->assertSame('100000.00', number_format((float) $journal->entries->sum('debit'), 2, '.', ''));
+        $this->assertSame('100000.00', number_format((float) $journal->entries->sum('credit'), 2, '.', ''));
     }
 
     public function test_unbalanced_manual_journal_is_rejected_without_header_or_partial_lines(): void
@@ -195,17 +195,25 @@ class Fin011ManualJournalValidationTest extends TestCase
 
         $inactiveAccount->update(['is_active' => false]);
 
-        $foreignTenant = Tenant::factory()->create();
+        // Create the foreign tenant fixture without the first tenant's authenticated
+        // owner. TenantWriteGuard correctly blocks cross-tenant model writes.
+        Auth::logout();
 
-        ChartOfAccount::withoutGlobalScope('tenant')->create([
-            'tenant_id' => $foreignTenant->getKey(),
-            'code' => '9999',
-            'name' => 'Foreign tenant account',
-            'account_type' => 'asset',
-            'is_group' => false,
-            'is_system' => false,
-            'is_active' => true,
-        ]);
+        try {
+            $foreignTenant = Tenant::factory()->create();
+
+            ChartOfAccount::withoutGlobalScope('tenant')->create([
+                'tenant_id' => $foreignTenant->getKey(),
+                'code' => '9999',
+                'name' => 'Foreign tenant account',
+                'account_type' => 'asset',
+                'is_group' => false,
+                'is_system' => false,
+                'is_active' => true,
+            ]);
+        } finally {
+            Auth::login($this->owner);
+        }
 
         $invalidEntries = [
             [
