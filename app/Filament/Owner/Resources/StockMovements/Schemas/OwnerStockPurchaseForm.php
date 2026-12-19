@@ -2,7 +2,9 @@
 
 namespace App\Filament\Owner\Resources\StockMovements\Schemas;
 
+use App\Actions\Inventory\RecordStockPurchase;
 use App\Filament\Forms\Components\IdrInput;
+use App\Models\BankAccount;
 use App\Models\Branch;
 use App\Models\InventoryItem;
 use App\Models\Supplier;
@@ -81,7 +83,36 @@ class OwnerStockPurchaseForm
                         ->minValue(0)
                         ->default(0)
                         ->required()
-                        ->helperText('Harga pembelian akan dikonversi dan disimpan sebagai biaya per satuan dasar.'),
+                        ->helperText('Nominal harga per satuan pembelian; totalnya akan menjadi nilai persediaan.'),
+
+                    Select::make('payment_source_type')
+                        ->label('Metode Pembayaran')
+                        ->options([
+                            RecordStockPurchase::PAYMENT_CASH => 'Tunai',
+                            RecordStockPurchase::PAYMENT_BANK => 'Bank',
+                            RecordStockPurchase::PAYMENT_PAYABLE => 'Utang Supplier',
+                        ])
+                        ->default(RecordStockPurchase::PAYMENT_CASH)
+                        ->live()
+                        ->required(),
+
+                    Select::make('bank_account_id')
+                        ->label('Rekening Bank')
+                        ->options(fn (): array => BankAccount::query()
+                            ->where('tenant_id', $tenantId)
+                            ->where('is_active', true)
+                            ->with('account')
+                            ->orderBy('bank_name')
+                            ->get()
+                            ->mapWithKeys(fn (BankAccount $account): array => [
+                                $account->getKey() => $account->bank_name.' — '.$account->holder_name.' ('.$account->account?->name.')',
+                            ])
+                            ->all())
+                        ->searchable()
+                        ->preload()
+                        ->visible(fn (Get $get): bool => $get('payment_source_type') === RecordStockPurchase::PAYMENT_BANK)
+                        ->required(fn (Get $get): bool => $get('payment_source_type') === RecordStockPurchase::PAYMENT_BANK)
+                        ->dehydrated(fn (Get $get): bool => $get('payment_source_type') === RecordStockPurchase::PAYMENT_BANK),
 
                     Textarea::make('notes')
                         ->label('Catatan')
