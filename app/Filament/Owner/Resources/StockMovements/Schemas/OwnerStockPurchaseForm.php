@@ -68,7 +68,7 @@ class OwnerStockPurchaseForm
                     TextInput::make('quantity')
                         ->label('Jumlah Pembelian')
                         ->numeric()
-                        ->step('0.0001')
+                        ->step(fn (Get $get): string => self::purchaseQuantityStep($get, $tenantId))
                         ->minValue(0.0001)
                         ->required()
                         ->helperText('Masukkan jumlah sesuai satuan pembelian yang ditampilkan pada pilihan barang.'),
@@ -88,6 +88,22 @@ class OwnerStockPurchaseForm
                         ->columnSpanFull(),
                 ]),
         ]);
+    }
+
+    private static function purchaseQuantityStep(Get $get, ?int $tenantId): string
+    {
+        $decimalPlaces = InventoryItem::query()
+            ->where('tenant_id', $tenantId)
+            ->with('purchaseUnit')
+            ->find($get('inventory_item_id'))
+            ?->purchaseUnit
+            ?->decimal_places;
+
+        if ($decimalPlaces === null) {
+            return '0.0001';
+        }
+
+        return number_format(1 / (10 ** (int) $decimalPlaces), (int) $decimalPlaces, '.', '');
     }
 
     private static function purchaseUnitHelp(Get $get, ?int $tenantId): string
