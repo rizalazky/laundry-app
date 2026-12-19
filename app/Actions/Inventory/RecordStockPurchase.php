@@ -119,6 +119,7 @@ class RecordStockPurchase
                 $item,
                 $supplierId,
                 $quantityString,
+                $factor,
                 $baseQuantity,
                 $baseUnitCost,
                 $purchaseTotalCost,
