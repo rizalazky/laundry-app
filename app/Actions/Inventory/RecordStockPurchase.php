@@ -68,6 +68,8 @@ class RecordStockPurchase
             ]);
         }
 
+        $branch = app(InventoryActionAuthorization::class)->authorizeBranch($user, $branch, 'stock.manage');
+
         $item = InventoryItem::withoutGlobalScope('tenant')
             ->where('tenant_id', $branch->tenant_id)
             ->whereNull('deleted_at')
