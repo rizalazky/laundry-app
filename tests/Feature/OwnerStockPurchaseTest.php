@@ -118,7 +118,6 @@ class OwnerStockPurchaseTest extends TestCase
                 'quantity' => '1.5',
                 'unit_cost' => '1000',
                 'payment_source_type' => 'cash',
-                'payment_source_type' => 'cash',
             ])
             ->call('create')
             ->assertHasFormErrors(['quantity'])
@@ -336,7 +335,6 @@ class OwnerStockPurchaseTest extends TestCase
                 'supplier_id' => $supplier->id,
                 'quantity' => '1',
                 'unit_cost' => '1000',
-                'payment_source_type' => 'cash',
                 'payment_source_type' => 'bank',
                 'bank_account_id' => $foreignBankAccount->id,
             ])
