@@ -2,8 +2,10 @@
 
 namespace App\Filament\Owner\Resources\StockMovements;
 
-use App\Models\StockMovement;
+use App\Filament\Owner\Resources\StockMovements\Pages\CreateStockPurchase;
 use App\Filament\Owner\Resources\StockMovements\Pages\ListStockMovements;
+use App\Filament\Owner\Resources\StockMovements\Schemas\OwnerStockPurchaseForm;
+use App\Models\StockMovement;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -42,8 +44,6 @@ class StockMovementResource extends Resource
         return static::canCreate() && (int) $record->tenant_id === (int) Auth::user()?->tenant_id;
     }
 
-    
-
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
@@ -53,7 +53,7 @@ class StockMovementResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->components([]);
+        return OwnerStockPurchaseForm::configure($schema);
     }
 
     public static function table(Table $table): Table
@@ -65,6 +65,7 @@ class StockMovementResource extends Resource
     {
         return [
             'index' => ListStockMovements::route('/'),
+            'create' => CreateStockPurchase::route('/create'),
         ];
     }
 }
