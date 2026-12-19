@@ -69,6 +69,7 @@ class OwnerStockPurchaseForm
                         ->label('Jumlah Pembelian')
                         ->numeric()
                         ->step(fn (Get $get): string => self::purchaseQuantityStep($get, $tenantId))
+                        ->rule(fn (Get $get): string => 'decimal:0,'.self::purchaseQuantityDecimalPlaces($get, $tenantId))
                         ->minValue(0)
                         ->rule('gt:0')
                         ->required()
@@ -93,6 +94,13 @@ class OwnerStockPurchaseForm
 
     private static function purchaseQuantityStep(Get $get, ?int $tenantId): string
     {
+        $decimalPlaces = self::purchaseQuantityDecimalPlaces($get, $tenantId);
+
+        return number_format(1 / (10 ** $decimalPlaces), $decimalPlaces, '.', '');
+    }
+
+    private static function purchaseQuantityDecimalPlaces(Get $get, ?int $tenantId): int
+    {
         $decimalPlaces = InventoryItem::query()
             ->where('tenant_id', $tenantId)
             ->with('purchaseUnit')
@@ -100,11 +108,7 @@ class OwnerStockPurchaseForm
             ?->purchaseUnit
             ?->decimal_places;
 
-        if ($decimalPlaces === null) {
-            return '0.0001';
-        }
-
-        return number_format(1 / (10 ** (int) $decimalPlaces), (int) $decimalPlaces, '.', '');
+        return $decimalPlaces === null ? 4 : min((int) $decimalPlaces, 4);
     }
 
     private static function purchaseUnitHelp(Get $get, ?int $tenantId): string
