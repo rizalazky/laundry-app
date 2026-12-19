@@ -2,8 +2,10 @@
 
 namespace App\Filament\App\Resources\StockMovements\Schemas;
 
-use App\Filament\Forms\Components\IdrInput;
+use App\Actions\Inventory\RecordStockPurchase;
 use App\Enums\StockMovementType;
+use App\Filament\Forms\Components\IdrInput;
+use App\Models\BankAccount;
 use App\Models\InventoryItem;
 use App\Models\Supplier;
 use Filament\Forms\Components\Select;
@@ -75,7 +77,43 @@ class StockMovementForm
                         ->minValue(0)
                         ->default(0)
                         ->required(fn (Get $get): bool => $get('movement_type') === StockMovementType::Purchase->value)
-                        ->helperText('Harga akan dikonversi dan disimpan sebagai biaya per satuan dasar.'),
+                        ->helperText(fn (Get $get): string => $get('movement_type') === StockMovementType::Purchase->value
+                            ? 'Total pembelian akan menjadi nilai persediaan dan diposting ke jurnal.'
+                            : 'Biaya per satuan dasar (opsional).'),
+
+                    Select::make('payment_source_type')
+                        ->label('Metode Pembayaran')
+                        ->options([
+                            RecordStockPurchase::PAYMENT_CASH => 'Tunai',
+                            RecordStockPurchase::PAYMENT_BANK => 'Bank',
+                            RecordStockPurchase::PAYMENT_PAYABLE => 'Utang Supplier',
+                        ])
+                        ->default(RecordStockPurchase::PAYMENT_CASH)
+                        ->live()
+                        ->visible(fn (Get $get): bool => $get('movement_type') === StockMovementType::Purchase->value)
+                        ->required(fn (Get $get): bool => $get('movement_type') === StockMovementType::Purchase->value)
+                        ->dehydrated(fn (Get $get): bool => $get('movement_type') === StockMovementType::Purchase->value),
+
+                    Select::make('bank_account_id')
+                        ->label('Rekening Bank')
+                        ->options(fn (): array => BankAccount::query()
+                            ->where('tenant_id', $tenantId)
+                            ->where('is_active', true)
+                            ->with('account')
+                            ->orderBy('bank_name')
+                            ->get()
+                            ->mapWithKeys(fn (BankAccount $account): array => [
+                                $account->getKey() => $account->bank_name.' — '.$account->holder_name.' ('.$account->account?->name.')',
+                            ])
+                            ->all())
+                        ->searchable()
+                        ->preload()
+                        ->visible(fn (Get $get): bool => $get('movement_type') === StockMovementType::Purchase->value
+                            && $get('payment_source_type') === RecordStockPurchase::PAYMENT_BANK)
+                        ->required(fn (Get $get): bool => $get('movement_type') === StockMovementType::Purchase->value
+                            && $get('payment_source_type') === RecordStockPurchase::PAYMENT_BANK)
+                        ->dehydrated(fn (Get $get): bool => $get('movement_type') === StockMovementType::Purchase->value
+                            && $get('payment_source_type') === RecordStockPurchase::PAYMENT_BANK),
 
                     Textarea::make('notes')
                         ->label('Catatan')
