@@ -36,6 +36,7 @@ class OwnerStockPurchaseTest extends TestCase
                 'supplier_id' => $supplier->id,
                 'quantity' => '2',
                 'unit_cost' => '100000',
+                'payment_source_type' => 'cash',
                 'notes' => 'Pembelian stok awal',
             ])
             ->call('create')
@@ -55,6 +56,8 @@ class OwnerStockPurchaseTest extends TestCase
             'purchase_conversion_factor' => '5.000000',
             'quantity' => '10.0000',
             'unit_cost' => '20000.00',
+            'payment_source_type' => 'cash',
+            'purchase_total_cost' => '200000.00',
             'notes' => 'Pembelian stok awal',
         ]);
 
@@ -63,6 +66,35 @@ class OwnerStockPurchaseTest extends TestCase
             'branch_id' => $branch->id,
             'inventory_item_id' => $item->id,
             'quantity' => '10.0000',
+        ]);
+        $movement = StockMovement::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('inventory_item_id', $item->id)
+            ->firstOrFail();
+        $journal = Journal::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('reference_type', 'stock_purchase')
+            ->where('reference_id', $movement->getKey())
+            ->firstOrFail();
+        $inventoryAccount = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', '1200')
+            ->firstOrFail();
+        $cashAccount = $branch->cashAccount()->firstOrFail();
+
+        $this->assertDatabaseHas('journal_entries', [
+            'tenant_id' => $tenant->id,
+            'journal_id' => $journal->getKey(),
+            'coa_id' => $inventoryAccount->getKey(),
+            'debit' => '200000.00',
+            'credit' => '0.00',
+        ]);
+        $this->assertDatabaseHas('journal_entries', [
+            'tenant_id' => $tenant->id,
+            'journal_id' => $journal->getKey(),
+            'coa_id' => $cashAccount->getKey(),
+            'debit' => '0.00',
+            'credit' => '200000.00',
         ]);
     }
 
@@ -81,6 +113,7 @@ class OwnerStockPurchaseTest extends TestCase
                 'supplier_id' => $supplier->id,
                 'quantity' => '1.5',
                 'unit_cost' => '1000',
+                'payment_source_type' => 'cash',
             ])
             ->call('create')
             ->assertHasFormErrors(['quantity'])
@@ -184,6 +217,176 @@ class OwnerStockPurchaseTest extends TestCase
 
         $this->get('/owner/'.$tenant->slug.'/stock-movements/create')
             ->assertForbidden();
+    }
+
+    public function test_owner_can_record_a_bank_purchase_and_post_it_to_the_selected_bank_account(): void
+    {
+        [$tenant, $branch, $owner, $item, $supplier] = $this->context();
+        $bankAccount = $this->bankAccount($tenant);
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreateStockPurchase::class)
+            ->fillForm([
+                'branch_id' => $branch->id,
+                'inventory_item_id' => $item->id,
+                'supplier_id' => $supplier->id,
+                'quantity' => '2',
+                'unit_cost' => '100000',
+                'payment_source_type' => 'bank',
+                'bank_account_id' => $bankAccount->id,
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors()
+            ->assertNotified();
+
+        $movement = StockMovement::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $journal = Journal::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('reference_type', 'stock_purchase')
+            ->where('reference_id', $movement->getKey())
+            ->firstOrFail();
+
+        $this->assertDatabaseHas('stock_movements', [
+            'id' => $movement->getKey(),
+            'payment_source_type' => 'bank',
+            'bank_account_id' => $bankAccount->getKey(),
+            'purchase_total_cost' => '200000.00',
+        ]);
+        $this->assertDatabaseHas('journal_entries', [
+            'tenant_id' => $tenant->id,
+            'journal_id' => $journal->getKey(),
+            'coa_id' => $bankAccount->coa_id,
+            'debit' => '0.00',
+            'credit' => '200000.00',
+        ]);
+    }
+
+    public function test_owner_can_record_a_supplier_credit_purchase_and_post_accounts_payable(): void
+    {
+        [$tenant, $branch, $owner, $item, $supplier] = $this->context();
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreateStockPurchase::class)
+            ->fillForm([
+                'branch_id' => $branch->id,
+                'inventory_item_id' => $item->id,
+                'supplier_id' => $supplier->id,
+                'quantity' => '2',
+                'unit_cost' => '100000',
+                'payment_source_type' => 'payable',
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors()
+            ->assertNotified();
+
+        $movement = StockMovement::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $journal = Journal::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('reference_type', 'stock_purchase')
+            ->where('reference_id', $movement->getKey())
+            ->firstOrFail();
+        $payableAccount = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', '2000')
+            ->firstOrFail();
+
+        $this->assertDatabaseHas('stock_movements', [
+            'id' => $movement->getKey(),
+            'payment_source_type' => 'payable',
+            'bank_account_id' => null,
+            'purchase_total_cost' => '200000.00',
+        ]);
+        $this->assertDatabaseHas('journal_entries', [
+            'tenant_id' => $tenant->id,
+            'journal_id' => $journal->getKey(),
+            'coa_id' => $payableAccount->getKey(),
+            'debit' => '0.00',
+            'credit' => '200000.00',
+        ]);
+    }
+
+    public function test_owner_cannot_use_a_bank_account_from_another_tenant_for_a_stock_purchase(): void
+    {
+        [$tenant, $branch, $owner, $item, $supplier] = $this->context();
+        $otherTenant = Tenant::factory()->create();
+        $foreignBankAccount = $this->bankAccount($otherTenant);
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreateStockPurchase::class)
+            ->fillForm([
+                'branch_id' => $branch->id,
+                'inventory_item_id' => $item->id,
+                'supplier_id' => $supplier->id,
+                'quantity' => '1',
+                'unit_cost' => '1000',
+                'payment_source_type' => 'bank',
+                'bank_account_id' => $foreignBankAccount->id,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['bank_account_id'])
+            ->assertNotNotified()
+            ->assertNoRedirect();
+
+        $this->assertDatabaseCount('stock_movements', 0);
+        $this->assertDatabaseCount('journals', 0);
+    }
+
+    public function test_stock_purchase_and_journal_roll_back_together_when_inventory_account_is_unavailable(): void
+    {
+        [$tenant, $branch, $owner, $item, $supplier] = $this->context();
+        ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', '1200')
+            ->update(['is_active' => false]);
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreateStockPurchase::class)
+            ->fillForm([
+                'branch_id' => $branch->id,
+                'inventory_item_id' => $item->id,
+                'supplier_id' => $supplier->id,
+                'quantity' => '1',
+                'unit_cost' => '1000',
+                'payment_source_type' => 'cash',
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['payment_source_type'])
+            ->assertNotNotified()
+            ->assertNoRedirect();
+
+        $this->assertDatabaseCount('stock_movements', 0);
+        $this->assertDatabaseCount('location_stocks', 0);
+        $this->assertDatabaseCount('journals', 0);
+        $this->assertDatabaseCount('journal_entries', 0);
+    }
+
+    private function bankAccount(Tenant $tenant): BankAccount
+    {
+        $bankCoa = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', '1010')
+            ->firstOrFail();
+
+        return BankAccount::query()->create([
+            'tenant_id' => $tenant->id,
+            'coa_id' => $bankCoa->getKey(),
+            'bank_name' => 'Bank Contoh',
+            'account_number' => '1234567890',
+            'holder_name' => 'Laundry Test',
+            'is_active' => true,
+        ]);
     }
 
     private function context(): array
