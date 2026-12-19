@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Owner\Resources\StockMovements\Pages\CreateStockPurchase;
 use App\Filament\Owner\Resources\StockMovements\StockMovementResource;
+use App\Actions\Inventory\RecordStockPurchase;
 use App\Models\BankAccount;
 use App\Models\Branch;
 use App\Models\ChartOfAccount;
@@ -15,7 +16,9 @@ use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
