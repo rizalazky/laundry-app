@@ -69,20 +69,35 @@ class CreateStockPurchase extends CreateRecord
 
         $baseUnitCost = BigDecimal::of($unitCost)->dividedBy($factor, 2, RoundingMode::HalfUp);
 
-        return app(RecordStockMovement::class)->handle(
-            branch: $branch,
-            user: $user,
-            inventoryItemId: (int) $item->getKey(),
-            movementType: StockMovementType::Purchase,
-            quantity: (string) $baseQuantity,
-            notes: $data['notes'] ?? null,
-            unitCost: (string) $baseUnitCost,
-            supplierId: (int) ($data['supplier_id'] ?? 0),
-            purchaseQuantity: $quantity,
-            purchaseUnitId: (int) $item->purchase_unit_id,
-            purchaseUnitNameSnapshot: $item->purchaseUnit->name,
-            purchaseConversionFactor: (string) $item->purchase_unit_conversion_factor,
-        );
+        try {
+            return app(RecordStockMovement::class)->handle(
+                branch: $branch,
+                user: $user,
+                inventoryItemId: (int) $item->getKey(),
+                movementType: StockMovementType::Purchase,
+                quantity: (string) $baseQuantity,
+                notes: $data['notes'] ?? null,
+                unitCost: (string) $baseUnitCost,
+                supplierId: (int) ($data['supplier_id'] ?? 0),
+                purchaseQuantity: $quantity,
+                purchaseUnitId: (int) $item->purchase_unit_id,
+                purchaseUnitNameSnapshot: $item->purchaseUnit->name,
+                purchaseConversionFactor: (string) $item->purchase_unit_conversion_factor,
+            );
+        } catch (ValidationException $exception) {
+            $errors = $exception->errors();
+
+            if (isset($errors['purchase_quantity'])) {
+                $errors['quantity'] = array_merge(
+                    $errors['quantity'] ?? [],
+                    $errors['purchase_quantity'],
+                );
+
+                unset($errors['purchase_quantity']);
+            }
+
+            throw ValidationException::withMessages($errors);
+        }
     }
 
     protected function getCreatedNotificationTitle(): ?string
