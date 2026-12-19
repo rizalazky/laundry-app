@@ -66,6 +66,30 @@ class OwnerStockPurchaseTest extends TestCase
         ]);
     }
 
+    public function test_purchase_quantity_precision_errors_are_attached_to_the_quantity_field(): void
+    {
+        [$tenant, $branch, $owner, $item, $supplier] = $this->context();
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreateStockPurchase::class)
+            ->fillForm([
+                'branch_id' => $branch->id,
+                'inventory_item_id' => $item->id,
+                'supplier_id' => $supplier->id,
+                'quantity' => '1.5',
+                'unit_cost' => '1000',
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['quantity'])
+            ->assertNotNotified()
+            ->assertNoRedirect();
+
+        $this->assertDatabaseCount('stock_movements', 0);
+    }
+
     public function test_owner_purchase_form_rejects_a_branch_from_another_tenant(): void
     {
         [$tenant, , $owner, $item, $supplier] = $this->context();
