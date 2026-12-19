@@ -195,6 +195,46 @@ class StockMovementTest extends TestCase
         $this->assertSame('Pail', $movement->purchase_unit_name_snapshot);
     }
 
+    public function test_filament_purchase_form_maps_purchase_unit_precision_errors_to_quantity_field(): void
+    {
+        [$tenant, $branch, $owner, $item] = $this->makeInventoryContext();
+        $purchaseUnit = InventoryUnit::query()->create([
+            'tenant_id' => $tenant->id,
+            'code' => 'pcs',
+            'name' => 'Pieces',
+            'decimal_places' => 0,
+            'is_active' => true,
+        ]);
+        $item->update([
+            'purchase_unit_id' => $purchaseUnit->id,
+            'purchase_unit_conversion_factor' => 1,
+        ]);
+        $supplier = Supplier::query()->create([
+            'tenant_id' => $tenant->id,
+            'name' => 'Supplier Precision Test',
+        ]);
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($branch);
+
+        Livewire::test(CreateStockMovement::class)
+            ->fillForm([
+                'inventory_item_id' => $item->id,
+                'movement_type' => StockMovementType::Purchase->value,
+                'supplier_id' => $supplier->id,
+                'quantity' => '1.5',
+                'unit_cost' => '1000',
+                'payment_source_type' => 'cash',
+            ])
+            ->call('create')
+            ->assertHasErrors(['quantity'])
+            ->assertHasNoErrors(['purchase_quantity']);
+
+        $this->assertDatabaseCount('stock_movements', 0);
+        $this->assertDatabaseCount('journals', 0);
+    }
+
     public function test_filament_purchase_form_rejects_conversions_that_exceed_stock_precision(): void
     {
         [$tenant, $branch, $owner, $item] = $this->makeInventoryContext();
