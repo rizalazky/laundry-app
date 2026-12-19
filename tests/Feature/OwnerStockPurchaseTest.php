@@ -7,8 +7,6 @@ use App\Filament\Owner\Resources\StockMovements\StockMovementResource;
 use App\Models\Branch;
 use App\Models\InventoryItem;
 use App\Models\InventoryUnit;
-use App\Models\LocationStock;
-use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\Tenant;
 use App\Models\User;
@@ -87,7 +85,9 @@ class OwnerStockPurchaseTest extends TestCase
                 'unit_cost' => '1000',
             ])
             ->call('create')
-            ->assertHasErrors(['branch_id']);
+            ->assertHasFormErrors(['branch_id'])
+            ->assertNotNotified()
+            ->assertNoRedirect();
 
         $this->assertDatabaseCount('stock_movements', 0);
     }
@@ -114,21 +114,23 @@ class OwnerStockPurchaseTest extends TestCase
                 'unit_cost' => '1000',
             ])
             ->call('create')
-            ->assertHasErrors(['supplier_id']);
+            ->assertHasFormErrors(['supplier_id'])
+            ->assertNotNotified()
+            ->assertNoRedirect();
 
         $this->assertDatabaseCount('stock_movements', 0);
     }
 
-    public function test_owner_purchase_page_is_not_available_without_stock_manage_permission(): void
+    public function test_inactive_owner_cannot_access_the_stock_purchase_page(): void
     {
         [$tenant, , $owner] = $this->context();
-        $owner->syncRoles([]);
-        $owner->syncPermissions(['stock.view']);
+        $owner->update(['is_active' => false]);
 
         $this->actingAs($owner);
         Filament::setCurrentPanel('owner');
         Filament::setTenant($tenant);
 
+        $this->assertFalse(StockMovementResource::canAccess());
         $this->assertFalse(StockMovementResource::canCreate());
 
         $this->get('/owner/'.$tenant->slug.'/stock-movements/create')

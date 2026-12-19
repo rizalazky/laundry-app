@@ -9,6 +9,7 @@ use App\Models\Supplier;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Auth;
@@ -44,12 +45,14 @@ class OwnerStockPurchaseForm
                             ->orderBy('name')
                             ->get()
                             ->mapWithKeys(fn (InventoryItem $item): array => [
-                                $item->getKey() => $item->name.' ('.$item->sku.')',
+                                $item->getKey() => $item->name.' ('.$item->sku.') — '.$item->purchaseUnit?->name.' (1 '.$item->purchaseUnit?->name.' = '.$item->purchase_unit_conversion_factor.' '.$item->baseUnit?->name.')',
                             ])
                             ->all())
                         ->searchable()
                         ->preload()
-                        ->required(),
+                        ->live()
+                        ->required()
+                        ->helperText(fn (Get $get): string => self::purchaseUnitHelp($get, $tenantId)),
 
                     Select::make('supplier_id')
                         ->label('Supplier')
@@ -68,7 +71,7 @@ class OwnerStockPurchaseForm
                         ->step('0.0001')
                         ->minValue(0.0001)
                         ->required()
-                        ->helperText('Jumlah mengikuti satuan pembelian yang diatur pada master barang.'),
+                        ->helperText('Masukkan jumlah sesuai satuan pembelian yang ditampilkan pada pilihan barang.'),
 
                     IdrInput::make('unit_cost')
                         ->label('Harga per Satuan Pembelian')
@@ -85,5 +88,19 @@ class OwnerStockPurchaseForm
                         ->columnSpanFull(),
                 ]),
         ]);
+    }
+
+    private static function purchaseUnitHelp(Get $get, ?int $tenantId): string
+    {
+        $item = InventoryItem::query()
+            ->where('tenant_id', $tenantId)
+            ->with(['baseUnit', 'purchaseUnit'])
+            ->find($get('inventory_item_id'));
+
+        if (! $item || ! $item->purchaseUnit || ! $item->baseUnit) {
+            return 'Pilih barang untuk melihat satuan pembelian dan faktor konversinya.';
+        }
+
+        return 'Jumlah yang dimasukkan menggunakan '.$item->purchaseUnit->name.'. 1 '.$item->purchaseUnit->name.' = '.$item->purchase_unit_conversion_factor.' '.$item->baseUnit->name.'.';
     }
 }
