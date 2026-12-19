@@ -45,6 +45,25 @@ class StockMovementsTable
                     ->placeholder('—')
                     ->toggleable(),
 
+                TextColumn::make('payment_source_type')
+                    ->label('Pembayaran')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => match ($state) {
+                        'cash' => 'Tunai',
+                        'bank' => 'Bank',
+                        'payable' => 'Utang Supplier',
+                        default => '—',
+                    })
+                    ->description(fn ($record): ?string => $record->bankAccount?->bank_name)
+                    ->placeholder('—')
+                    ->toggleable(),
+
+                TextColumn::make('purchase_total_cost')
+                    ->label('Total Pembelian')
+                    ->money('IDR')
+                    ->placeholder('—')
+                    ->toggleable(),
+
                 TextColumn::make('purchase_quantity')
                     ->label('Jumlah Dibeli')
                     ->numeric(decimalPlaces: 4)
