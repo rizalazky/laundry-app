@@ -144,6 +144,8 @@ class AccountingAccountResolver
             'sales_discount' => ['4050', 'revenue'],
             'payment_mdr_expense' => ['5500', 'expense'],
             'employee_loan_receivable' => ['1110', 'asset'],
+            'inventory' => ['1200', 'asset'],
+            'trade_payable' => ['2000', 'liability'],
             'salary_expense' => ['5100', 'expense'],
         ];
 

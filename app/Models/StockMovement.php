@@ -28,6 +28,9 @@ class StockMovement extends Model
         'stock_before',
         'stock_after',
         'unit_cost',
+        'purchase_total_cost',
+        'payment_source_type',
+        'bank_account_id',
         'notes',
         'created_by',
         'created_at',
@@ -43,6 +46,7 @@ class StockMovement extends Model
             'purchase_quantity' => 'decimal:4',
             'purchase_conversion_factor' => 'decimal:6',
             'unit_cost' => 'decimal:2',
+            'purchase_total_cost' => 'decimal:2',
             'created_at' => 'datetime',
         ];
     }
@@ -60,6 +64,11 @@ class StockMovement extends Model
     public function supplier(): BelongsTo
     {
         return $this->belongsTo(Supplier::class);
+    }
+
+    public function bankAccount(): BelongsTo
+    {
+        return $this->belongsTo(BankAccount::class);
     }
 
     public function purchaseUnit(): BelongsTo

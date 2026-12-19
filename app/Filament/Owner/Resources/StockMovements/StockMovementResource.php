@@ -48,7 +48,7 @@ class StockMovementResource extends Resource
     {
         return parent::getEloquentQuery()
             ->where('tenant_id', Auth::user()?->tenant_id)
-            ->with(['branch', 'inventoryItem.baseUnit', 'supplier', 'createdBy']);
+            ->with(['branch', 'inventoryItem.baseUnit', 'supplier', 'bankAccount', 'createdBy']);
     }
 
     public static function form(Schema $schema): Schema

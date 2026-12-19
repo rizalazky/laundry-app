@@ -38,7 +38,7 @@ class StockMovementResource extends Resource
                     ->where('branches.is_active', true)
                     ->select('branches.id'));
             })
-            ->with(['branch', 'inventoryItem.baseUnit', 'supplier', 'createdBy']);
+            ->with(['branch', 'inventoryItem.baseUnit', 'supplier', 'bankAccount', 'createdBy']);
     }
 
     public static function form(Schema $schema): Schema
