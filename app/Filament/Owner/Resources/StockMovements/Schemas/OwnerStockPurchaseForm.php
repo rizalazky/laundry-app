@@ -69,7 +69,8 @@ class OwnerStockPurchaseForm
                         ->label('Jumlah Pembelian')
                         ->numeric()
                         ->step(fn (Get $get): string => self::purchaseQuantityStep($get, $tenantId))
-                        ->minValue(0.0001)
+                        ->minValue(0)
+                        ->rule('gt:0')
                         ->required()
                         ->helperText('Masukkan jumlah sesuai satuan pembelian yang ditampilkan pada pilihan barang.'),
 
