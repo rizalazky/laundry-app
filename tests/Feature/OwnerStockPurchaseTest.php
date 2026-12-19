@@ -122,6 +122,7 @@ class OwnerStockPurchaseTest extends TestCase
     public function test_owner_purchase_page_is_not_available_without_stock_manage_permission(): void
     {
         [$tenant, , $owner] = $this->context();
+        $owner->syncRoles([]);
         $owner->syncPermissions(['stock.view']);
 
         $this->actingAs($owner);
