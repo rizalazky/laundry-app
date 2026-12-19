@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Actions\Inventory\RecordStockMovement;
+use App\Actions\Inventory\RecordStockPurchase;
 use App\Filament\App\Resources\StockMovements\Pages\CreateStockMovement;
 use App\Enums\StockMovementType;
 use App\Models\Branch;
+use App\Models\ChartOfAccount;
+use App\Models\Journal;
 use App\Models\InventoryItem;
 use App\Models\InventoryUnit;
 use App\Models\LocationStock;
@@ -132,18 +135,14 @@ class StockMovementTest extends TestCase
             'name' => 'Supplier Bahan',
         ]);
 
-        $movement = app(RecordStockMovement::class)->handle(
+        $movement = app(RecordStockPurchase::class)->handle(
             branch: $branch,
             user: $owner,
             inventoryItemId: $item->id,
-            movementType: StockMovementType::Purchase,
-            quantity: '10',
-            unitCost: '2000',
             supplierId: $supplier->id,
             purchaseQuantity: '2',
-            purchaseUnitId: $purchaseUnit->id,
-            purchaseUnitNameSnapshot: $purchaseUnit->name,
-            purchaseConversionFactor: '5.000000',
+            purchaseUnitCost: '10000',
+            paymentSourceType: 'cash',
         );
 
         $this->assertSame(StockMovementType::Purchase, $movement->movement_type);
@@ -182,17 +181,14 @@ class StockMovementTest extends TestCase
             'name' => 'Supplier Lama',
         ]);
 
-        $movement = app(RecordStockMovement::class)->handle(
+        $movement = app(RecordStockPurchase::class)->handle(
             branch: $branch,
             user: $owner,
             inventoryItemId: $item->id,
-            movementType: StockMovementType::Purchase,
-            quantity: '5',
             supplierId: $supplier->id,
             purchaseQuantity: '1',
-            purchaseUnitId: $purchaseUnit->id,
-            purchaseUnitNameSnapshot: $purchaseUnit->name,
-            purchaseConversionFactor: '5',
+            purchaseUnitCost: '10000',
+            paymentSourceType: 'cash',
         );
 
         $this->assertSame('5.0000', $movement->quantity);
@@ -219,6 +215,7 @@ class StockMovementTest extends TestCase
                 'supplier_id' => $supplier->id,
                 'quantity' => '1',
                 'unit_cost' => '1000',
+                'payment_source_type' => 'cash',
             ])
             ->call('create')
             ->assertHasErrors(['quantity']);
@@ -264,17 +261,14 @@ class StockMovementTest extends TestCase
 
         $this->expectException(ValidationException::class);
 
-        app(RecordStockMovement::class)->handle(
+        app(RecordStockPurchase::class)->handle(
             branch: $branch,
             user: $owner,
             inventoryItemId: $item->id,
-            movementType: StockMovementType::Purchase,
-            quantity: '1',
             supplierId: $foreignSupplier->id,
             purchaseQuantity: '1',
-            purchaseUnitId: $item->purchase_unit_id,
-            purchaseUnitNameSnapshot: 'Kilogram',
-            purchaseConversionFactor: '1.000000',
+            purchaseUnitCost: '1000',
+            paymentSourceType: 'cash',
         );
     }
 
@@ -308,6 +302,7 @@ class StockMovementTest extends TestCase
                 'supplier_id' => $supplier->id,
                 'quantity' => '2',
                 'unit_cost' => '100000',
+                'payment_source_type' => 'cash',
                 'notes' => 'Pembelian stok',
             ])
             ->call('create')
@@ -326,11 +321,42 @@ class StockMovementTest extends TestCase
             'purchase_conversion_factor' => '5.000000',
             'quantity' => '10.0000',
             'unit_cost' => '20000.00',
+            'payment_source_type' => 'cash',
+            'purchase_total_cost' => '200000.00',
         ]);
         $this->assertDatabaseHas('location_stocks', [
             'branch_id' => $branch->id,
             'inventory_item_id' => $item->id,
             'quantity' => '10.0000',
+        ]);
+        $movement = StockMovement::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('inventory_item_id', $item->id)
+            ->firstOrFail();
+        $journal = Journal::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('reference_type', 'stock_purchase')
+            ->where('reference_id', $movement->getKey())
+            ->firstOrFail();
+        $inventoryAccount = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', '1200')
+            ->firstOrFail();
+        $cashAccount = $branch->cashAccount()->firstOrFail();
+
+        $this->assertDatabaseHas('journal_entries', [
+            'tenant_id' => $tenant->id,
+            'journal_id' => $journal->getKey(),
+            'coa_id' => $inventoryAccount->getKey(),
+            'debit' => '200000.00',
+            'credit' => '0.00',
+        ]);
+        $this->assertDatabaseHas('journal_entries', [
+            'tenant_id' => $tenant->id,
+            'journal_id' => $journal->getKey(),
+            'coa_id' => $cashAccount->getKey(),
+            'debit' => '0.00',
+            'credit' => '200000.00',
         ]);
     }
 
