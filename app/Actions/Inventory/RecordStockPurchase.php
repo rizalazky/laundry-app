@@ -106,6 +106,12 @@ class RecordStockPurchase
             ->multipliedBy(BigDecimal::of($unitCostString))
             ->toScale(2, RoundingMode::HalfUp);
 
+        if ($purchaseTotalCost->isLessThanOrEqualTo(0)) {
+            throw ValidationException::withMessages([
+                'unit_cost' => 'Total nilai pembelian harus minimal Rp 0,01.',
+            ]);
+        }
+
         try {
             return DB::transaction(function () use (
                 $branch,
