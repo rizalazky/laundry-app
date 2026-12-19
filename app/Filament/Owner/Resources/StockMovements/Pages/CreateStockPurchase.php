@@ -5,7 +5,6 @@ namespace App\Filament\Owner\Resources\StockMovements\Pages;
 use App\Actions\Inventory\RecordStockPurchase;
 use App\Filament\Owner\Resources\StockMovements\StockMovementResource;
 use App\Models\Branch;
-use App\Models\StockMovement;
 use App\Models\User;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
