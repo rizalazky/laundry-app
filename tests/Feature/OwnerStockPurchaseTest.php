@@ -90,6 +90,31 @@ class OwnerStockPurchaseTest extends TestCase
         $this->assertDatabaseCount('stock_movements', 0);
     }
 
+    public function test_purchase_quantity_precision_is_capped_at_four_decimal_places(): void
+    {
+        [$tenant, $branch, $owner, $item, $supplier, $purchaseUnit] = $this->context();
+        $purchaseUnit->update(['decimal_places' => 6]);
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreateStockPurchase::class)
+            ->fillForm([
+                'branch_id' => $branch->id,
+                'inventory_item_id' => $item->id,
+                'supplier_id' => $supplier->id,
+                'quantity' => '1.23456',
+                'unit_cost' => '1000',
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['quantity'])
+            ->assertNotNotified()
+            ->assertNoRedirect();
+
+        $this->assertDatabaseCount('stock_movements', 0);
+    }
+
     public function test_owner_purchase_form_rejects_a_branch_from_another_tenant(): void
     {
         [$tenant, , $owner, $item, $supplier] = $this->context();
