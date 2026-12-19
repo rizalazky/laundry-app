@@ -38,17 +38,32 @@ class CreateStockMovement extends CreateRecord
         }
 
         if ($type === StockMovementType::Purchase) {
-            return app(RecordStockPurchase::class)->handle(
-                branch: $branch,
-                user: $user,
-                inventoryItemId: (int) ($data['inventory_item_id'] ?? 0),
-                supplierId: (int) ($data['supplier_id'] ?? 0),
-                purchaseQuantity: (string) ($data['quantity'] ?? ''),
-                purchaseUnitCost: (string) ($data['unit_cost'] ?? ''),
-                paymentSourceType: (string) ($data['payment_source_type'] ?? ''),
-                bankAccountId: filled($data['bank_account_id'] ?? null) ? (int) $data['bank_account_id'] : null,
-                notes: $data['notes'] ?? null,
-            );
+            try {
+                return app(RecordStockPurchase::class)->handle(
+                    branch: $branch,
+                    user: $user,
+                    inventoryItemId: (int) ($data['inventory_item_id'] ?? 0),
+                    supplierId: (int) ($data['supplier_id'] ?? 0),
+                    purchaseQuantity: (string) ($data['quantity'] ?? ''),
+                    purchaseUnitCost: (string) ($data['unit_cost'] ?? ''),
+                    paymentSourceType: (string) ($data['payment_source_type'] ?? ''),
+                    bankAccountId: filled($data['bank_account_id'] ?? null) ? (int) $data['bank_account_id'] : null,
+                    notes: $data['notes'] ?? null,
+                );
+            } catch (ValidationException $exception) {
+                $errors = $exception->errors();
+
+                if (isset($errors['purchase_quantity'])) {
+                    $errors['quantity'] = array_merge(
+                        $errors['quantity'] ?? [],
+                        $errors['purchase_quantity'],
+                    );
+
+                    unset($errors['purchase_quantity']);
+                }
+
+                throw ValidationException::withMessages($errors);
+            }
         }
 
         return app(RecordStockMovement::class)->handle(
