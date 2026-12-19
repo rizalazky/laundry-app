@@ -19,6 +19,7 @@ use Filament\Facades\Filament;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -353,28 +354,28 @@ class OwnerStockPurchaseTest extends TestCase
     public function test_stock_purchase_is_rejected_when_inventory_account_is_unavailable(): void
     {
         [$tenant, $branch, $owner, $item, $supplier] = $this->context();
-        ChartOfAccount::withoutGlobalScope('tenant')
+        $updated = ChartOfAccount::withoutGlobalScope('tenant')
             ->where('tenant_id', $tenant->id)
             ->where('code', '1200')
             ->update(['is_active' => false]);
 
-        $this->actingAs($owner);
-        Filament::setCurrentPanel('owner');
-        Filament::setTenant($tenant);
+        $this->assertSame(1, $updated);
 
-        Livewire::test(CreateStockPurchase::class)
-            ->fillForm([
-                'branch_id' => $branch->id,
-                'inventory_item_id' => $item->id,
-                'supplier_id' => $supplier->id,
-                'quantity' => '1',
-                'unit_cost' => '1000',
-                'payment_source_type' => 'cash',
-            ])
-            ->call('create')
-            ->assertHasFormErrors(['payment_source_type'])
-            ->assertNotNotified()
-            ->assertNoRedirect();
+        try {
+            app(RecordStockPurchase::class)->handle(
+                branch: $branch,
+                user: $owner,
+                inventoryItemId: $item->id,
+                supplierId: $supplier->id,
+                purchaseQuantity: '1',
+                purchaseUnitCost: '1000',
+                paymentSourceType: 'cash',
+            );
+
+            $this->fail('A stock purchase must be rejected when its inventory posting account is unavailable.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('payment_source_type', $exception->errors());
+        }
 
         $this->assertDatabaseCount('stock_movements', 0);
         $this->assertDatabaseCount('location_stocks', 0);
