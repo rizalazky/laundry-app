@@ -111,7 +111,6 @@ class RecordStockPurchase
                 $item,
                 $supplierId,
                 $quantityString,
-                $unitCostString,
                 $baseQuantity,
                 $baseUnitCost,
                 $purchaseTotalCost,
@@ -161,7 +160,7 @@ class RecordStockPurchase
                     journalDate: $movement->created_at,
                     referenceType: 'stock_purchase',
                     referenceId: (int) $movement->getKey(),
-                    description: 'Pembelian stok '.$item->name.' dari supplier',
+                    description: 'Pembelian stok '.$item->name.' dari '.($movement->supplier_name_snapshot ?? 'supplier'),
                     entries: [
                         [
                             'account_code' => $inventoryAccount->code,
