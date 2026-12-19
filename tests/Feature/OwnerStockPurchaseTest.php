@@ -379,6 +379,41 @@ class OwnerStockPurchaseTest extends TestCase
         $this->assertDatabaseCount('journal_entries', 0);
     }
 
+    public function test_stock_and_journal_are_rolled_back_together_when_journal_posting_fails(): void
+    {
+        [$tenant, $branch, $owner, $item, $supplier] = $this->context();
+
+        DB::unprepared(<<<'SQL'
+            CREATE TRIGGER fail_stock_purchase_journal
+            BEFORE INSERT ON journals
+            WHEN NEW.reference_type = 'stock_purchase'
+            BEGIN
+                SELECT RAISE(ABORT, 'forced stock purchase journal failure');
+            END;
+        SQL);
+
+        try {
+            app(RecordStockPurchase::class)->handle(
+                branch: $branch,
+                user: $owner,
+                inventoryItemId: $item->id,
+                supplierId: $supplier->id,
+                purchaseQuantity: '1',
+                purchaseUnitCost: '1000',
+                paymentSourceType: 'cash',
+            );
+
+            $this->fail('A failed journal insert must abort the stock purchase.');
+        } catch (QueryException $exception) {
+            $this->assertStringContainsString('forced stock purchase journal failure', $exception->getMessage());
+        }
+
+        $this->assertDatabaseCount('stock_movements', 0);
+        $this->assertDatabaseCount('location_stocks', 0);
+        $this->assertDatabaseCount('journals', 0);
+        $this->assertDatabaseCount('journal_entries', 0);
+    }
+
     private function bankAccount(Tenant $tenant): BankAccount
     {
         $bankCoa = ChartOfAccount::withoutGlobalScope('tenant')
