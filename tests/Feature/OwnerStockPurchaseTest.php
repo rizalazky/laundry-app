@@ -349,7 +349,7 @@ class OwnerStockPurchaseTest extends TestCase
         $this->assertDatabaseCount('journals', 0);
     }
 
-    public function test_stock_purchase_and_journal_roll_back_together_when_inventory_account_is_unavailable(): void
+    public function test_stock_purchase_is_rejected_when_inventory_account_is_unavailable(): void
     {
         [$tenant, $branch, $owner, $item, $supplier] = $this->context();
         ChartOfAccount::withoutGlobalScope('tenant')
