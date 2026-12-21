@@ -16,8 +16,6 @@ class Customer extends Model
     protected static function booted(): void
     {
         static::saving(function (Customer $customer): void {
-            $customer->phone_unique = $customer->phone;
-
             if ($customer->tenant_id === null || $customer->phone === null) {
                 return;
             }
@@ -35,15 +33,6 @@ class Customer extends Model
             }
         });
 
-        static::deleting(function (Customer $customer): void {
-            if (! $customer->isForceDeleting()) {
-                $customer->newQuery()
-                    ->whereKey($customer->getKey())
-                    ->update(['phone_unique' => null]);
-
-                $customer->phone_unique = null;
-            }
-        });
     }
 
     protected $fillable = [
