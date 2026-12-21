@@ -27,13 +27,10 @@ return new class extends Migration
         }
 
         Schema::table('customers', function (Blueprint $table): void {
-            $table->string('phone_unique', 25)->nullable()->after('phone');
+            $table->string('phone_unique', 25)
+                ->virtualAs('CASE WHEN deleted_at IS NULL THEN phone ELSE NULL END');
         });
 
-        DB::table('customers')
-            ->whereNull('deleted_at')
-            ->whereNotNull('phone')
-            ->update(['phone_unique' => DB::raw('phone')]);
 
         Schema::table('customers', function (Blueprint $table): void {
             $table->unique(['tenant_id', 'phone_unique'], 'customers_tenant_phone_unique');
