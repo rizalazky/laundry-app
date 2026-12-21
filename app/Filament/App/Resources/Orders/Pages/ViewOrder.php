@@ -427,7 +427,7 @@ class ViewOrder extends ViewRecord
                         ->body('Status Midtrans: '.$attempt->status)
                         ->warning()
                         ->send();
-                } catch (\\Throwable $exception) {
+                } catch (\Throwable $exception) {
                     Notification::make()
                         ->title('Status pembayaran belum dapat diperiksa')
                         ->body($exception->getMessage())
