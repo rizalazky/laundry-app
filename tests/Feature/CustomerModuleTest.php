@@ -318,8 +318,9 @@ class CustomerModuleTest extends TestCase
 
         $this->createCustomer($tenant, 'Existing Customer', '0812-9876-5432');
 
-        Filament::setCurrentPanel('app');
         Filament::setTenant($branch);
+        Filament::setCurrentPanel('app');
+        Filament::bootCurrentPanel();
         $this->actingAs($manager);
 
         Livewire::test(CreateCustomer::class)
