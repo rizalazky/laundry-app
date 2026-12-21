@@ -32,6 +32,7 @@ use Carbon\Carbon;
 use DomainException;
 use Filament\Facades\Filament;
 use App\Services\EnsureTenantPaymentMethods;
+use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -823,7 +824,7 @@ class OrderModuleTest extends TestCase
             app(TenantOrderMidtransPaymentService::class)->refreshStatus($attempt, $cashier);
 
             $this->fail('A settled QRIS amount above the remaining balance must not be posted.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertStringContainsString('melebihi sisa tagihan', $exception->getMessage());
         }
 
