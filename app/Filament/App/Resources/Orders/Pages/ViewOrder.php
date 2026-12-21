@@ -492,7 +492,16 @@ class ViewOrder extends ViewRecord
             ->color('success')
             ->authorize('recordPayment')
             ->visible(fn (Order $record): bool => ! $record->status->isFinal()
-                && BigDecimal::of($record->balanceDue())->isGreaterThan(0))
+                && BigDecimal::of($record->balanceDue())->isGreaterThan(0)
+                && ! OrderGatewayPaymentAttempt::query()
+                    ->where('tenant_id', $record->tenant_id)
+                    ->where('branch_id', $record->branch_id)
+                    ->where('order_id', $record->getKey())
+                    ->whereIn('status', [
+                        OrderGatewayPaymentAttempt::STATUS_CREATING,
+                        OrderGatewayPaymentAttempt::STATUS_PENDING,
+                    ])
+                    ->exists())
             ->modalHeading('Catat Pembayaran')
             ->fillForm(fn (Order $record): array => [
                 'amount' => $record->balanceDue(),
