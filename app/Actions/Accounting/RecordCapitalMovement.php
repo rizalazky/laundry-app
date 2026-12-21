@@ -6,6 +6,7 @@ use App\Models\CapitalMovement;
 use App\Models\ChartOfAccount;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\AccountingAccountResolver;
 use App\Services\EntitlementService;
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\NumberFormatException;
@@ -60,16 +61,44 @@ class RecordCapitalMovement
         $notes = $notes !== null ? trim($notes) : null;
 
         return DB::transaction(function () use ($tenantId, $type, $accountId, $normalizedAmount, $transactedAt, $notes, $user): CapitalMovement {
+            // Resolve only the tenant's actual cash or registered bank accounts.
+            // Locking this COA row serializes concurrent prive submissions against
+            // the same source account before its ledger balance is checked.
+            $resolvedAccount = app(AccountingAccountResolver::class)->cashOrBank($tenantId, $accountId);
+
             $cashAccount = ChartOfAccount::withoutGlobalScope('tenant')
                 ->where('tenant_id', $tenantId)
-                ->whereKey($accountId)
+                ->whereKey($resolvedAccount->getKey())
                 ->where('is_active', true)
                 ->where('account_type', 'asset')
+                ->where('is_group', false)
                 ->lockForUpdate()
                 ->first();
 
             if ($cashAccount === null) {
                 throw new DomainException('Pilih akun Kas/Bank aktif milik perusahaan.');
+            }
+
+            if ($type === CapitalMovement::TYPE_PRIVE_OUT) {
+                $balance = DB::table('journal_entries')
+                    ->join('journals', 'journals.id', '=', 'journal_entries.journal_id')
+                    ->where('journal_entries.tenant_id', $tenantId)
+                    ->where('journals.tenant_id', $tenantId)
+                    ->where('journal_entries.coa_id', $cashAccount->getKey())
+                    ->selectRaw('COALESCE(SUM(journal_entries.debit), 0) AS debit_total')
+                    ->selectRaw('COALESCE(SUM(journal_entries.credit), 0) AS credit_total')
+                    ->first();
+
+                // Asset accounts have a debit-normal balance.
+                $availableBalance = BigDecimal::of((string) ($balance->debit_total ?? '0'))
+                    ->minus((string) ($balance->credit_total ?? '0'));
+
+                if ($normalizedAmount->isGreaterThan($availableBalance)) {
+                    throw new DomainException(
+                        'Saldo Kas/Bank tidak mencukupi untuk pengambilan prive. Saldo tersedia: Rp '
+                        .number_format((float) $availableBalance, 2, ',', '.').'.'
+                    );
+                }
             }
 
             $equityCode = $type === CapitalMovement::TYPE_MODAL_IN ? '3000' : '3100';
