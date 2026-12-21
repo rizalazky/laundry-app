@@ -641,7 +641,10 @@ class OrderModuleTest extends TestCase
 
         $page->assertActionVisible('showQrisPayment')
             ->assertActionHidden('reconcileGatewayPayment')
-            ->assertActionHidden('startGatewayPayment');
+            ->assertActionHidden('startGatewayPayment')
+            ->mountAction('showQrisPayment', ['attempt_id' => $attempt->getKey()])
+            ->assertMountedActionModalSee('Scan QRIS untuk Pembayaran')
+            ->assertMountedActionModalSee($order->invoice_no);
 
         $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
     }
