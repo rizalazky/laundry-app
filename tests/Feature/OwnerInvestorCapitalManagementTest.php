@@ -135,7 +135,7 @@ class OwnerInvestorCapitalManagementTest extends TestCase
             app(RecordCapitalMovement::class)->handle($tenant->id, 'modal_in', $foreignCash->id, '100.00', now());
             $this->fail('Expected cross-tenant account rejection.');
         } catch (\DomainException $exception) {
-            $this->assertStringContainsString('Kas/Bank aktif', $exception->getMessage());
+            $this->assertStringContainsString('Rekening bank tidak aktif', $exception->getMessage());
         }
 
         User::query()->whereKey($owner->id)->update(['is_active' => false]);
