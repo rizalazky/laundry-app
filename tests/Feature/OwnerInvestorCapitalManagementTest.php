@@ -153,7 +153,7 @@ class OwnerInvestorCapitalManagementTest extends TestCase
     {
         $tenant = Tenant::factory()->create();
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
-        $cash = \\App\\Models\\ChartOfAccount::query()
+        $cash = \App\Models\ChartOfAccount::query()
             ->where('tenant_id', $tenant->id)
             ->where('code', '1000')
             ->firstOrFail();
@@ -180,7 +180,7 @@ class OwnerInvestorCapitalManagementTest extends TestCase
             );
 
             $this->fail('Prive must not exceed the available cash balance.');
-        } catch (\\DomainException $exception) {
+        } catch (\DomainException $exception) {
             $this->assertSame(
                 'Saldo Kas/Bank tidak mencukupi untuk pengambilan prive. Saldo tersedia: Rp 300.000,00.',
                 $exception->getMessage(),
