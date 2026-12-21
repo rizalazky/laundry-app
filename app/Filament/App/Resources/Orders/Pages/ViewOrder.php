@@ -311,7 +311,7 @@ class ViewOrder extends ViewRecord
                     ->where('is_active', true)
                     ->exists())
             ->modalHeading('Pembayaran Online')
-            ->modalDescription('Anda akan diarahkan ke halaman pembayaran Midtrans. Status pembayaran dikonfirmasi melalui webhook.')
+            ->modalDescription('Buat kode QRIS untuk dipindai pelanggan. Status pembayaran dikonfirmasi otomatis melalui webhook Midtrans.')
             ->schema(fn (Order $record): array => [
                 Select::make('payment_method_id')
                     ->label('Metode Pembayaran')
