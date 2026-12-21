@@ -382,7 +382,7 @@ class ViewOrder extends ViewRecord
                     ->firstOrFail();
 
                 try {
-                    $status = app(TenantOrderMidtransPaymentService::class)->refreshStatus(
+                    app(TenantOrderMidtransPaymentService::class)->refreshStatus(
                         $attempt,
                         Auth::user(),
                     );
