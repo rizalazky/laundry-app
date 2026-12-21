@@ -539,9 +539,7 @@ class OrderModuleTest extends TestCase
         $page = Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
             ->callAction('startGatewayPayment', [
                 'payment_method_id' => $method->getKey(),
-            ])
-            ->assertSee('Scan QRIS untuk Pembayaran')
-            ->assertSee($order->invoice_no);
+            ]);
 
         $attempt = OrderGatewayPaymentAttempt::query()
             ->where('order_id', $order->getKey())
@@ -551,7 +549,13 @@ class OrderModuleTest extends TestCase
         $this->assertSame('qris-order-detail-123', $attempt->provider_transaction_id);
 
         $qrisUrl = route('payments.midtrans.qris', ['attempt' => $attempt->getKey()]);
-        $page->assertSee($qrisUrl);
+
+        // callAction() submits and closes the current modal. Mount the display action
+        // separately to assert its modal content, as recommended by Filament 5 tests.
+        $page->mountAction('showQrisPayment', ['attempt_id' => $attempt->getKey()])
+            ->assertMountedActionModalSee('Scan QRIS untuk Pembayaran')
+            ->assertMountedActionModalSee($order->invoice_no)
+            ->assertMountedActionModalSeeHtml($qrisUrl);
 
         $this->get($qrisUrl)
             ->assertOk()
