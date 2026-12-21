@@ -538,8 +538,8 @@ class OrderModuleTest extends TestCase
         ]);
 
         $page = Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
-            ->callAction('startGatewayPayment', [
-                'payment_method_id' => $method->getKey(),
+            ->callAction('recordPayment', [
+                'method' => $method->getKey(),
             ]);
 
         $attempt = OrderGatewayPaymentAttempt::query()
@@ -623,7 +623,7 @@ class OrderModuleTest extends TestCase
 
         $page = Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
             ->assertActionVisible('reconcileGatewayPayment')
-            ->assertActionHidden('startGatewayPayment')
+            ->assertActionVisible('recordPayment')
             ->callAction('reconcileGatewayPayment');
 
         $attempt->refresh();
@@ -632,7 +632,7 @@ class OrderModuleTest extends TestCase
         // Keep the attempt locked and allow another status check.
         $this->assertSame(OrderGatewayPaymentAttempt::STATUS_CREATING, $attempt->status);
         $page->assertActionVisible('reconcileGatewayPayment')
-            ->assertActionHidden('startGatewayPayment')
+            ->assertActionVisible('recordPayment')
             ->callAction('reconcileGatewayPayment');
 
         $attempt->refresh();
@@ -642,7 +642,7 @@ class OrderModuleTest extends TestCase
 
         $page->assertActionVisible('showQrisPayment')
             ->assertActionVisible('reconcileGatewayPayment')
-            ->assertActionHidden('startGatewayPayment')
+            ->assertActionVisible('recordPayment')
             ->mountAction('showQrisPayment', ['attempt_id' => $attempt->getKey()])
             ->assertMountedActionModalSee('Scan QRIS untuk Pembayaran')
             ->assertMountedActionModalSee($order->invoice_no);
@@ -702,7 +702,7 @@ class OrderModuleTest extends TestCase
         $page = Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
             ->assertActionVisible('reconcileGatewayPayment')
             ->assertActionVisible('showQrisPayment')
-            ->assertActionHidden('startGatewayPayment')
+            ->assertActionVisible('recordPayment')
             ->callAction('reconcileGatewayPayment');
 
         $attempt->refresh();
@@ -710,7 +710,7 @@ class OrderModuleTest extends TestCase
         $this->assertSame(OrderGatewayPaymentAttempt::STATUS_PENDING, $attempt->status);
         $page->assertActionVisible('reconcileGatewayPayment')
             ->assertActionVisible('showQrisPayment')
-            ->assertActionHidden('startGatewayPayment');
+            ->assertActionVisible('recordPayment');
 
         Http::assertSent(fn ($request): bool => str_contains($request->url(), '/v2/'.$attempt->provider_reference.'/status'));
         $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
@@ -745,7 +745,7 @@ class OrderModuleTest extends TestCase
         ]);
 
         Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
-            ->assertActionHidden('recordPayment')
+            ->assertActionVisible('recordPayment')
             ->assertActionVisible('showQrisPayment');
 
         try {
