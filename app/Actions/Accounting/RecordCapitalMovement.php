@@ -100,9 +100,13 @@ class RecordCapitalMovement
                 );
 
                 if ($normalizedAmount->isGreaterThan($availableBalance)) {
+                    $formattedBalance = $availableBalance->toScale(2)->__toString();
+                    [$integerPart, $decimalPart] = explode('.', $formattedBalance, 2);
+                    $formattedBalance = preg_replace('/\\B(?=(\\d{3})+(?!\\d))/', '.', $integerPart).','.$decimalPart;
+
                     throw new DomainException(
                         'Saldo Kas/Bank tidak mencukupi untuk pengambilan prive. Saldo tersedia: Rp '
-                        .number_format((float) $availableBalance, 2, ',', '.').'.'
+                        .$formattedBalance.'.'
                     );
                 }
             }
