@@ -4,7 +4,6 @@ namespace App\Filament\Owner\Resources\CapitalMovements;
 
 use App\Filament\Forms\Components\IdrInput;
 use App\Models\CapitalMovement;
-use App\Actions\Accounting\AccountingAccountResolver;
 use App\Models\ChartOfAccount;
 use BackedEnum;
 use Filament\Forms\Components\DateTimePicker;
