@@ -6,7 +6,7 @@ use App\Models\CapitalMovement;
 use App\Models\ChartOfAccount;
 use App\Models\Tenant;
 use App\Models\User;
-use App\Services\AccountingAccountResolver;
+use App\Actions\Accounting\AccountingAccountResolver;
 use App\Services\EntitlementService;
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\NumberFormatException;
