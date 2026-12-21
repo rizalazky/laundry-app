@@ -57,6 +57,7 @@ class ViewOrder extends ViewRecord
             $this->printReceiptAction(),
             $this->recordPaymentAction(),
             $this->startGatewayPaymentAction(),
+            $this->reconcileGatewayPaymentAction(),
             $this->showQrisPaymentAction(),
             $this->completeHandoverAction(),
             $this->changeStatusAction(),
@@ -348,6 +349,87 @@ class ViewOrder extends ViewRecord
                 } catch (\Throwable $exception) {
                     Notification::make()
                         ->title('Pembayaran online belum dapat dimulai')
+                        ->body($exception->getMessage())
+                        ->danger()
+                        ->send();
+                }
+            });
+    }
+
+    private function reconcileGatewayPaymentAction(): Action
+    {
+        return Action::make('reconcileGatewayPayment')
+            ->label('Periksa Status QRIS')
+            ->icon('heroicon-o-arrow-path')
+            ->color('warning')
+            ->authorize('recordPayment')
+            ->visible(fn (Order $record): bool => OrderGatewayPaymentAttempt::query()
+                ->where('tenant_id', $record->tenant_id)
+                ->where('branch_id', $record->branch_id)
+                ->where('order_id', $record->getKey())
+                ->where('status', OrderGatewayPaymentAttempt::STATUS_CREATING)
+                ->exists())
+            ->requiresConfirmation()
+            ->modalHeading('Periksa Status Pembayaran')
+            ->modalDescription('Sistem akan memeriksa status transaksi langsung ke Midtrans. Jangan membuat pembayaran baru sebelum status transaksi ini dipastikan.')
+            ->action(function (Order $record): void {
+                $attempt = OrderGatewayPaymentAttempt::query()
+                    ->where('tenant_id', $record->tenant_id)
+                    ->where('branch_id', $record->branch_id)
+                    ->where('order_id', $record->getKey())
+                    ->where('status', OrderGatewayPaymentAttempt::STATUS_CREATING)
+                    ->latest('id')
+                    ->firstOrFail();
+
+                try {
+                    $status = app(TenantOrderMidtransPaymentService::class)->refreshStatus(
+                        $attempt,
+                        Auth::user(),
+                    );
+
+                    $attempt->refresh();
+
+                    if ($attempt->status === OrderGatewayPaymentAttempt::STATUS_PENDING) {
+                        Notification::make()
+                            ->title('Transaksi QRIS ditemukan')
+                            ->body('Transaksi masih menunggu pembayaran. QRIS siap ditampilkan.')
+                            ->success()
+                            ->send();
+
+                        $this->replaceMountedAction('showQrisPayment', [
+                            'attempt_id' => $attempt->getKey(),
+                        ]);
+
+                        return;
+                    }
+
+                    if ($attempt->status === OrderGatewayPaymentAttempt::STATUS_SETTLED) {
+                        Notification::make()
+                            ->title('Pembayaran sudah diterima')
+                            ->success()
+                            ->send();
+
+                        return;
+                    }
+
+                    if ($attempt->status === OrderGatewayPaymentAttempt::STATUS_CREATING) {
+                        Notification::make()
+                            ->title('Status transaksi belum tersedia')
+                            ->body('Midtrans belum dapat memastikan transaksi ini. Coba periksa kembali beberapa saat lagi. Pembayaran baru tetap dikunci untuk mencegah transaksi ganda.')
+                            ->warning()
+                            ->send();
+
+                        return;
+                    }
+
+                    Notification::make()
+                        ->title('Status transaksi diperbarui')
+                        ->body('Status Midtrans: '.$attempt->status)
+                        ->warning()
+                        ->send();
+                } catch (\\Throwable $exception) {
+                    Notification::make()
+                        ->title('Status pembayaran belum dapat diperiksa')
                         ->body($exception->getMessage())
                         ->danger()
                         ->send();
