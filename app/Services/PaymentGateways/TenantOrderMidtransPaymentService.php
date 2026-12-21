@@ -503,6 +503,15 @@ class TenantOrderMidtransPaymentService
                     ->lockForUpdate()
                     ->firstOrFail();
 
+                $attemptAmount = BigDecimal::of((string) $lockedAttempt->amount)->toScale(2);
+                $remainingBalance = BigDecimal::of($order->balanceDue())->toScale(2);
+
+                if ($attemptAmount->isGreaterThan($remainingBalance)) {
+                    throw new RuntimeException(
+                        'Pembayaran QRIS yang telah diselesaikan melebihi sisa tagihan. Diperlukan rekonsiliasi manual sebelum pembayaran dapat dibukukan.',
+                    );
+                }
+
                 $method = TenantPaymentMethod::query()
                     ->withoutGlobalScope('tenant')
                     ->where('tenant_id', $lockedAttempt->tenant_id)

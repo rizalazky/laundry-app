@@ -19,6 +19,7 @@ use App\Enums\PaymentType;
 use App\Filament\App\Resources\Orders\OrderResource;
 use App\Filament\Forms\Components\IdrInput;
 use App\Models\Order;
+use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\OrderCancellationRequest;
 use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
@@ -41,6 +42,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
@@ -54,7 +56,8 @@ class ViewOrder extends ViewRecord
             // Keep the most common cashier actions directly accessible.
             $this->printReceiptAction(),
             $this->recordPaymentAction(),
-            $this->startGatewayPaymentAction(),
+            $this->reconcileGatewayPaymentAction(),
+            $this->showQrisPaymentAction(),
             $this->completeHandoverAction(),
             $this->changeStatusAction(),
 
@@ -284,62 +287,130 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function startGatewayPaymentAction(): Action
+    private function reconcileGatewayPaymentAction(): Action
     {
-        return Action::make('startGatewayPayment')
-            ->label('Bayar Online (Midtrans)')
-            ->icon('heroicon-o-credit-card')
-            ->color('info')
+        return Action::make('reconcileGatewayPayment')
+            ->label('Periksa Status QRIS')
+            ->icon('heroicon-o-arrow-path')
+            ->color('warning')
             ->authorize('recordPayment')
-            ->visible(fn (Order $record): bool => ! $record->status->isFinal()
-                && BigDecimal::of($record->balanceDue())->isGreaterThan(0)
-                && TenantPaymentMethod::query()
+            ->visible(fn (Order $record): bool => OrderGatewayPaymentAttempt::query()
+                ->where('tenant_id', $record->tenant_id)
+                ->where('branch_id', $record->branch_id)
+                ->where('order_id', $record->getKey())
+                ->whereIn('status', [
+                    OrderGatewayPaymentAttempt::STATUS_CREATING,
+                    OrderGatewayPaymentAttempt::STATUS_PENDING,
+                ])
+                ->exists())
+            ->requiresConfirmation()
+            ->modalHeading('Periksa Status Pembayaran')
+            ->modalDescription('Sistem akan memeriksa status transaksi langsung ke Midtrans. Jangan membuat pembayaran baru sebelum status transaksi ini dipastikan.')
+            ->action(function (Order $record): void {
+                $attempt = OrderGatewayPaymentAttempt::query()
                     ->where('tenant_id', $record->tenant_id)
-                    ->where('category', 'gateway')
-                    ->where('processing_type', 'gateway')
-                    ->where('is_active', true)
-                    ->exists())
-            ->modalHeading('Pembayaran Online')
-            ->modalDescription('Anda akan diarahkan ke halaman pembayaran Midtrans. Status pembayaran dikonfirmasi melalui webhook.')
-            ->schema(fn (Order $record): array => [
-                Select::make('payment_method_id')
-                    ->label('Metode Pembayaran')
-                    ->options(fn (): array => TenantPaymentMethod::query()
-                        ->where('tenant_id', $record->tenant_id)
-                        ->where('category', 'gateway')
-                        ->where('processing_type', 'gateway')
-                        ->where('is_active', true)
-                        ->get()
-                        ->filter(fn (TenantPaymentMethod $method): bool => $method->isAvailableAt($record->branch))
-                        ->mapWithKeys(fn (TenantPaymentMethod $method): array => [$method->getKey() => $method->name])
-                        ->all())
-                    ->required()
-                    ->native(false),
-            ])
-            ->action(function (array $data, Order $record): void {
-                try {
-                    $method = TenantPaymentMethod::query()
-                        ->where('tenant_id', $record->tenant_id)
-                        ->where('category', 'gateway')
-                        ->where('processing_type', 'gateway')
-                        ->where('is_active', true)
-                        ->findOrFail((int) $data['payment_method_id']);
+                    ->where('branch_id', $record->branch_id)
+                    ->where('order_id', $record->getKey())
+                    ->whereIn('status', [
+                        OrderGatewayPaymentAttempt::STATUS_CREATING,
+                        OrderGatewayPaymentAttempt::STATUS_PENDING,
+                    ])
+                    ->latest('id')
+                    ->firstOrFail();
 
-                    $result = app(TenantOrderMidtransPaymentService::class)->start(
-                        order: $record,
-                        method: $method,
-                        user: Auth::user(),
+                try {
+                    app(TenantOrderMidtransPaymentService::class)->refreshStatus(
+                        $attempt,
+                        Auth::user(),
                     );
 
-                    $this->redirect($result['attempt']->redirect_url);
+                    $attempt->refresh();
+
+                    if ($attempt->status === OrderGatewayPaymentAttempt::STATUS_PENDING) {
+                        Notification::make()
+                            ->title('Pembayaran QRIS masih menunggu')
+                            ->body('Midtrans belum mengonfirmasi pembayaran. Jika pelanggan sudah membayar, periksa kembali statusnya beberapa saat lagi.')
+                            ->warning()
+                            ->send();
+
+                        // The current confirmation modal must finish before the cashier
+                        // opens the sibling header action to display the QR code.
+                        return;
+                    }
+
+                    if ($attempt->status === OrderGatewayPaymentAttempt::STATUS_SETTLED) {
+                        Notification::make()
+                            ->title('Pembayaran sudah diterima')
+                            ->success()
+                            ->send();
+
+                        return;
+                    }
+
+                    if ($attempt->status === OrderGatewayPaymentAttempt::STATUS_CREATING) {
+                        Notification::make()
+                            ->title('Status transaksi belum tersedia')
+                            ->body('Midtrans belum dapat memastikan transaksi ini. Coba periksa kembali beberapa saat lagi. Pembayaran baru tetap dikunci untuk mencegah transaksi ganda.')
+                            ->warning()
+                            ->send();
+
+                        return;
+                    }
+
+                    Notification::make()
+                        ->title('Status transaksi diperbarui')
+                        ->body('Status Midtrans: '.$attempt->status)
+                        ->warning()
+                        ->send();
                 } catch (\Throwable $exception) {
                     Notification::make()
-                        ->title('Pembayaran online belum dapat dimulai')
+                        ->title('Status pembayaran belum dapat diperiksa')
                         ->body($exception->getMessage())
                         ->danger()
                         ->send();
                 }
             });
+    }
+
+    private function showQrisPaymentAction(): Action
+    {
+        return Action::make('showQrisPayment')
+            ->label('Tampilkan QRIS')
+            ->icon('heroicon-o-qr-code')
+            ->color('info')
+            ->authorize('recordPayment')
+            ->visible(fn (Order $record): bool => OrderGatewayPaymentAttempt::query()
+                ->where('tenant_id', $record->tenant_id)
+                ->where('branch_id', $record->branch_id)
+                ->where('order_id', $record->getKey())
+                ->where('status', OrderGatewayPaymentAttempt::STATUS_PENDING)
+                ->exists())
+            ->modalHeading('Scan QRIS untuk Pembayaran')
+            ->modalDescription('Minta pelanggan memindai kode QR di bawah ini. Pembayaran akan dikonfirmasi otomatis melalui webhook Midtrans.')
+            ->modalContent(function (array $arguments, Order $record): View {
+                $attemptId = (int) ($arguments['attempt_id'] ?? OrderGatewayPaymentAttempt::query()
+                    ->where('tenant_id', $record->tenant_id)
+                    ->where('branch_id', $record->branch_id)
+                    ->where('order_id', $record->getKey())
+                    ->where('status', OrderGatewayPaymentAttempt::STATUS_PENDING)
+                    ->latest('id')
+                    ->value('id'));
+
+                $attempt = OrderGatewayPaymentAttempt::query()
+                    ->where('tenant_id', $record->tenant_id)
+                    ->where('branch_id', $record->branch_id)
+                    ->where('order_id', $record->getKey())
+                    ->whereKey($attemptId)
+                    ->where('status', OrderGatewayPaymentAttempt::STATUS_PENDING)
+                    ->firstOrFail();
+
+                return view('filament.app.resources.orders.qris-payment', [
+                    'attempt' => $attempt,
+                ]);
+            })
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Tutup')
+            ->modalWidth('md');
     }
 
     private function recordPaymentAction(): Action
@@ -352,6 +423,7 @@ class ViewOrder extends ViewRecord
             ->visible(fn (Order $record): bool => ! $record->status->isFinal()
                 && BigDecimal::of($record->balanceDue())->isGreaterThan(0))
             ->modalHeading('Catat Pembayaran')
+            ->modalDescription('Pilih metode pembayaran yang tersedia. Pembayaran online akan dibuat melalui gateway dan dikonfirmasi otomatis.')
             ->fillForm(fn (Order $record): array => [
                 'amount' => $record->balanceDue(),
                 'method' => TenantPaymentMethod::query()
@@ -362,25 +434,32 @@ class ViewOrder extends ViewRecord
                 'idempotency_key' => (string) Str::uuid(),
             ])
             ->schema(fn (Order $record): array => [
-                IdrInput::make('amount')
-                    ->label('Nominal')
-                    ->helperText('Sisa tagihan: Rp '.MoneyFormatter::format($record->balanceDue()))
-                    ->rule('numeric')
-                    ->minValue(0.01)
-                    ->maxValue((float) $record->balanceDue())
-                    ->prefix('Rp')
-                    ->required(),
                 Select::make('method')
-                    ->label('Metode')
+                    ->label('Metode Pembayaran')
                     ->live()
-                    ->options(fn (): array => TenantPaymentMethod::query()
-                        ->where('tenant_id', $record->tenant_id)
-                        ->where('is_active', true)
-                        ->where('processing_type', 'manual')
-                        ->get()
-                        ->filter(fn (TenantPaymentMethod $method): bool => $method->isAvailableAt($record->branch))
-                        ->mapWithKeys(fn (TenantPaymentMethod $method): array => [$method->getKey() => $method->name])
-                        ->all())
+                    ->options(function () use ($record): array {
+                        $activeAttempt = OrderGatewayPaymentAttempt::query()
+                            ->where('tenant_id', $record->tenant_id)
+                            ->where('branch_id', $record->branch_id)
+                            ->where('order_id', $record->getKey())
+                            ->whereIn('status', [
+                                OrderGatewayPaymentAttempt::STATUS_CREATING,
+                                OrderGatewayPaymentAttempt::STATUS_PENDING,
+                            ])
+                            ->latest('id')
+                            ->first();
+
+                        $methods = TenantPaymentMethod::query()
+                            ->where('tenant_id', $record->tenant_id)
+                            ->where('is_active', true)
+                            ->when($activeAttempt !== null, fn ($query) => $query->whereKey($activeAttempt->payment_method_id))
+                            ->get()
+                            ->filter(fn (TenantPaymentMethod $method): bool => $method->isAvailableAt($record->branch));
+
+                        return $methods->mapWithKeys(fn (TenantPaymentMethod $method): array => [
+                            $method->getKey() => $method->name,
+                        ])->all();
+                    })
                     ->default(TenantPaymentMethod::query()
                         ->where('tenant_id', $record->tenant_id)
                         ->where('code', 'cash')
@@ -388,6 +467,18 @@ class ViewOrder extends ViewRecord
                         ->value('id'))
                     ->native(false)
                     ->required(),
+                IdrInput::make('amount')
+                    ->label('Nominal')
+                    ->helperText('Sisa tagihan: Rp '.MoneyFormatter::format($record->balanceDue()))
+                    ->rule('numeric')
+                    ->minValue(0.01)
+                    ->maxValue((float) $record->balanceDue())
+                    ->prefix('Rp')
+                    ->required()
+                    ->visible(fn (Get $get): bool => TenantPaymentMethod::query()
+                        ->whereKey((int) $get('method'))
+                        ->where('processing_type', 'manual')
+                        ->exists()),
                 Select::make('bank_account_id')
                     ->label('Akun Tujuan')
                     ->options(fn (): array => BankAccount::query()
@@ -409,10 +500,12 @@ class ViewOrder extends ViewRecord
                     ->required(fn (Get $get): bool => TenantPaymentMethod::query()
                         ->whereKey((int) $get('method'))
                         ->where('category', PaymentMethod::Transfer->value)
+                        ->where('processing_type', 'manual')
                         ->exists())
                     ->visible(fn (Get $get): bool => TenantPaymentMethod::query()
                         ->whereKey((int) $get('method'))
                         ->where('category', PaymentMethod::Transfer->value)
+                        ->where('processing_type', 'manual')
                         ->exists()),
                 FileUpload::make('proof_path')
                     ->label('Foto Bukti Pembayaran (opsional)')
@@ -424,17 +517,58 @@ class ViewOrder extends ViewRecord
                     ->visible(fn (Get $get): bool => TenantPaymentMethod::query()
                         ->whereKey((int) $get('method'))
                         ->where('category', PaymentMethod::Transfer->value)
+                        ->where('processing_type', 'manual')
                         ->exists()),
-                TextInput::make('reference')->label('No. Referensi')->maxLength(255),
-                Textarea::make('notes')->label('Keterangan')->rows(2)->maxLength(500),
+                TextInput::make('reference')->label('No. Referensi')->maxLength(255)
+                    ->visible(fn (Get $get): bool => TenantPaymentMethod::query()
+                        ->whereKey((int) $get('method'))
+                        ->where('processing_type', 'manual')
+                        ->exists()),
+                Textarea::make('notes')->label('Keterangan')->rows(2)->maxLength(500)
+                    ->visible(fn (Get $get): bool => TenantPaymentMethod::query()
+                        ->whereKey((int) $get('method'))
+                        ->where('processing_type', 'manual')
+                        ->exists()),
                 Hidden::make('idempotency_key'),
             ])
             ->action(function (array $data, Order $record): void {
                 $method = TenantPaymentMethod::query()
                     ->where('tenant_id', $record->tenant_id)
                     ->where('is_active', true)
-                    ->where('processing_type', 'manual')
                     ->findOrFail((int) $data['method']);
+
+                if (! $method->isAvailableAt($record->branch)) {
+                    Notification::make()
+                        ->title('Metode pembayaran tidak tersedia di outlet ini')
+                        ->danger()
+                        ->send();
+
+                    return;
+                }
+
+                if ($method->processing_type === 'gateway') {
+                    try {
+                        app(TenantOrderMidtransPaymentService::class)->start(
+                            order: $record,
+                            method: $method,
+                            user: Auth::user(),
+                        );
+
+                        Notification::make()
+                            ->title('QRIS berhasil dibuat')
+                            ->body('Pembayaran online sudah dibuat. Gunakan aksi Tampilkan QRIS untuk memperlihatkan kode kepada pelanggan.')
+                            ->success()
+                            ->send();
+                    } catch (\Throwable $exception) {
+                        Notification::make()
+                            ->title('Pembayaran online belum dapat dimulai')
+                            ->body($exception->getMessage())
+                            ->danger()
+                            ->send();
+                    }
+
+                    return;
+                }
 
                 if ($method->category === PaymentMethod::Transfer) {
                     $requiresVerification = Tenant::query()->find($record->tenant_id)?->requiresTransferPaymentVerification() ?? false;
