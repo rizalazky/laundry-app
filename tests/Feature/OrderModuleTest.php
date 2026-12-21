@@ -19,9 +19,11 @@ use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Service;
+use App\Models\TenantPaymentGatewayConfiguration;
 use App\Models\TenantPaymentMethod;
 use App\Models\Tenant;
 use App\Models\User;
@@ -29,7 +31,10 @@ use App\Support\MoneyFormatter;
 use Carbon\Carbon;
 use DomainException;
 use Filament\Facades\Filament;
+use App\Services\EnsureTenantPaymentMethods;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -484,6 +489,63 @@ class OrderModuleTest extends TestCase
 
         Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
             ->assertActionVisible('recordPayment');
+    }
+
+    public function test_cashier_can_start_midtrans_qris_and_view_the_code_in_the_order_detail_modal(): void
+    {
+        $cashier = $this->staff('cashier');
+        $this->actAsInPanel($cashier);
+        $order = $this->makeOrder(by: $cashier);
+
+        app(EnsureTenantPaymentMethods::class)->handle($this->tenant);
+
+        $method = TenantPaymentMethod::query()
+            ->where('tenant_id', $this->tenant->getKey())
+            ->where('code', 'midtrans')
+            ->firstOrFail();
+        $method->forceFill(['is_active' => true])->save();
+
+        TenantPaymentGatewayConfiguration::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'server_key' => 'sandbox-server-secret',
+            'signature_secret_key' => 'sandbox-signature-secret',
+            'is_active' => true,
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/charge' => function (Request $request) {
+                return Http::response([
+                    'status_code' => '201',
+                    'transaction_id' => 'qris-order-detail-123',
+                    'order_id' => $request['transaction_details']['order_id'],
+                    'gross_amount' => '70000.00',
+                    'currency' => 'IDR',
+                    'payment_type' => 'qris',
+                    'transaction_status' => 'pending',
+                    'qr_string' => '000201010212TESTQRIS',
+                    'acquirer' => 'gopay',
+                ], 201);
+            },
+        ]);
+
+        $page = Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
+            ->callAction('startGatewayPayment', [
+                'payment_method_id' => $method->getKey(),
+            ])
+            ->assertSee('Scan QRIS untuk Pembayaran')
+            ->assertSee($order->invoice_no);
+
+        $attempt = OrderGatewayPaymentAttempt::query()
+            ->where('order_id', $order->getKey())
+            ->sole();
+
+        $this->assertSame(OrderGatewayPaymentAttempt::STATUS_PENDING, $attempt->status);
+        $this->assertSame('qris-order-detail-123', $attempt->provider_transaction_id);
+
+        $page->assertSee(route('payments.midtrans.qris', ['attempt' => $attempt->getKey()]));
     }
 
     public function test_payment_above_the_remaining_balance_is_blocked_by_the_form(): void
