@@ -649,6 +649,72 @@ class OrderModuleTest extends TestCase
         $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
     }
 
+    public function test_cashier_can_recheck_a_pending_midtrans_qris_attempt_when_webhook_is_delayed(): void
+    {
+        $cashier = $this->staff('cashier');
+        $this->actAsInPanel($cashier);
+        $order = $this->makeOrder(by: $cashier);
+
+        app(EnsureTenantPaymentMethods::class)->handle($this->tenant);
+
+        $method = TenantPaymentMethod::query()
+            ->where('tenant_id', $this->tenant->getKey())
+            ->where('code', 'midtrans')
+            ->firstOrFail();
+
+        TenantPaymentGatewayConfiguration::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'server_key' => 'sandbox-server-secret',
+            'signature_secret_key' => 'sandbox-signature-secret',
+            'is_active' => true,
+        ]);
+
+        $attempt = OrderGatewayPaymentAttempt::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'branch_id' => $order->branch_id,
+            'order_id' => $order->getKey(),
+            'payment_method_id' => $method->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'provider_reference' => 'LND-'.$this->tenant->getKey().'-pending-qris',
+            'provider_transaction_id' => 'pending-qris-transaction',
+            'payment_type' => 'qris',
+            'amount' => '70000.00',
+            'currency' => 'IDR',
+            'status' => OrderGatewayPaymentAttempt::STATUS_PENDING,
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/*/status' => Http::response([
+                'order_id' => $attempt->provider_reference,
+                'transaction_id' => 'pending-qris-transaction',
+                'gross_amount' => '70000.00',
+                'currency' => 'IDR',
+                'payment_type' => 'qris',
+                'transaction_status' => 'pending',
+            ], 200),
+        ]);
+
+        $page = Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
+            ->assertActionVisible('reconcileGatewayPayment')
+            ->assertActionVisible('showQrisPayment')
+            ->assertActionHidden('startGatewayPayment')
+            ->callAction('reconcileGatewayPayment');
+
+        $attempt->refresh();
+
+        $this->assertSame(OrderGatewayPaymentAttempt::STATUS_PENDING, $attempt->status);
+        $page->assertActionVisible('reconcileGatewayPayment')
+            ->assertActionVisible('showQrisPayment')
+            ->assertActionHidden('startGatewayPayment');
+
+        Http::assertSent(fn ($request): bool => str_contains($request->url(), '/v2/'.$attempt->provider_reference.'/status'));
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
+    }
+
     public function test_payment_above_the_remaining_balance_is_blocked_by_the_form(): void
     {
         $cashier = $this->staff('cashier');
