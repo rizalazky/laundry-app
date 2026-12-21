@@ -206,6 +206,7 @@ class OwnerInvestorCapitalManagementTest extends TestCase
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 
         Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
         $this->actingAs($owner);
 
         Livewire::test(CreateCapitalMovement::class)
