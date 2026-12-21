@@ -529,6 +529,11 @@ class OrderModuleTest extends TestCase
                     'acquirer' => 'gopay',
                 ], 201);
             },
+            'https://api.sandbox.midtrans.com/v2/qris/qris-order-detail-123/qr-code' => Http::response(
+                'fake-png-binary',
+                200,
+                ['Content-Type' => 'image/png'],
+            ),
         ]);
 
         $page = Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
@@ -545,7 +550,14 @@ class OrderModuleTest extends TestCase
         $this->assertSame(OrderGatewayPaymentAttempt::STATUS_PENDING, $attempt->status);
         $this->assertSame('qris-order-detail-123', $attempt->provider_transaction_id);
 
-        $page->assertSee(route('payments.midtrans.qris', ['attempt' => $attempt->getKey()]));
+        $qrisUrl = route('payments.midtrans.qris', ['attempt' => $attempt->getKey()]);
+        $page->assertSee($qrisUrl);
+
+        $this->get($qrisUrl)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('Cache-Control', 'private, no-store, max-age=0')
+            ->assertSee('fake-png-binary', false);
     }
 
     public function test_payment_above_the_remaining_balance_is_blocked_by_the_form(): void
