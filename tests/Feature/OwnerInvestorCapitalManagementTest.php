@@ -7,7 +7,7 @@ use App\Filament\Owner\Resources\CapitalMovements\CapitalMovementResource;
 use App\Filament\Owner\Resources\CapitalMovements\Pages\CreateCapitalMovement;
 use App\Filament\Owner\Resources\Investors\InvestorResource;
 use App\Filament\Owner\Resources\ProfitSharings\ProfitSharingResource;
-use App\Models\Branch;
+use App\Models\BankAccount;\nuse App\Models\Branch;\nuse App\Models\ChartOfAccount;
 use App\Models\CapitalMovement;
 use App\Models\Investor;
 use App\Models\ProfitSharing;
@@ -196,6 +196,51 @@ class OwnerInvestorCapitalManagementTest extends TestCase
             'tenant_id' => $tenant->id,
             'coa_id' => $cash->id,
             'debit' => '300000.00',
+            'credit' => '0.00',
+        ]);
+    }
+
+    public function test_registered_bank_account_can_use_an_asset_coa_outside_the_bank_group(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $bankCoa = ChartOfAccount::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => null,
+            'parent_id' => null,
+            'code' => '1999',
+            'name' => 'Bank Operasional',
+            'account_type' => 'asset',
+            'is_group' => false,
+            'is_system' => false,
+            'is_active' => true,
+        ]);
+
+        BankAccount::withoutGlobalScope('tenant')->create([
+            'tenant_id' => $tenant->id,
+            'coa_id' => $bankCoa->id,
+            'bank_name' => 'Bank Test',
+            'account_number' => '1234567890',
+            'holder_name' => 'Laundry Test',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($owner);
+
+        $movement = app(RecordCapitalMovement::class)->handle(
+            tenantId: $tenant->id,
+            type: CapitalMovement::TYPE_MODAL_IN,
+            accountId: $bankCoa->id,
+            amount: '250000.00',
+            transactedAt: now(),
+            notes: 'Setoran ke rekening bank terdaftar',
+        );
+
+        $this->assertSame($bankCoa->id, $movement->coa_id);
+        $this->assertDatabaseHas('journal_entries', [
+            'tenant_id' => $tenant->id,
+            'coa_id' => $bankCoa->id,
+            'debit' => '250000.00',
             'credit' => '0.00',
         ]);
     }
