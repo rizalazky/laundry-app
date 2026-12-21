@@ -7,10 +7,32 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Validation\ValidationException;
 
 class Customer extends Model
 {
     use BelongsToTenant, HasFactory, SoftDeletes;
+
+    protected static function booted(): void
+    {
+        static::saving(function (Customer $customer): void {
+            if ($customer->tenant_id === null || $customer->phone === null) {
+                return;
+            }
+
+            $duplicateExists = static::query()
+                ->where('tenant_id', $customer->tenant_id)
+                ->where('phone', $customer->phone)
+                ->when($customer->exists, fn ($query) => $query->whereKeyNot($customer->getKey()))
+                ->exists();
+
+            if ($duplicateExists) {
+                throw ValidationException::withMessages([
+                    'phone' => 'Nomor telepon / WhatsApp sudah digunakan oleh pelanggan lain.',
+                ]);
+            }
+        });
+    }
 
     protected $fillable = [
         'tenant_id',
@@ -53,7 +75,9 @@ class Customer extends Model
 
         $phone = preg_replace('/\D+/', '', $phone) ?? '';
 
-        if (str_starts_with($phone, '08')) {
+        if (str_starts_with($phone, '0062')) {
+            $phone = substr($phone, 2);
+        } elseif (str_starts_with($phone, '0')) {
             $phone = '62'.substr($phone, 1);
         }
 
