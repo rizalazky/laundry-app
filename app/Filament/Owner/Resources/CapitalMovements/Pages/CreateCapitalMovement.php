@@ -6,8 +6,10 @@ use App\Actions\Accounting\RecordCapitalMovement;
 use App\Filament\Owner\Resources\CapitalMovements\CapitalMovementResource;
 use App\Models\CapitalMovement;
 use Carbon\CarbonImmutable;
+use DomainException;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 
 class CreateCapitalMovement extends CreateRecord
 {
