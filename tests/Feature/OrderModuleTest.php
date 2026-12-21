@@ -640,7 +640,7 @@ class OrderModuleTest extends TestCase
         $this->assertSame('recovered-qris-transaction', $attempt->provider_transaction_id);
 
         $page->assertActionVisible('showQrisPayment')
-            ->assertActionHidden('reconcileGatewayPayment')
+            ->assertActionVisible('reconcileGatewayPayment')
             ->assertActionHidden('startGatewayPayment')
             ->mountAction('showQrisPayment', ['attempt_id' => $attempt->getKey()])
             ->assertMountedActionModalSee('Scan QRIS untuk Pembayaran')
