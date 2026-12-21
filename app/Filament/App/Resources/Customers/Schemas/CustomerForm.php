@@ -9,6 +9,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rules\Unique;
 
 class CustomerForm
 {
@@ -61,11 +62,10 @@ class CustomerForm
                             ->maxLength(255)
                             ->unique(
                                 ignoreRecord: true,
-                                modifyRuleUsing: fn (\\Illuminate\\Validation\\Rules\\Unique $rule): \\Illuminate\\Validation\\Rules\\Unique => $rule
+                                modifyRuleUsing: fn (Unique $rule): Unique => $rule
                                     ->where('tenant_id', $tenantId)
                                     ->whereNull('deleted_at'),
                             ),
-                          }),
 
                         Textarea::make('address')
                             ->label('Alamat')
