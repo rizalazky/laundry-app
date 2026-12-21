@@ -148,4 +148,53 @@ class OwnerInvestorCapitalManagementTest extends TestCase
         $this->assertDatabaseCount('capital_movements', 0);
         $this->assertDatabaseMissing('journals', ['reference_type' => 'capital_movement']);
     }
-}
+
+    public function test_prive_cannot_exceed_the_current_cash_balance_and_writes_nothing(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $cash = \\App\\Models\\ChartOfAccount::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('code', '1000')
+            ->firstOrFail();
+
+        $this->actingAs($owner);
+
+        app(RecordCapitalMovement::class)->handle(
+            tenantId: $tenant->id,
+            type: CapitalMovement::TYPE_MODAL_IN,
+            accountId: $cash->id,
+            amount: '300000.00',
+            transactedAt: now(),
+            notes: 'Saldo kas awal untuk pengujian',
+        );
+
+        try {
+            app(RecordCapitalMovement::class)->handle(
+                tenantId: $tenant->id,
+                type: CapitalMovement::TYPE_PRIVE_OUT,
+                accountId: $cash->id,
+                amount: '500000.00',
+                transactedAt: now(),
+                notes: 'Prive melebihi saldo',
+            );
+
+            $this->fail('Prive must not exceed the available cash balance.');
+        } catch (\\DomainException $exception) {
+            $this->assertSame(
+                'Saldo Kas/Bank tidak mencukupi untuk pengambilan prive. Saldo tersedia: Rp 300.000,00.',
+                $exception->getMessage(),
+            );
+        }
+
+        $this->assertDatabaseCount('capital_movements', 1);
+        $this->assertDatabaseCount('journals', 1);
+        $this->assertDatabaseCount('journal_entries', 2);
+        $this->assertDatabaseHas('journal_entries', [
+            'tenant_id' => $tenant->id,
+            'coa_id' => $cash->id,
+            'debit' => '300000.00',
+            'credit' => '0.00',
+        ]);
+    }
+}\n
