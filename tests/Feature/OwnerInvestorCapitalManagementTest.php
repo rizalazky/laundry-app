@@ -197,4 +197,20 @@ class OwnerInvestorCapitalManagementTest extends TestCase
             'credit' => '0.00',
         ]);
     }
+
+    public function test_owner_can_load_the_filament_v5_capital_movement_create_page(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        Filament::setCurrentPanel('owner');
+        $this->actingAs($owner);
+
+        Livewire::test(CreateCapitalMovement::class)
+            ->assertOk()
+            ->assertFormFieldExists('type')
+            ->assertFormFieldExists('coa_id')
+            ->assertFormFieldExists('amount');
+    }
+
 }\n
