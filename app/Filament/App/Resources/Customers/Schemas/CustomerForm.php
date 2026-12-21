@@ -59,27 +59,13 @@ class CustomerForm
                             ->label('Email')
                             ->email()
                             ->maxLength(255)
-                            ->rules(function (?Customer $record) use ($tenantId): array {
-                                return [
-                                    function (string $attribute, mixed $value, Closure $fail) use ($tenantId, $record): void {
-                                        $normalizedPhone = Customer::normalizePhone(is_string($value) ? $value : null);
-
-                                        if ($normalizedPhone === null) {
-                                            return;
-                                        }
-
-                                        $duplicateExists = Customer::query()
-                                            ->where('tenant_id', $tenantId)
-                                            ->where('phone', $normalizedPhone)
-                                            ->when($record !== null, fn ($query) => $query->whereKeyNot($record->getKey()))
-                                            ->exists();
-
-                                        if ($duplicateExists) {
-                                            $fail('Nomor telepon / WhatsApp sudah digunakan oleh pelanggan lain.');
-                                        }
-                                    },
-                                ];
-                            }),
+                            ->unique(
+                                ignoreRecord: true,
+                                modifyRuleUsing: fn (\\Illuminate\\Validation\\Rules\\Unique $rule): \\Illuminate\\Validation\\Rules\\Unique => $rule
+                                    ->where('tenant_id', $tenantId)
+                                    ->whereNull('deleted_at'),
+                            ),
+                          }),
 
                         Textarea::make('address')
                             ->label('Alamat')
