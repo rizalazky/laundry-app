@@ -343,9 +343,11 @@ class ViewOrder extends ViewRecord
                         user: Auth::user(),
                     );
 
-                    $this->replaceMountedAction('showQrisPayment', [
-                        'attempt_id' => $result['attempt']->getKey(),
-                    ]);
+                    Notification::make()
+                        ->title('QRIS berhasil dibuat')
+                        ->body('Klik Tampilkan QRIS untuk menampilkan kode pembayaran kepada pelanggan.')
+                        ->success()
+                        ->send();
                 } catch (\Throwable $exception) {
                     Notification::make()
                         ->title('Pembayaran online belum dapat dimulai')
@@ -396,10 +398,8 @@ class ViewOrder extends ViewRecord
                             ->success()
                             ->send();
 
-                        $this->replaceMountedAction('showQrisPayment', [
-                            'attempt_id' => $attempt->getKey(),
-                        ]);
-
+                        // The current confirmation modal must finish before the cashier
+                        // opens the sibling header action to display the QR code.
                         return;
                     }
 
