@@ -369,7 +369,10 @@ class ViewOrder extends ViewRecord
                 ->where('tenant_id', $record->tenant_id)
                 ->where('branch_id', $record->branch_id)
                 ->where('order_id', $record->getKey())
-                ->where('status', OrderGatewayPaymentAttempt::STATUS_CREATING)
+                ->whereIn('status', [
+                    OrderGatewayPaymentAttempt::STATUS_CREATING,
+                    OrderGatewayPaymentAttempt::STATUS_PENDING,
+                ])
                 ->exists())
             ->requiresConfirmation()
             ->modalHeading('Periksa Status Pembayaran')
@@ -379,7 +382,10 @@ class ViewOrder extends ViewRecord
                     ->where('tenant_id', $record->tenant_id)
                     ->where('branch_id', $record->branch_id)
                     ->where('order_id', $record->getKey())
-                    ->where('status', OrderGatewayPaymentAttempt::STATUS_CREATING)
+                    ->whereIn('status', [
+                        OrderGatewayPaymentAttempt::STATUS_CREATING,
+                        OrderGatewayPaymentAttempt::STATUS_PENDING,
+                    ])
                     ->latest('id')
                     ->firstOrFail();
 
@@ -393,9 +399,9 @@ class ViewOrder extends ViewRecord
 
                     if ($attempt->status === OrderGatewayPaymentAttempt::STATUS_PENDING) {
                         Notification::make()
-                            ->title('Transaksi QRIS ditemukan')
-                            ->body('Transaksi masih menunggu pembayaran. QRIS siap ditampilkan.')
-                            ->success()
+                            ->title('Pembayaran QRIS masih menunggu')
+                            ->body('Midtrans belum mengonfirmasi pembayaran. Jika pelanggan sudah membayar, periksa kembali statusnya beberapa saat lagi.')
+                            ->warning()
                             ->send();
 
                         // The current confirmation modal must finish before the cashier
