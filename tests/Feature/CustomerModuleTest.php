@@ -349,8 +349,9 @@ class CustomerModuleTest extends TestCase
         $first = $this->createCustomer($tenant, 'First Customer', '0812-1111-2222');
         $second = $this->createCustomer($tenant, 'Second Customer', '0813-3333-4444');
 
-        Filament::setCurrentPanel('app');
         Filament::setTenant($branch);
+        Filament::setCurrentPanel('app');
+        Filament::bootCurrentPanel();
         $this->actingAs($manager);
 
         Livewire::test(EditCustomer::class, ['record' => $first->getRouteKey()])
