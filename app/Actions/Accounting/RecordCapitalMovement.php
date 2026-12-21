@@ -79,18 +79,25 @@ class RecordCapitalMovement
             }
 
             if ($type === CapitalMovement::TYPE_PRIVE_OUT) {
-                $balance = DB::table('journal_entries')
-                    ->join('journals', 'journals.id', '=', 'journal_entries.journal_id')
-                    ->where('journal_entries.tenant_id', $tenantId)
+                // Use a locking/current read for ledger rows. Under MySQL REPEATABLE READ,
+                // a normal aggregate may reuse a snapshot created before this request
+                // waited for the account lock, missing a concurrent committed withdrawal.
+                $entries = DB::table('journal_entries as entries')
+                    ->join('journals', 'journals.id', '=', 'entries.journal_id')
+                    ->where('entries.tenant_id', $tenantId)
                     ->where('journals.tenant_id', $tenantId)
-                    ->where('journal_entries.coa_id', $cashAccount->getKey())
-                    ->selectRaw('COALESCE(SUM(journal_entries.debit), 0) AS debit_total')
-                    ->selectRaw('COALESCE(SUM(journal_entries.credit), 0) AS credit_total')
-                    ->first();
+                    ->where('entries.coa_id', $cashAccount->getKey())
+                    ->select(['entries.debit', 'entries.credit'])
+                    ->lockForUpdate()
+                    ->get();
 
                 // Asset accounts have a debit-normal balance.
-                $availableBalance = BigDecimal::of((string) ($balance->debit_total ?? '0'))
-                    ->minus((string) ($balance->credit_total ?? '0'));
+                $availableBalance = $entries->reduce(
+                    fn (BigDecimal $balance, object $entry): BigDecimal => $balance
+                        ->plus((string) $entry->debit)
+                        ->minus((string) $entry->credit),
+                    BigDecimal::zero(),
+                );
 
                 if ($normalizedAmount->isGreaterThan($availableBalance)) {
                     throw new DomainException(
