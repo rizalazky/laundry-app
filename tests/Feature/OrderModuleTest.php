@@ -715,6 +715,127 @@ class OrderModuleTest extends TestCase
         $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
     }
 
+    public function test_manual_payment_is_hidden_and_rejected_while_a_midtrans_qris_attempt_is_pending(): void
+    {
+        $cashier = $this->staff('cashier');
+        $this->actAsInPanel($cashier);
+        $order = $this->makeOrder(by: $cashier);
+
+        app(EnsureTenantPaymentMethods::class)->handle($this->tenant);
+
+        $method = TenantPaymentMethod::query()
+            ->where('tenant_id', $this->tenant->getKey())
+            ->where('code', 'midtrans')
+            ->firstOrFail();
+
+        OrderGatewayPaymentAttempt::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'branch_id' => $order->branch_id,
+            'order_id' => $order->getKey(),
+            'payment_method_id' => $method->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'provider_reference' => 'LND-'.$this->tenant->getKey().'-manual-block',
+            'provider_transaction_id' => 'manual-block-transaction',
+            'payment_type' => 'qris',
+            'amount' => $order->balanceDue(),
+            'currency' => 'IDR',
+            'status' => OrderGatewayPaymentAttempt::STATUS_PENDING,
+        ]);
+
+        Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
+            ->assertActionHidden('recordPayment')
+            ->assertActionVisible('showQrisPayment');
+
+        try {
+            app(RecordPayment::class)->handle(
+                order: $order,
+                amount: $order->balanceDue(),
+                method: PaymentMethod::Cash,
+                user: $cashier,
+            );
+
+            $this->fail('Manual payment must be rejected while a Midtrans QRIS attempt is pending.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('pembayaran gateway yang menunggu', $exception->getMessage());
+        }
+
+        $this->assertSame(0, $order->payments()->count());
+    }
+
+    public function test_midtrans_settlement_cannot_post_more_than_the_remaining_order_balance(): void
+    {
+        $cashier = $this->staff('cashier');
+        $order = $this->makeOrder(by: $cashier);
+
+        app(EnsureTenantPaymentMethods::class)->handle($this->tenant);
+
+        $midtransMethod = TenantPaymentMethod::query()
+            ->where('tenant_id', $this->tenant->getKey())
+            ->where('code', 'midtrans')
+            ->firstOrFail();
+
+        app(RecordPayment::class)->handle(
+            order: $order,
+            amount: '10000',
+            method: PaymentMethod::Cash,
+            user: $cashier,
+        );
+
+        TenantPaymentGatewayConfiguration::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'server_key' => 'sandbox-server-secret',
+            'signature_secret_key' => 'sandbox-signature-secret',
+            'is_active' => true,
+        ]);
+
+        $attempt = OrderGatewayPaymentAttempt::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'branch_id' => $order->branch_id,
+            'order_id' => $order->getKey(),
+            'payment_method_id' => $midtransMethod->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'provider_reference' => 'LND-'.$this->tenant->getKey().'-overbalance-settlement',
+            'provider_transaction_id' => 'overbalance-settlement-transaction',
+            'payment_type' => 'qris',
+            'amount' => '70000.00',
+            'currency' => 'IDR',
+            'status' => OrderGatewayPaymentAttempt::STATUS_PENDING,
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/*/status' => Http::response([
+                'order_id' => $attempt->provider_reference,
+                'transaction_id' => 'overbalance-settlement-transaction',
+                'gross_amount' => '70000.00',
+                'currency' => 'IDR',
+                'payment_type' => 'qris',
+                'transaction_status' => 'settlement',
+                'settlement_time' => now()->toIso8601String(),
+            ], 200),
+        ]);
+
+        try {
+            app(TenantOrderMidtransPaymentService::class)->refreshStatus($attempt, $cashier);
+
+            $this->fail('A settled QRIS amount above the remaining balance must not be posted.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertStringContainsString('melebihi sisa tagihan', $exception->getMessage());
+        }
+
+        $this->assertSame(OrderGatewayPaymentAttempt::STATUS_PENDING, $attempt->fresh()->status);
+        $this->assertSame('10000.00', $order->fresh()->paid_amount);
+        $this->assertSame(1, $order->payments()->count());
+        $this->assertDatabaseMissing('payments', [
+            'order_id' => $order->getKey(),
+            'idempotency_key' => 'midtrans:'.$attempt->getKey(),
+        ]);
+    }
+
     public function test_payment_above_the_remaining_balance_is_blocked_by_the_form(): void
     {
         $cashier = $this->staff('cashier');
