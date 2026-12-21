@@ -564,6 +564,81 @@ class OrderModuleTest extends TestCase
             ->assertSee('fake-png-binary', false);
     }
 
+    public function test_cashier_can_reconcile_an_ambiguous_midtrans_qris_attempt_without_creating_a_duplicate(): void
+    {
+        $cashier = $this->staff('cashier');
+        $this->actAsInPanel($cashier);
+        $order = $this->makeOrder(by: $cashier);
+
+        app(EnsureTenantPaymentMethods::class)->handle($this->tenant);
+
+        $method = TenantPaymentMethod::query()
+            ->where('tenant_id', $this->tenant->getKey())
+            ->where('code', 'midtrans')
+            ->firstOrFail();
+
+        TenantPaymentGatewayConfiguration::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'server_key' => 'sandbox-server-secret',
+            'signature_secret_key' => 'sandbox-signature-secret',
+            'is_active' => true,
+        ]);
+
+        $attempt = OrderGatewayPaymentAttempt::query()->create([
+            'tenant_id' => $this->tenant->getKey(),
+            'branch_id' => $order->branch_id,
+            'order_id' => $order->getKey(),
+            'payment_method_id' => $method->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'provider_reference' => 'LND-'.$this->tenant->getKey().'-ambiguous-qris',
+            'amount' => '70000.00',
+            'currency' => 'IDR',
+            'status' => OrderGatewayPaymentAttempt::STATUS_CREATING,
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/*/status' => Http::sequence()
+                ->push(['status_code' => '404', 'status_message' => 'Payment not found'], 404)
+                ->push([
+                    'order_id' => $attempt->provider_reference,
+                    'transaction_id' => 'recovered-qris-transaction',
+                    'gross_amount' => '70000.00',
+                    'currency' => 'IDR',
+                    'payment_type' => 'qris',
+                    'transaction_status' => 'pending',
+                ], 200),
+        ]);
+
+        $page = Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
+            ->assertActionVisible('reconcileGatewayPayment')
+            ->assertActionHidden('startGatewayPayment')
+            ->callAction('reconcileGatewayPayment');
+
+        $attempt->refresh();
+
+        // A temporary provider 404 is not proof that the charge was rejected.
+        // Keep the attempt locked and allow another status check.
+        $this->assertSame(OrderGatewayPaymentAttempt::STATUS_CREATING, $attempt->status);
+        $page->assertActionVisible('reconcileGatewayPayment')
+            ->assertActionHidden('startGatewayPayment')
+            ->callAction('reconcileGatewayPayment');
+
+        $attempt->refresh();
+
+        $this->assertSame(OrderGatewayPaymentAttempt::STATUS_PENDING, $attempt->status);
+        $this->assertSame('recovered-qris-transaction', $attempt->provider_transaction_id);
+
+        $page->assertActionVisible('showQrisPayment')
+            ->assertActionHidden('reconcileGatewayPayment')
+            ->assertActionHidden('startGatewayPayment');
+
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
+    }
+
     public function test_payment_above_the_remaining_balance_is_blocked_by_the_form(): void
     {
         $cashier = $this->staff('cashier');
