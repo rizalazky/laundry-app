@@ -4,6 +4,7 @@ namespace App\Filament\Owner\Resources\CapitalMovements;
 
 use App\Filament\Forms\Components\IdrInput;
 use App\Models\CapitalMovement;
+use App\Actions\Accounting\AccountingAccountResolver;
 use App\Models\ChartOfAccount;
 use BackedEnum;
 use Filament\Forms\Components\DateTimePicker;
@@ -74,7 +75,23 @@ class CapitalMovementResource extends Resource
                     ->required(),
                 Select::make('coa_id')
                     ->label('Sumber / Tujuan Dana')
-                    ->options(fn (): array => ChartOfAccount::query()\n                        ->where('tenant_id', Auth::user()?->tenant_id)\n                        ->where('is_active', true)\n                        ->where('is_group', false)\n                        ->where('account_type', 'asset')\n                        ->whereNull('branch_id')\n                        ->where(function (Builder $query): void {\n                            $query->where('code', '1000')\n                                ->orWhereHas('bankAccounts', fn (Builder $bankQuery) => $bankQuery\n                                    ->where('is_active', true));\n                        })\n                        ->orderBy('code')\n                        ->get()\n                        ->mapWithKeys(fn (ChartOfAccount $account): array => [\n                            $account->id => $account->code.' — '.$account->name,\n                        ])->all())\n                    ->searchable()
+                    ->options(fn (): array => ChartOfAccount::query()
+                        ->where('tenant_id', Auth::user()?->tenant_id)
+                        ->where('is_active', true)
+                        ->where('is_group', false)
+                        ->where('account_type', 'asset')
+                        ->whereNull('branch_id')
+                        ->where(function (Builder $query): void {
+                            $query->where('code', '1000')
+                                ->orWhereHas('bankAccounts', fn (Builder $bankQuery) => $bankQuery
+                                    ->where('is_active', true));
+                        })
+                        ->orderBy('code')
+                        ->get()
+                        ->mapWithKeys(fn (ChartOfAccount $account): array => [
+                            $account->id => $account->code.' — '.$account->name,
+                        ])->all())
+                    ->searchable()
                     ->required(),
                 IdrInput::make('amount')->label('Nominal')->rule('numeric')->minValue(0.01)->step('0.01')->prefix('Rp')->required(),
                 DateTimePicker::make('transacted_at')->label('Tanggal Transaksi')->default(now())->required(),
