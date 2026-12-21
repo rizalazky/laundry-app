@@ -19,6 +19,7 @@ use App\Enums\PaymentType;
 use App\Filament\App\Resources\Orders\OrderResource;
 use App\Filament\Forms\Components\IdrInput;
 use App\Models\Order;
+use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\OrderCancellationRequest;
 use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
@@ -41,6 +42,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
@@ -55,6 +57,7 @@ class ViewOrder extends ViewRecord
             $this->printReceiptAction(),
             $this->recordPaymentAction(),
             $this->startGatewayPaymentAction(),
+            $this->showQrisPaymentAction(),
             $this->completeHandoverAction(),
             $this->changeStatusAction(),
 
@@ -331,7 +334,9 @@ class ViewOrder extends ViewRecord
                         user: Auth::user(),
                     );
 
-                    $this->redirect($result['attempt']->redirect_url);
+                    $this->replaceMountedAction('showQrisPayment', [
+                        'attempt_id' => $result['attempt']->getKey(),
+                    ]);
                 } catch (\Throwable $exception) {
                     Notification::make()
                         ->title('Pembayaran online belum dapat dimulai')
@@ -340,6 +345,33 @@ class ViewOrder extends ViewRecord
                         ->send();
                 }
             });
+    }
+
+    private function showQrisPaymentAction(): Action
+    {
+        return Action::make('showQrisPayment')
+            ->label('Tampilkan QRIS')
+            ->icon('heroicon-o-qr-code')
+            ->color('info')
+            ->authorize('recordPayment')
+            ->modalHeading('Scan QRIS untuk Pembayaran')
+            ->modalDescription('Minta pelanggan memindai kode QR di bawah ini. Pembayaran akan dikonfirmasi otomatis melalui webhook Midtrans.')
+            ->modalContent(function (array $arguments, Order $record): View {
+                $attempt = OrderGatewayPaymentAttempt::query()
+                    ->where('tenant_id', $record->tenant_id)
+                    ->where('branch_id', $record->branch_id)
+                    ->where('order_id', $record->getKey())
+                    ->whereKey((int) ($arguments['attempt_id'] ?? 0))
+                    ->where('status', OrderGatewayPaymentAttempt::STATUS_PENDING)
+                    ->firstOrFail();
+
+                return view('filament.app.resources.orders.qris-payment', [
+                    'attempt' => $attempt,
+                ]);
+            })
+            ->modalSubmitAction(false)
+            ->modalCancelActionLabel('Tutup')
+            ->modalWidth('md');
     }
 
     private function recordPaymentAction(): Action
