@@ -215,4 +215,4 @@ class OwnerInvestorCapitalManagementTest extends TestCase
             ->assertFormFieldExists('amount');
     }
 
-}\n
+}
