@@ -9,9 +9,13 @@ use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Filament\App\Resources\Customers\Pages\CreateCustomer;
+use App\Filament\App\Resources\Customers\Pages\EditCustomer;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class CustomerModuleTest extends TestCase
