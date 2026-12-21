@@ -14,6 +14,8 @@ use App\Filament\App\Resources\Customers\Pages\EditCustomer;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -371,6 +373,31 @@ class CustomerModuleTest extends TestCase
             ->assertHasFormErrors(['phone']);
 
         $this->assertSame('6281313333444', $second->fresh()->phone);
+    }
+
+    public function test_database_unique_index_blocks_duplicate_phone_writes_that_bypass_eloquent(): void
+    {
+        $tenant = $this->createTenant('laundry-phone-db-constraint');
+
+        $this->createCustomer($tenant, 'Existing Customer', '0812-5555-6666');
+
+        try {
+            DB::table('customers')->insert([
+                'tenant_id' => $tenant->id,
+                'name' => 'Direct Database Duplicate',
+                'phone' => '6281255556666',
+                'email' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $this->fail('The database unique index must reject duplicate active phone numbers.');
+        } catch (QueryException) {
+            $this->assertDatabaseMissing('customers', [
+                'tenant_id' => $tenant->id,
+                'name' => 'Direct Database Duplicate',
+            ]);
+        }
     }
 
 }
