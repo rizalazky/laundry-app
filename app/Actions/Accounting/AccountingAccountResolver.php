@@ -84,21 +84,17 @@ class AccountingAccountResolver
             ->where('is_active', true)
             ->first();
 
-        $parentIsBankGroup = $account !== null && ChartOfAccount::withoutGlobalScope('tenant')
-            ->where('tenant_id', $tenantId)
-            ->whereKey($account->parent_id)
-            ->where('code', 'G120')
-            ->where('is_group', true)
-            ->exists();
-
         $bankAccountIsActive = $account !== null && BankAccount::withoutGlobalScope('tenant')
             ->where('tenant_id', $tenantId)
             ->where('coa_id', $account->getKey())
             ->where('is_active', true)
             ->exists();
 
-        if (! $parentIsBankGroup || ! $bankAccountIsActive) {
-            throw new DomainException('Rekening bank tidak aktif, tidak terhubung ke COA grup Bank, atau bukan milik tenant ini.');
+        // BankAccountResource allows any eligible tenant asset detail account to
+        // be registered as a bank COA. The active tenant mapping is authoritative;
+        // do not impose an additional G120 parent restriction here.
+        if (! $bankAccountIsActive) {
+            throw new DomainException('Rekening bank tidak aktif atau bukan milik tenant ini.');
         }
 
         return $account;

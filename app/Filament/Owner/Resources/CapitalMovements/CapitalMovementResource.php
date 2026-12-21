@@ -76,8 +76,15 @@ class CapitalMovementResource extends Resource
                     ->label('Sumber / Tujuan Dana')
                     ->options(fn (): array => ChartOfAccount::query()
                         ->where('tenant_id', Auth::user()?->tenant_id)
-                        ->where('account_type', 'asset')
                         ->where('is_active', true)
+                        ->where('is_group', false)
+                        ->where('account_type', 'asset')
+                        ->whereNull('branch_id')
+                        ->where(function (Builder $query): void {
+                            $query->where('code', '1000')
+                                ->orWhereHas('bankAccounts', fn (Builder $bankQuery) => $bankQuery
+                                    ->where('is_active', true));
+                        })
                         ->orderBy('code')
                         ->get()
                         ->mapWithKeys(fn (ChartOfAccount $account): array => [
