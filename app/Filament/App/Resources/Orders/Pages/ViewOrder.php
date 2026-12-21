@@ -559,7 +559,7 @@ class ViewOrder extends ViewRecord
                             ->body('Pembayaran online sudah dibuat. Gunakan aksi Tampilkan QRIS untuk memperlihatkan kode kepada pelanggan.')
                             ->success()
                             ->send();
-                    } catch (\\Throwable $exception) {
+                    } catch (\Throwable $exception) {
                         Notification::make()
                             ->title('Pembayaran online belum dapat dimulai')
                             ->body($exception->getMessage())
