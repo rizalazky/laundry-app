@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Actions\Accounting\RecordCapitalMovement;
 use App\Filament\Owner\Resources\CapitalMovements\CapitalMovementResource;
+use App\Filament\Owner\Resources\CapitalMovements\Pages\CreateCapitalMovement;
 use App\Filament\Owner\Resources\Investors\InvestorResource;
 use App\Filament\Owner\Resources\ProfitSharings\ProfitSharingResource;
 use App\Models\Branch;
@@ -15,6 +16,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class OwnerInvestorCapitalManagementTest extends TestCase
