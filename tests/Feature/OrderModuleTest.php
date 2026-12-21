@@ -557,11 +557,18 @@ class OrderModuleTest extends TestCase
             ->assertMountedActionModalSee($order->invoice_no)
             ->assertMountedActionModalSeeHtml($qrisUrl);
 
-        $this->get($qrisUrl)
+        $response = $this->get($qrisUrl);
+
+        $response
             ->assertOk()
             ->assertHeader('Content-Type', 'image/png')
-            ->assertHeader('Cache-Control', 'private, no-store, max-age=0')
             ->assertSee('fake-png-binary', false);
+
+        $cacheControl = strtolower($response->headers->get('Cache-Control', ''));
+
+        $this->assertStringContainsString('private', $cacheControl);
+        $this->assertStringContainsString('no-store', $cacheControl);
+        $this->assertStringContainsString('max-age=0', $cacheControl);
     }
 
     public function test_cashier_can_reconcile_an_ambiguous_midtrans_qris_attempt_without_creating_a_duplicate(): void
