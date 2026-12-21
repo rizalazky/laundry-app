@@ -296,6 +296,14 @@ class ViewOrder extends ViewRecord
             ->authorize('recordPayment')
             ->visible(fn (Order $record): bool => ! $record->status->isFinal()
                 && BigDecimal::of($record->balanceDue())->isGreaterThan(0)
+                && ! OrderGatewayPaymentAttempt::query()
+                    ->where('tenant_id', $record->tenant_id)
+                    ->where('order_id', $record->getKey())
+                    ->whereIn('status', [
+                        OrderGatewayPaymentAttempt::STATUS_CREATING,
+                        OrderGatewayPaymentAttempt::STATUS_PENDING,
+                    ])
+                    ->exists()
                 && TenantPaymentMethod::query()
                     ->where('tenant_id', $record->tenant_id)
                     ->where('category', 'gateway')
@@ -354,14 +362,28 @@ class ViewOrder extends ViewRecord
             ->icon('heroicon-o-qr-code')
             ->color('info')
             ->authorize('recordPayment')
+            ->visible(fn (Order $record): bool => OrderGatewayPaymentAttempt::query()
+                ->where('tenant_id', $record->tenant_id)
+                ->where('branch_id', $record->branch_id)
+                ->where('order_id', $record->getKey())
+                ->where('status', OrderGatewayPaymentAttempt::STATUS_PENDING)
+                ->exists())
             ->modalHeading('Scan QRIS untuk Pembayaran')
             ->modalDescription('Minta pelanggan memindai kode QR di bawah ini. Pembayaran akan dikonfirmasi otomatis melalui webhook Midtrans.')
             ->modalContent(function (array $arguments, Order $record): View {
+                $attemptId = (int) ($arguments['attempt_id'] ?? OrderGatewayPaymentAttempt::query()
+                    ->where('tenant_id', $record->tenant_id)
+                    ->where('branch_id', $record->branch_id)
+                    ->where('order_id', $record->getKey())
+                    ->where('status', OrderGatewayPaymentAttempt::STATUS_PENDING)
+                    ->latest('id')
+                    ->value('id'));
+
                 $attempt = OrderGatewayPaymentAttempt::query()
                     ->where('tenant_id', $record->tenant_id)
                     ->where('branch_id', $record->branch_id)
                     ->where('order_id', $record->getKey())
-                    ->whereKey((int) ($arguments['attempt_id'] ?? 0))
+                    ->whereKey($attemptId)
                     ->where('status', OrderGatewayPaymentAttempt::STATUS_PENDING)
                     ->firstOrFail();
 
