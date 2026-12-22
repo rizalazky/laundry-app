@@ -208,6 +208,21 @@ class Fin005PaymentBoundariesTest extends TestCase
         ], $this->journalLines($this->paymentJournal($payment)));
     }
 
+    public function test_fin_005_filament_5_payment_action_clamps_amount_to_outstanding_when_input_exceeds_it(): void
+    {
+        $order = $this->makeOrder();
+
+        $this->actAsCashier();
+
+        Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
+            ->mountAction('recordPayment')
+            ->assertSchemaStateSet(['amount' => '100.000'])
+            ->set('mountedActionsData.0.amount', '125.000')
+            ->assertSchemaStateSet(['amount' => '100.000'])
+            ->set('mountedActionsData.0.amount', '75.000')
+            ->assertSchemaStateSet(['amount' => '75.000']);
+    }
+
     public function test_fin_005_filament_5_action_rejects_amount_above_outstanding_at_form_validation(): void
     {
         $order = $this->makeOrder();
