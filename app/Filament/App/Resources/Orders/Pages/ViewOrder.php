@@ -37,6 +37,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -473,6 +474,26 @@ class ViewOrder extends ViewRecord
                     ->rule('numeric')
                     ->minValue(0.01)
                     ->maxValue((float) $record->balanceDue())
+                    ->live(debounce: 300)
+                    ->afterStateUpdated(function (Set $set, ?string $state) use ($record): void {
+                        if (! filled($state)) {
+                            return;
+                        }
+
+                        $normalizedAmount = str_contains($state, ',')
+                            ? str_replace(',', '.', str_replace('.', '', $state))
+                            : (preg_match('/^\\d{1,3}(?:\\.\\d{3})+$/', $state) === 1
+                                ? str_replace('.', '', $state)
+                                : $state);
+
+                        if (! is_numeric($normalizedAmount)) {
+                            return;
+                        }
+
+                        if (BigDecimal::of($normalizedAmount)->isGreaterThan($record->balanceDue())) {
+                            $set('amount', MoneyFormatter::format($record->balanceDue()));
+                        }
+                    })
                     ->prefix('Rp')
                     ->required()
                     ->visible(fn (Get $get): bool => TenantPaymentMethod::query()
