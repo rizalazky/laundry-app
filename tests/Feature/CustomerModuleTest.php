@@ -320,10 +320,10 @@ class CustomerModuleTest extends TestCase
 
         $this->createCustomer($tenant, 'Existing Customer', '0812-9876-5432');
 
-        Filament::setTenant($branch);
         Filament::setCurrentPanel('app');
-        Filament::bootCurrentPanel();
         $this->actingAs($manager);
+        Filament::setTenant($branch);
+        Filament::bootCurrentPanel();
 
         Livewire::test(CreateCustomer::class)
             ->fillForm([
@@ -351,10 +351,10 @@ class CustomerModuleTest extends TestCase
         $first = $this->createCustomer($tenant, 'First Customer', '0812-1111-2222');
         $second = $this->createCustomer($tenant, 'Second Customer', '0813-3333-4444');
 
-        Filament::setTenant($branch);
         Filament::setCurrentPanel('app');
-        Filament::bootCurrentPanel();
         $this->actingAs($manager);
+        Filament::setTenant($branch);
+        Filament::bootCurrentPanel();
 
         Livewire::test(EditCustomer::class, ['record' => $first->getRouteKey()])
             ->fillForm([
