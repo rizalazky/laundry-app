@@ -12,6 +12,11 @@ use App\Http\Controllers\TenantQrisCodeController;
 use App\Http\Controllers\TransferPaymentProofController;
 use Illuminate\Support\Facades\Route;
 
+Route::post('/track/{token}/qris', StartCustomerOrderTrackingQrisController::class)
+    ->where('token', '[A-Za-z0-9]{64}')
+    ->middleware('throttle:5,1')
+    ->name('customer.orders.track.qris.start');
+
 Route::get('/track/{token}/qris', CustomerOrderTrackingQrisController::class)
     ->where('token', '[A-Za-z0-9]{64}')
     ->middleware('throttle:30,1')
