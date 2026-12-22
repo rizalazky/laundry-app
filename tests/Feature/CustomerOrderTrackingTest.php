@@ -447,11 +447,23 @@ class CustomerOrderTrackingTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->assertSame('gateway', $method->fresh()->category?->value);
-        $this->assertSame('gateway', $method->fresh()->processing_type);
-        $this->assertTrue($method->fresh()->isAvailableAt($branch->fresh()));
+        $freshMethod = $method->fresh();
+        $freshBranch = $branch->fresh();
+        $freshOrder = $order->fresh();
+        $freshTenant = $tenant->fresh();
+
+        $this->assertSame('gateway', $freshMethod->category?->value);
+        $this->assertSame('gateway', $freshMethod->processing_type);
+        $this->assertTrue($freshMethod->is_active);
+        $this->assertTrue($freshMethod->isAvailableAt($freshBranch));
+        $this->assertTrue($freshBranch->is_active);
+        $this->assertFalse($freshBranch->is_workshop);
+        $this->assertTrue($freshTenant->is_active);
+        $this->assertSame('received', $freshOrder->status?->value);
+        $this->assertSame('unpaid', $freshOrder->payment_status?->value);
+        $this->assertTrue($configuration->fresh()->is_active);
         $this->assertTrue($configuration->fresh()->isConfigured());
-        $this->assertSame(number_format((float) $servicePrice, 2, '.', ''), $order->balanceDue());
+        $this->assertSame(number_format((float) $servicePrice, 2, '.', ''), $freshOrder->balanceDue());
 
         return [$order, $tenant];
     }
