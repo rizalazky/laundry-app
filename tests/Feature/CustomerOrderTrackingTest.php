@@ -451,7 +451,7 @@ class CustomerOrderTrackingTest extends TestCase
         $this->assertSame('gateway', $method->fresh()->processing_type);
         $this->assertTrue($method->fresh()->isAvailableAt($branch->fresh()));
         $this->assertTrue($configuration->fresh()->isConfigured());
-        $this->assertSame('10000.00', $order->balanceDue());
+        $this->assertSame(number_format((float) $servicePrice, 2, '.', ''), $order->balanceDue());
 
         return [$order, $tenant];
     }
