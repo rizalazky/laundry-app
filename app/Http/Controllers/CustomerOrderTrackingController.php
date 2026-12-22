@@ -70,6 +70,7 @@ class CustomerOrderTrackingController extends Controller
                     }
                 } catch (\Throwable $exception) {
                     report($exception);
+                    $hasUnresolvedQrisAttempt = true;
                 }
             }
         }
