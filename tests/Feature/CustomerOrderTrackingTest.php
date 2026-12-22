@@ -303,7 +303,7 @@ class CustomerOrderTrackingTest extends TestCase
 
         $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
         $this->assertSame(1, Http::recorded()->filter(
-            fn (\Illuminate\Http\Client\Request $request): bool => $request->method() === 'POST',
+            fn (array $recorded): bool => $recorded[0]->method() === 'POST',
         )->count());
 
         Http::assertSent(fn (\Illuminate\Http\Client\Request $request): bool => $request->method() === 'POST'
