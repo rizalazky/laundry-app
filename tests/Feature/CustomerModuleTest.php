@@ -385,7 +385,7 @@ class CustomerModuleTest extends TestCase
             DB::table('customers')->insert([
                 'tenant_id' => $tenant->id,
                 'name' => 'Direct Database Duplicate',
-                'phone' => '6281255556666',
+                'phone' => '0812-5555-6666',
                 'email' => null,
                 'created_at' => now(),
                 'updated_at' => now(),
