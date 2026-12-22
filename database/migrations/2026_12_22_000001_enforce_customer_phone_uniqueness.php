@@ -16,6 +16,7 @@ return new class extends Migration
             ->selectRaw("{$normalizedPhoneSql} as normalized_phone")
             ->whereNull('deleted_at')
             ->whereNotNull('phone')
+            ->whereRaw("{$normalizedPhoneSql} IS NOT NULL")
             ->groupBy('tenant_id')
             ->groupByRaw($normalizedPhoneSql)
             ->havingRaw('COUNT(*) > 1')
@@ -64,6 +65,7 @@ return new class extends Migration
             : "'62' || SUBSTRING({$phone}, 2)";
 
         return "CASE
+            WHEN {$phone} = '' THEN NULL
             WHEN {$phone} LIKE '0062%' THEN SUBSTRING({$phone}, 3)
             WHEN {$phone} LIKE '0%' THEN {$prefix}
             ELSE {$phone}
