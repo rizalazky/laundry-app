@@ -14,8 +14,12 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Service;
 use App\Models\Tenant;
+use App\Models\TenantPaymentGatewayConfiguration;
+use App\Models\TenantPaymentMethod;
+use App\Services\EnsureTenantPaymentMethods;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class CustomerOrderTrackingTest extends TestCase
@@ -234,4 +238,93 @@ class CustomerOrderTrackingTest extends TestCase
             ->assertOk()
             ->assertSee(route('customer.orders.track', ['token' => $first->tracking_token]), false);
     }
+
+    public function test_tracking_page_shows_qris_button_without_creating_a_payment_attempt(): void
+    {
+        [$order] = $this->orderWithPublicQrisEnabled();
+
+        Http::fake();
+
+        $this->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee('Bayar dengan QRIS')
+            ->assertDontSee('Scan QRIS')
+            ->assertDontSee('Transfer Bank');
+
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_customer_creates_qris_only_after_pressing_the_pay_button(): void
+    {
+        [$order] = $this->orderWithPublicQrisEnabled();
+        $amount = (int) round((float) $order->balanceDue());
+
+        Http::fake([
+            'https://api.sandbox.midtrans.com/v2/charge' => Http::response([
+                'status_code' => '201',
+                'transaction_id' => 'customer-qris-transaction',
+                'order_id' => 'LND-'.$order->tenant_id.'-01JTRACKING',
+                'gross_amount' => number_format($amount, 2, '.', ''),
+                'currency' => 'IDR',
+                'payment_type' => 'qris',
+                'transaction_status' => 'pending',
+                'qr_string' => '000201010212CUSTOMERTRACKING',
+                'acquirer' => 'gopay',
+            ], 201),
+        ]);
+
+        $this->post(route('customer.orders.track.qris.start', ['token' => $order->tracking_token]))
+            ->assertRedirect(route('customer.orders.track', ['token' => $order->tracking_token]));
+
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
+        $attempt = \App\Models\OrderGatewayPaymentAttempt::query()->firstOrFail();
+        $this->assertSame('pending', $attempt->status);
+        $this->assertSame('qris', $attempt->payment_type);
+        $this->assertSame('customer-qris-transaction', $attempt->provider_transaction_id);
+
+        Http::assertSent(fn (\Illuminate\Http\Client\Request $request): bool => $request->method() === 'POST'
+            && $request->url() === 'https://api.sandbox.midtrans.com/v2/charge'
+            && $request['payment_type'] === 'qris'
+            && (int) $request['transaction_details']['gross_amount'] === $amount);
+    }
+
+    /**
+     * @return array{Order, Tenant}
+     */
+    private function orderWithPublicQrisEnabled(): array
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+        $service = Service::factory()->for($tenant)->create(['price' => '10000']);
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $order = app(CreateOrder::class)->handle(
+            branch: $branch,
+            user: $owner,
+            customerId: $customer->id,
+            items: [['service_id' => $service->id, 'quantity' => 1]],
+        );
+
+        app(EnsureTenantPaymentMethods::class)->handle($tenant);
+
+        TenantPaymentMethod::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', 'midtrans')
+            ->update(['is_active' => true]);
+
+        TenantPaymentGatewayConfiguration::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'server_key' => 'sandbox-server-secret',
+            'signature_secret_key' => 'sandbox-signature-secret',
+            'is_active' => true,
+        ]);
+
+        return [$order, $tenant];
+    }
+
 }
