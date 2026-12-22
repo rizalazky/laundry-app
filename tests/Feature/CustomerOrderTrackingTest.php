@@ -313,8 +313,7 @@ class CustomerOrderTrackingTest extends TestCase
 
     public function test_tracking_page_does_not_offer_qris_for_fractional_idr_balance(): void
     {
-        [$order] = $this->orderWithPublicQrisEnabled();
-        $order->forceFill(['total' => '10000.50'])->save();
+        [$order] = $this->orderWithPublicQrisEnabled('10000.50');
 
         Http::fake();
 
@@ -405,12 +404,12 @@ class CustomerOrderTrackingTest extends TestCase
     /**
      * @return array{Order, Tenant}
      */
-    private function orderWithPublicQrisEnabled(): array
+    private function orderWithPublicQrisEnabled(string $servicePrice = '10000'): array
     {
         $tenant = Tenant::factory()->create();
         $branch = Branch::factory()->for($tenant)->create();
         $customer = Customer::factory()->for($tenant)->create();
-        $service = Service::factory()->for($tenant)->create(['price' => '10000']);
+        $service = Service::factory()->for($tenant)->create(['price' => $servicePrice]);
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 
         $order = app(CreateOrder::class)->handle(
