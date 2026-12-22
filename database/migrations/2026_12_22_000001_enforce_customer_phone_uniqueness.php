@@ -77,15 +77,21 @@ return new class extends Migration
     }
 
     /**
-     * SQLite has no built-in REGEXP_REPLACE. Remove every ASCII character
-     * outside 0-9 using deterministic built-in REPLACE/CHAR functions so the
-     * expression remains valid in a generated column.
+     * SQLite has no built-in REGEXP_REPLACE. Remove ASCII non-digits and
+     * Unicode whitespace separators using deterministic built-in functions,
+     * keeping the expression valid in a generated column.
      */
     private function sqliteDigitsOnlySql(): string
     {
         $expression = 'phone';
 
+        // ASCII control characters and punctuation.
         foreach ([...range(1, 47), ...range(58, 127)] as $code) {
+            $expression = "REPLACE({$expression}, CHAR({$code}), '')";
+        }
+
+        // Unicode separator characters (Zs, Zl, and Zp), including NBSP.
+        foreach ([160, 5760, ...range(8192, 8202), 8232, 8233, 8239, 8287, 12288] as $code) {
             $expression = "REPLACE({$expression}, CHAR({$code}), '')";
         }
 
