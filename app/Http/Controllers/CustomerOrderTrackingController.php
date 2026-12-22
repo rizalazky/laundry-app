@@ -41,7 +41,10 @@ class CustomerOrderTrackingController extends Controller
                 ->where('tenant_id', $order->tenant_id)
                 ->where('order_id', $order->getKey())
                 ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
-                ->whereIn('status', [\n                    OrderGatewayPaymentAttempt::STATUS_CREATING,\n                    OrderGatewayPaymentAttempt::STATUS_PENDING,\n                ])
+                ->whereIn('status', [
+                    OrderGatewayPaymentAttempt::STATUS_CREATING,
+                    OrderGatewayPaymentAttempt::STATUS_PENDING,
+                ])
                 ->latest('id')
                 ->first();
 
