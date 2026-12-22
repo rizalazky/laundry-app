@@ -384,6 +384,7 @@ class CustomerOrderTrackingTest extends TestCase
                 'currency' => 'IDR',
                 'payment_type' => 'qris',
                 'transaction_status' => 'expire',
+                'expiry_time' => now()->subMinute()->toIso8601String(),
             ]);
         });
 
