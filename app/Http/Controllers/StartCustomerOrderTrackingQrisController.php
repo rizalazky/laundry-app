@@ -107,7 +107,7 @@ class StartCustomerOrderTrackingQrisController extends Controller
         try {
             $balance = BigDecimal::of((string) $order->balanceDue());
             return $balance->isGreaterThan(0)
-                && $balance->isEqualTo($balance->toScale(0, RoundingMode::DOWN));
+                && $balance->isEqualTo($balance->toScale(0, RoundingMode::Down));
         } catch (\Throwable) {
             return false;
         }
