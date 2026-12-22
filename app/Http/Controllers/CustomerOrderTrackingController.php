@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\TenantPaymentGatewayConfiguration;
+use App\Models\TenantPaymentMethod;
 use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 
 class CustomerOrderTrackingController extends Controller
@@ -78,12 +79,6 @@ class CustomerOrderTrackingController extends Controller
             ->where('tenant_id', $order->tenant_id)
             ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
             ->where('is_active', true)
-            ->where('environment', $qrisAttempt?->environment ?? TenantPaymentGatewayConfiguration::query()
-                ->withoutGlobalScope('tenant')
-                ->where('tenant_id', $order->tenant_id)
-                ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
-                ->where('is_active', true)
-                ->value('environment'))
             ->first();
 
         $canPayWithQris = $qrisAttempt === null
