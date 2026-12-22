@@ -261,17 +261,31 @@ class CustomerOrderTrackingTest extends TestCase
         $amount = (int) round((float) $order->balanceDue());
 
         Http::fake(function (\Illuminate\Http\Client\Request $request) use ($amount) {
+            if ($request->method() === 'POST') {
+                return Http::response([
+                    'status_code' => '201',
+                    'transaction_id' => 'customer-qris-transaction',
+                    'order_id' => $request['transaction_details']['order_id'],
+                    'gross_amount' => number_format($amount, 2, '.', ''),
+                    'currency' => 'IDR',
+                    'payment_type' => 'qris',
+                    'transaction_status' => 'pending',
+                    'qr_string' => '000201010212CUSTOMERTRACKING',
+                    'acquirer' => 'gopay',
+                ], 201);
+            }
+
+            $segments = explode('/', trim((string) parse_url($request->url(), PHP_URL_PATH), '/'));
+            $providerReference = $segments[count($segments) - 2];
+
             return Http::response([
-                'status_code' => '201',
+                'order_id' => $providerReference,
                 'transaction_id' => 'customer-qris-transaction',
-                'order_id' => $request['transaction_details']['order_id'],
                 'gross_amount' => number_format($amount, 2, '.', ''),
                 'currency' => 'IDR',
                 'payment_type' => 'qris',
                 'transaction_status' => 'pending',
-                'qr_string' => '000201010212CUSTOMERTRACKING',
-                'acquirer' => 'gopay',
-            ], 201);
+            ]);
         });
 
         $this->post(route('customer.orders.track.qris.start', ['token' => $order->tracking_token]))
@@ -282,6 +296,15 @@ class CustomerOrderTrackingTest extends TestCase
         $this->assertSame('pending', $attempt->status);
         $this->assertSame('qris', $attempt->payment_type);
         $this->assertSame('customer-qris-transaction', $attempt->provider_transaction_id);
+
+        // A repeated click reconciles and reuses the active attempt instead of charging again.
+        $this->post(route('customer.orders.track.qris.start', ['token' => $order->tracking_token]))
+            ->assertRedirect(route('customer.orders.track', ['token' => $order->tracking_token]));
+
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
+        $this->assertSame(1, Http::recorded()->filter(
+            fn (\Illuminate\Http\Client\Request $request): bool => $request->method() === 'POST',
+        )->count());
 
         Http::assertSent(fn (\Illuminate\Http\Client\Request $request): bool => $request->method() === 'POST'
             && $request->url() === 'https://api.sandbox.midtrans.com/v2/charge'
