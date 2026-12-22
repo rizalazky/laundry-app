@@ -7,9 +7,9 @@ use App\Models\Order;
 use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\TenantPaymentGatewayConfiguration;
 use App\Models\TenantPaymentMethod;
+use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
-use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 
 class CustomerOrderTrackingController extends Controller
 {
@@ -104,7 +104,7 @@ class CustomerOrderTrackingController extends Controller
             && ! $hasUnresolvedQrisAttempt
             && $order->status !== OrderStatus::Cancelled
             && $order->payment_status?->value !== 'paid'
-            && (float) $order->balanceDue() > 0
+            && $this->hasWholeRupiahBalance($order)
             && $qrisMethod !== null
             && $qrisMethod->processing_type === 'gateway'
             && $qrisMethod->category?->value === 'gateway'
@@ -123,6 +123,7 @@ class CustomerOrderTrackingController extends Controller
             ->header('Cache-Control', 'no-store, private')
             ->header('Referrer-Policy', 'no-referrer');
     }
+
     private function hasWholeRupiahBalance(Order $order): bool
     {
         try {
