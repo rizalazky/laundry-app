@@ -260,19 +260,19 @@ class CustomerOrderTrackingTest extends TestCase
         [$order] = $this->orderWithPublicQrisEnabled();
         $amount = (int) round((float) $order->balanceDue());
 
-        Http::fake([
-            'https://api.sandbox.midtrans.com/v2/charge' => Http::response([
+        Http::fake(function (\\Illuminate\\Http\\Client\\Request $request) use ($amount) {
+            return Http::response([
                 'status_code' => '201',
                 'transaction_id' => 'customer-qris-transaction',
-                'order_id' => 'LND-'.$order->tenant_id.'-01JTRACKING',
+                'order_id' => $request['transaction_details']['order_id'],
                 'gross_amount' => number_format($amount, 2, '.', ''),
                 'currency' => 'IDR',
                 'payment_type' => 'qris',
                 'transaction_status' => 'pending',
                 'qr_string' => '000201010212CUSTOMERTRACKING',
                 'acquirer' => 'gopay',
-            ], 201),
-        ]);
+            ], 201);
+        });
 
         $this->post(route('customer.orders.track.qris.start', ['token' => $order->tracking_token]))
             ->assertRedirect(route('customer.orders.track', ['token' => $order->tracking_token]));
