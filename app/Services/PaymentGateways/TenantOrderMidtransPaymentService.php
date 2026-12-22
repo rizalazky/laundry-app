@@ -605,7 +605,7 @@ class TenantOrderMidtransPaymentService
             if (filled($providerStatus['expiry_time'] ?? null)) {
                 try {
                     $expiresAt = Carbon::parse((string) $providerStatus['expiry_time']);
-                } catch (\\Throwable) {
+                } catch (\Throwable) {
                     // Preserve the last known expiry if Midtrans returns an invalid timestamp.
                 }
             }
