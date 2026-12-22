@@ -350,4 +350,62 @@ class CustomerOrderTrackingTest extends TestCase
         return [$order, $tenant];
     }
 
+
+    public function test_customer_can_start_a_new_qris_only_after_midtrans_confirms_the_previous_attempt_expired(): void
+    {
+        [$order] = $this->orderWithPublicQrisEnabled();
+        $amount = (int) round((float) $order->balanceDue());
+        $chargeCount = 0;
+
+        Http::fake(function (\Illuminate\Http\Client\Request $request) use ($amount, &$chargeCount) {
+            if ($request->method() === 'POST') {
+                $chargeCount++;
+
+                return Http::response([
+                    'status_code' => '201',
+                    'transaction_id' => 'customer-qris-transaction-'.$chargeCount,
+                    'order_id' => $request['transaction_details']['order_id'],
+                    'gross_amount' => number_format($amount, 2, '.', ''),
+                    'currency' => 'IDR',
+                    'payment_type' => 'qris',
+                    'transaction_status' => 'pending',
+                    'qr_string' => '000201010212CUSTOMERTRACKING',
+                    'acquirer' => 'gopay',
+                ], 201);
+            }
+
+            $segments = explode('/', trim((string) parse_url($request->url(), PHP_URL_PATH), '/'));
+            $providerReference = $segments[count($segments) - 2];
+
+            return Http::response([
+                'order_id' => $providerReference,
+                'transaction_id' => 'customer-qris-transaction-1',
+                'gross_amount' => number_format($amount, 2, '.', ''),
+                'currency' => 'IDR',
+                'payment_type' => 'qris',
+                'transaction_status' => 'expire',
+            ]);
+        });
+
+        $trackingUrl = route('customer.orders.track', ['token' => $order->tracking_token]);
+        $startUrl = route('customer.orders.track.qris.start', ['token' => $order->tracking_token]);
+
+        $this->post($startUrl)->assertRedirect($trackingUrl);
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
+
+        // The next attempt is allowed only after the provider reports "expire".
+        $this->post($startUrl)->assertRedirect($trackingUrl);
+
+        $attempts = \App\Models\OrderGatewayPaymentAttempt::query()
+            ->withoutGlobalScope('tenant')
+            ->where('order_id', $order->getKey())
+            ->orderBy('id')
+            ->get();
+
+        $this->assertCount(2, $attempts);
+        $this->assertSame('expired', $attempts[0]->status);
+        $this->assertSame('pending', $attempts[1]->status);
+        $this->assertSame(2, $chargeCount);
+    }
+
 }
