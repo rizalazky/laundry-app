@@ -66,8 +66,39 @@ class CustomerOrderTrackingController extends Controller
             }
         }
 
+        $qrisMethod = TenantPaymentMethod::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $order->tenant_id)
+            ->where('code', 'midtrans')
+            ->where('is_active', true)
+            ->first();
+
+        $qrisConfiguration = TenantPaymentGatewayConfiguration::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $order->tenant_id)
+            ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
+            ->where('is_active', true)
+            ->where('environment', $qrisAttempt?->environment ?? TenantPaymentGatewayConfiguration::query()
+                ->withoutGlobalScope('tenant')
+                ->where('tenant_id', $order->tenant_id)
+                ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
+                ->where('is_active', true)
+                ->value('environment'))
+            ->first();
+
+        $canPayWithQris = $qrisAttempt === null
+            && $order->payment_status?->value !== 'paid'
+            && (float) $order->balanceDue() > 0
+            && $qrisMethod !== null
+            && $qrisMethod->processing_type === 'gateway'
+            && $qrisMethod->category?->value === 'gateway'
+            && $qrisMethod->isAvailableAt($order->branch)
+            && $qrisConfiguration !== null
+            && $qrisConfiguration->isConfigured();
+
         return response()->view('orders.track', [
             'order' => $order,
+            'canPayWithQris' => $canPayWithQris,
             'qrisAttempt' => $qrisAttempt,
             'qrisImageUrl' => $qrisAttempt !== null
                 ? route('customer.orders.track.qris', ['token' => $token])
