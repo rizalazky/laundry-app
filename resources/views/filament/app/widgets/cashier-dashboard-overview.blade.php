@@ -74,22 +74,62 @@
     </x-filament::section>
 
     <x-filament::section>
-        <x-slot name="heading">Menu Pintasan</x-slot>
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        <x-slot name="heading">
+            Menu Pintasan
+        </x-slot>
+
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             @foreach ($shortcuts as $shortcut)
-                <x-filament::button
-                    tag="a"
-                    :href="$shortcut['url']"
-                    :icon="$shortcut['icon']"
-                    :color="$shortcut['primary'] ? 'primary' : 'gray'"
-                    :outlined="! $shortcut['primary']"
-                    class="h-full w-full !flex-col !items-start !justify-between !whitespace-normal !py-4"
+                @php
+                    $isPrimary = $shortcut['primary'] ?? false;
+                @endphp
+
+                <a
+                    href="{{ $shortcut['url'] }}"
+                    @class([
+                        'group relative flex h-full flex-col justify-between gap-4 rounded-xl p-4 ring-1 transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500',
+                        'bg-primary-600 text-white ring-primary-600 hover:bg-primary-500 dark:bg-primary-500 dark:ring-primary-500 dark:hover:bg-primary-400' => $isPrimary,
+                        'bg-white text-gray-950 ring-gray-950/10 hover:bg-gray-50 hover:ring-primary-500/50 dark:bg-gray-900 dark:text-white dark:ring-white/10 dark:hover:bg-white/5' => ! $isPrimary,
+                    ])
                 >
-                    <span class="mt-2 flex w-full flex-col items-start gap-1 text-left">
-                        <span class="text-sm font-semibold">{{ $shortcut['label'] }}</span>
-                        <span class="text-xs font-normal opacity-75">{{ $shortcut['description'] }}</span>
-                    </span>
-                </x-filament::button>
+                    <div class="flex items-center justify-between gap-2">
+                        <div @class([
+                            'flex h-10 w-10 items-center justify-center rounded-lg transition duration-200 group-hover:scale-105',
+                            'bg-white/20 text-white' => $isPrimary,
+                            'bg-primary-50 text-primary-600 dark:bg-primary-500/10 dark:text-primary-400' => ! $isPrimary,
+                        ])>
+                            <x-filament::icon
+                                :icon="$shortcut['icon']"
+                                class="h-5 w-5"
+                            />
+                        </div>
+
+                        <x-filament::icon
+                            icon="heroicon-m-arrow-up-right"
+                            @class([
+                                'h-4 w-4 opacity-0 transition duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100',
+                                'text-white/80' => $isPrimary,
+                                'text-gray-400 dark:text-gray-500' => ! $isPrimary,
+                            ])
+                        />
+                    </div>
+
+                    <div class="flex flex-col gap-1">
+                        <span class="text-sm font-semibold leading-tight">
+                            {{ $shortcut['label'] }}
+                        </span>
+
+                        @if (! empty($shortcut['description']))
+                            <span @class([
+                                'line-clamp-2 text-xs leading-relaxed',
+                                'text-primary-100' => $isPrimary,
+                                'text-gray-500 dark:text-gray-400' => ! $isPrimary,
+                            ])>
+                                {{ $shortcut['description'] }}
+                            </span>
+                        @endif
+                    </div>
+                </a>
             @endforeach
         </div>
     </x-filament::section>
