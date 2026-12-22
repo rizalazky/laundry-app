@@ -302,9 +302,7 @@ class CustomerOrderTrackingTest extends TestCase
             ->assertRedirect(route('customer.orders.track', ['token' => $order->tracking_token]));
 
         $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
-        $this->assertSame(1, Http::recorded()->filter(
-            fn (array $recorded): bool => $recorded[0]->method() === 'POST',
-        )->count());
+        Http::assertSentCount(2); // One charge request and one status lookup.
 
         Http::assertSent(fn (\Illuminate\Http\Client\Request $request): bool => $request->method() === 'POST'
             && $request->url() === 'https://api.sandbox.midtrans.com/v2/charge'
