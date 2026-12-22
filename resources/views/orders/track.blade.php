@@ -99,7 +99,7 @@
             @if (($canPayWithQris ?? false) && (float) $order->balanceDue() > 0)
                 <div class="qris-wrap" style="margin-top: 20px;">
                     <strong>Bayar dengan QRIS</strong>
-                    <div class="amount">Rp {{ \\App\\Support\\MoneyFormatter::format(max(0, (float) $order->balanceDue())) }}</div>
+                    <div class="amount">Rp {{ \App\Support\MoneyFormatter::format(max(0, (float) $order->balanceDue())) }}</div>
                     <p class="muted">QRIS akan dibuat setelah Anda menekan tombol di bawah.</p>
                     <form method="POST" action="{{ route('customer.orders.track.qris.start', ['token' => request()->route('token')]) }}">
                         @csrf
