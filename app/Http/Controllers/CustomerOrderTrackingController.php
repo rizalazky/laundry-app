@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\TenantPaymentGatewayConfiguration;
@@ -35,7 +36,9 @@ class CustomerOrderTrackingController extends Controller
         $qrisAttempt = null;
         $hasUnresolvedQrisAttempt = false;
 
-        if ($order->payment_status?->value !== 'paid' && (float) $order->balanceDue() > 0) {
+        if ($order->status !== OrderStatus::Cancelled
+            && $order->payment_status?->value !== 'paid'
+            && (float) $order->balanceDue() > 0) {
             $candidate = OrderGatewayPaymentAttempt::query()
                 ->withoutGlobalScope('tenant')
                 ->where('tenant_id', $order->tenant_id)
@@ -91,6 +94,7 @@ class CustomerOrderTrackingController extends Controller
 
         $canPayWithQris = $qrisAttempt === null
             && ! $hasUnresolvedQrisAttempt
+            && $order->status !== OrderStatus::Cancelled
             && $order->payment_status?->value !== 'paid'
             && (float) $order->balanceDue() > 0
             && $qrisMethod !== null
