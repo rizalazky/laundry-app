@@ -1,20 +1,23 @@
 <?php
 
-use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\\Database\\Migrations\\Migration;
+use Illuminate\\Database\\Schema\\Blueprint;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Facades\\Schema;
 
 return new class extends Migration
 {
     public function up(): void
     {
+        $normalizedPhoneSql = $this->normalizedPhoneSql();
+
         $duplicate = DB::table('customers')
-            ->select('tenant_id', 'phone')
-            ->selectRaw('COUNT(*) as duplicate_count')
+            ->select('tenant_id')
+            ->selectRaw("{$normalizedPhoneSql} as normalized_phone")
             ->whereNull('deleted_at')
             ->whereNotNull('phone')
-            ->groupBy('tenant_id', 'phone')
+            ->groupBy('tenant_id')
+            ->groupByRaw($normalizedPhoneSql)
             ->havingRaw('COUNT(*) > 1')
             ->first();
 
@@ -25,11 +28,10 @@ return new class extends Migration
             );
         }
 
-        Schema::table('customers', function (Blueprint $table): void {
+        Schema::table('customers', function (Blueprint $table) use ($normalizedPhoneSql): void {
             $table->string('phone_unique', 25)
-                ->virtualAs('CASE WHEN deleted_at IS NULL THEN phone ELSE NULL END');
+                ->virtualAs("CASE WHEN deleted_at IS NULL THEN ({$normalizedPhoneSql}) ELSE NULL END");
         });
-
 
         Schema::table('customers', function (Blueprint $table): void {
             $table->unique(['tenant_id', 'phone_unique'], 'customers_tenant_phone_unique');
@@ -42,5 +44,29 @@ return new class extends Migration
             $table->dropUnique('customers_tenant_phone_unique');
             $table->dropColumn('phone_unique');
         });
+    }
+
+    /**
+     * Keep the database key aligned with Customer::normalizePhone() for
+     * common phone formatting characters and Indonesian 0/0062 prefixes.
+     */
+    private function normalizedPhoneSql(): string
+    {
+        $phone = 'phone';
+
+        foreach ([' ', '-', '(', ')', '+', '.', '/'] as $character) {
+            $phone = "REPLACE({$phone}, '{$character}', '')";
+        }
+
+        $prefix = DB::connection()->getDriverName() === 'mysql'
+            || DB::connection()->getDriverName() === 'mariadb'
+            ? "CONCAT('62', SUBSTRING({$phone}, 2))"
+            : "'62' || SUBSTRING({$phone}, 2)";
+
+        return "CASE
+            WHEN {$phone} LIKE '0062%' THEN SUBSTRING({$phone}, 3)
+            WHEN {$phone} LIKE '0%' THEN {$prefix}
+            ELSE {$phone}
+        END";
     }
 };
