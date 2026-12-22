@@ -45,9 +45,7 @@ class CustomerOrderTrackingController extends Controller
                 ->latest('id')
                 ->first();
 
-            if ($candidate !== null
-                && (float) $candidate->amount > 0
-                && (float) $candidate->amount <= (float) $order->balanceDue()) {
+            if ($candidate !== null) {
                 try {
                     $refreshedStatus = $payments->refreshPublicStatus($candidate);
                     $candidate->refresh();
