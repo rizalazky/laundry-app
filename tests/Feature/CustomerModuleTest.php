@@ -9,9 +9,15 @@ use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Filament\App\Resources\Customers\Pages\CreateCustomer;
+use App\Filament\App\Resources\Customers\Pages\EditCustomer;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class CustomerModuleTest extends TestCase
@@ -257,6 +263,146 @@ class CustomerModuleTest extends TestCase
             ->assertOk()
             ->assertSee('INV-ASSIGNED-001')
             ->assertDontSee('INV-UNASSIGNED-001');
+    }
+
+    public function test_customer_phone_uniqueness_is_normalized_and_scoped_to_tenant(): void
+    {
+        $tenant = $this->createTenant('laundry-phone-unique');
+        $otherTenant = $this->createTenant('laundry-phone-other-tenant');
+
+        $existing = $this->createCustomer($tenant, 'Existing Phone', '0812-3456-7890');
+
+        $this->assertSame('6281234567890', $existing->phone);
+        $this->assertSame('6281234567890', Customer::normalizePhone('+62 812 3456 7890'));
+        $this->assertSame('6281234567890', Customer::normalizePhone('0062 812 3456 7890'));
+
+        try {
+            $this->createCustomer($tenant, 'Duplicate Phone', '+62 (812) 3456-7890');
+            $this->fail('A duplicate normalized phone number must be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('phone', $exception->errors());
+        }
+
+        $otherTenantCustomer = $this->createCustomer($otherTenant, 'Same Phone Other Tenant', '6281234567890');
+
+        $this->assertNotSame($existing->id, $otherTenantCustomer->id);
+        $this->assertSame($existing->phone, $otherTenantCustomer->phone);
+    }
+
+    public function test_customer_phone_update_ignores_current_record_but_rejects_another_customer_phone(): void
+    {
+        $tenant = $this->createTenant('laundry-phone-update');
+        $first = $this->createCustomer($tenant, 'First Customer', '0812-1111-2222');
+        $second = $this->createCustomer($tenant, 'Second Customer', '0813-3333-4444');
+
+        $first->update(['phone' => '+62 812 1111 2222']);
+
+        $this->assertSame('6281211112222', $first->fresh()->phone);
+
+        try {
+            $second->update(['phone' => '0812-1111-2222']);
+            $this->fail('An update to another customer phone must be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('phone', $exception->errors());
+        }
+
+        $this->assertSame('6281333334444', $second->fresh()->phone);
+    }
+
+    public function test_filament_v5_customer_create_form_rejects_a_duplicate_phone_in_another_format(): void
+    {
+        $tenant = $this->createTenant('laundry-filament-phone');
+        $branch = $this->createBranch($tenant, 'PUSAT');
+        $manager = $this->createUser($tenant, 'branch_manager');
+        $manager->branches()->attach($branch);
+        $this->grantPermission($tenant, 'branch_manager', 'customers.view');
+        $this->grantPermission($tenant, 'branch_manager', 'customers.manage');
+
+        $this->createCustomer($tenant, 'Existing Customer', '0812-9876-5432');
+
+        Filament::setCurrentPanel('app');
+        $this->actingAs($manager);
+        Filament::setTenant($branch);
+        Filament::bootCurrentPanel();
+
+        Livewire::test(CreateCustomer::class)
+            ->fillForm([
+                'name' => 'Duplicate Customer',
+                'phone' => '+62 812 9876 5432',
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['phone']);
+
+        $this->assertDatabaseMissing('customers', [
+            'tenant_id' => $tenant->id,
+            'name' => 'Duplicate Customer',
+        ]);
+    }
+
+    public function test_filament_v5_customer_edit_form_allows_the_existing_phone_but_rejects_a_duplicate(): void
+    {
+        $tenant = $this->createTenant('laundry-filament-edit-phone');
+        $branch = $this->createBranch($tenant, 'PUSAT');
+        $manager = $this->createUser($tenant, 'branch_manager');
+        $manager->branches()->attach($branch);
+        $this->grantPermission($tenant, 'branch_manager', 'customers.view');
+        $this->grantPermission($tenant, 'branch_manager', 'customers.manage');
+
+        $first = $this->createCustomer($tenant, 'First Customer', '0812-1111-2222');
+        $second = $this->createCustomer($tenant, 'Second Customer', '0813-3333-4444');
+
+        Filament::setCurrentPanel('app');
+        $this->actingAs($manager);
+        Filament::setTenant($branch);
+        Filament::bootCurrentPanel();
+
+        Livewire::test(EditCustomer::class, ['record' => $first->getRouteKey()])
+            ->fillForm([
+                'name' => 'First Customer Updated',
+                'phone' => '+62 812 1111 2222',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        Livewire::test(EditCustomer::class, ['record' => $second->getRouteKey()])
+            ->fillForm([
+                'name' => 'Second Customer',
+                'phone' => '0812-1111-2222',
+            ])
+            ->call('save')
+            ->assertHasFormErrors(['phone']);
+
+        $this->assertSame('6281333334444', $second->fresh()->phone);
+    }
+
+    public function test_database_unique_index_blocks_duplicate_phone_writes_that_bypass_eloquent(): void
+    {
+        $tenant = $this->createTenant('laundry-phone-db-constraint');
+
+        $this->createCustomer($tenant, 'Existing Customer', '0812-5555-6666');
+
+        foreach ([
+            "0812\t5555-6666",
+            "0812\u{00A0}5555-6666",
+        ] as $index => $phone) {
+            try {
+                DB::table('customers')->insert([
+                    'tenant_id' => $tenant->id,
+                    'name' => 'Direct Database Duplicate '.$index,
+                    'phone' => $phone,
+                    'email' => null,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+
+                $this->fail('The database unique index must reject duplicate active phone numbers.');
+            } catch (QueryException) {
+                $this->assertDatabaseMissing('customers', [
+                    'tenant_id' => $tenant->id,
+                    'name' => 'Direct Database Duplicate '.$index,
+                ]);
+            }
+        }
     }
 
 }

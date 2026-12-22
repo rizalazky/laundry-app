@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\Customers\Schemas;
 
 use App\Models\Customer;
+use Closure;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
@@ -33,12 +34,27 @@ class CustomerForm
                             ->live(onBlur: true)
                             ->afterStateUpdated(fn ($set, ?string $state) => $set('phone', Customer::normalizePhone($state)))
                             ->dehydrateStateUsing(fn (?string $state): ?string => Customer::normalizePhone($state))
-                            ->unique(
-                                ignoreRecord: true,
-                                modifyRuleUsing: fn (Unique $rule): Unique => $rule
-                                    ->where('tenant_id', $tenantId)
-                                    ->whereNull('deleted_at'),
-                            ),
+                            ->rules(function (?Customer $record) use ($tenantId): array {
+                                return [
+                                    function (string $attribute, mixed $value, Closure $fail) use ($tenantId, $record): void {
+                                        $normalizedPhone = Customer::normalizePhone(is_string($value) ? $value : null);
+
+                                        if ($normalizedPhone === null) {
+                                            return;
+                                        }
+
+                                        $duplicateExists = Customer::query()
+                                            ->where('tenant_id', $tenantId)
+                                            ->where('phone', $normalizedPhone)
+                                            ->when($record !== null, fn ($query) => $query->whereKeyNot($record->getKey()))
+                                            ->exists();
+
+                                        if ($duplicateExists) {
+                                            $fail('Nomor telepon / WhatsApp sudah digunakan oleh pelanggan lain.');
+                                        }
+                                    },
+                                ];
+                            }),
 
                         TextInput::make('email')
                             ->label('Email')
