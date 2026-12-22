@@ -426,11 +426,19 @@ class CustomerOrderTrackingTest extends TestCase
             ->where('tenant_id', $tenant->id)
             ->where('code', 'midtrans')
             ->update([
+                'category' => 'gateway',
+                'processing_type' => 'gateway',
                 'is_active' => true,
                 'available_to_all_branches' => true,
             ]);
 
-        TenantPaymentGatewayConfiguration::query()->create([
+        $method = TenantPaymentMethod::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', 'midtrans')
+            ->firstOrFail();
+
+        $configuration = TenantPaymentGatewayConfiguration::query()->create([
             'tenant_id' => $tenant->id,
             'provider' => 'midtrans',
             'environment' => 'sandbox',
@@ -438,6 +446,12 @@ class CustomerOrderTrackingTest extends TestCase
             'signature_secret_key' => 'sandbox-signature-secret',
             'is_active' => true,
         ]);
+
+        $this->assertSame('gateway', $method->fresh()->category?->value);
+        $this->assertSame('gateway', $method->fresh()->processing_type);
+        $this->assertTrue($method->fresh()->isAvailableAt($branch->fresh()));
+        $this->assertTrue($configuration->fresh()->isConfigured());
+        $this->assertSame('10000.00', $order->balanceDue());
 
         return [$order, $tenant];
     }
