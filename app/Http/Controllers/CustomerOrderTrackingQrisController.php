@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\TenantPaymentGatewayConfiguration;
@@ -22,7 +23,12 @@ class CustomerOrderTrackingQrisController extends Controller
         $order = $this->findTrackableOrder($token);
 
         abort_unless($order !== null && $order->tenant?->is_active, 404);
-        abort_if($order->payment_status?->value === 'paid' || (float) $order->balanceDue() <= 0, 404);
+        abort_if(
+            $order->status === OrderStatus::Cancelled
+                || $order->payment_status?->value === 'paid'
+                || (float) $order->balanceDue() <= 0,
+            404,
+        );
 
         $attempt = OrderGatewayPaymentAttempt::query()
             ->withoutGlobalScope('tenant')
