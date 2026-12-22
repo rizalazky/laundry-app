@@ -128,9 +128,8 @@ class CustomerOrderTrackingController extends Controller
     {
         try {
             $balance = BigDecimal::of((string) $order->balanceDue());
-            $balance->toScale(0, RoundingMode::UNNECESSARY);
-
-            return $balance->isGreaterThan(0);
+            return $balance->isGreaterThan(0)
+                && $balance->isEqualTo($balance->toScale(0, RoundingMode::DOWN));
         } catch (\Throwable) {
             return false;
         }
