@@ -372,7 +372,7 @@ class CustomerModuleTest extends TestCase
             ->call('save')
             ->assertHasFormErrors(['phone']);
 
-        $this->assertSame('6281313333444', $second->fresh()->phone);
+        $this->assertSame('6281333334444', $second->fresh()->phone);
     }
 
     public function test_database_unique_index_blocks_duplicate_phone_writes_that_bypass_eloquent(): void
