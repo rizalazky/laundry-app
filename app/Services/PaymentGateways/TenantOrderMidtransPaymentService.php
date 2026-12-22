@@ -34,7 +34,46 @@ class TenantOrderMidtransPaymentService
     /** @return array{attempt: OrderGatewayPaymentAttempt} */
     public function start(Order $order, TenantPaymentMethod $method, User $user, string|int|float|null $requestedAmount = null): array
     {
-        $order = $this->authorization->authorizeOrder($user, $order, ['tenant_owner', 'branch_manager', 'cashier']);
+        return $this->startPayment($order, $method, $user, $requestedAmount);
+    }
+
+    /**
+     * Start the tenant's QRIS payment from a customer tracking link.
+     * The caller must resolve and validate the unguessable tracking token first.
+     *
+     * @return array{attempt: OrderGatewayPaymentAttempt}
+     */
+    public function startForPublicTracking(Order $order): array
+    {
+        $method = TenantPaymentMethod::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $order->tenant_id)
+            ->where('code', 'midtrans')
+            ->first();
+
+        if ($method === null) {
+            throw new RuntimeException('Pembayaran QRIS belum tersedia untuk laundry ini.');
+        }
+
+        return $this->startPayment($order, $method, null);
+    }
+
+    /** @return array{attempt: OrderGatewayPaymentAttempt} */
+    private function startPayment(
+        Order $order,
+        TenantPaymentMethod $method,
+        ?User $user,
+        string|int|float|null $requestedAmount = null,
+    ): array {
+        if ($user !== null) {
+            $order = $this->authorization->authorizeOrder($user, $order, ['tenant_owner', 'branch_manager', 'cashier']);
+        } else {
+            $order = Order::query()
+                ->withoutGlobalScope('tenant')
+                ->where('tenant_id', $order->tenant_id)
+                ->whereKey($order->getKey())
+                ->firstOrFail();
+        }
         if ((int) $method->tenant_id !== (int) $order->tenant_id) {
             throw new RuntimeException('Metode pembayaran tidak termasuk tenant order ini.');
         }
