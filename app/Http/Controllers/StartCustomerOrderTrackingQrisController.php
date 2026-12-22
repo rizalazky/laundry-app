@@ -1,14 +1,13 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Enums\\OrderStatus;
-use App\\Models\\Order;
-use App\\Models\\OrderGatewayPaymentAttempt;
-use App\\Models\\TenantPaymentGatewayConfiguration;
-use App\\Services\\PaymentGateways\\TenantOrderMidtransPaymentService;
-use Illuminate\\Http\\RedirectResponse;
-use Illuminate\\Support\\Facades\\Log;
+use App\Enums\OrderStatus;
+use App\Models\Order;
+use App\Models\OrderGatewayPaymentAttempt;
+use App\Models\TenantPaymentGatewayConfiguration;
+use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
+use Illuminate\Http\RedirectResponse;
 use RuntimeException;
 
 class StartCustomerOrderTrackingQrisController extends Controller
@@ -44,7 +43,7 @@ class StartCustomerOrderTrackingQrisController extends Controller
                 $payments->refreshPublicStatus($activeAttempt);
                 $activeAttempt->refresh();
                 $order->refresh();
-            } catch (\\Throwable $exception) {
+            } catch (\Throwable $exception) {
                 report($exception);
 
                 return redirect()
