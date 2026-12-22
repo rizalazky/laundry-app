@@ -33,6 +33,7 @@ class CustomerOrderTrackingController extends Controller
         abort_unless($order !== null && $order->tenant?->is_active, 404);
 
         $qrisAttempt = null;
+        $hasUnresolvedQrisAttempt = false;
 
         if ($order->payment_status?->value !== 'paid' && (float) $order->balanceDue() > 0) {
             $candidate = OrderGatewayPaymentAttempt::query()
@@ -40,7 +41,7 @@ class CustomerOrderTrackingController extends Controller
                 ->where('tenant_id', $order->tenant_id)
                 ->where('order_id', $order->getKey())
                 ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
-                ->where('status', OrderGatewayPaymentAttempt::STATUS_PENDING)
+                ->whereIn('status', [\n                    OrderGatewayPaymentAttempt::STATUS_CREATING,\n                    OrderGatewayPaymentAttempt::STATUS_PENDING,\n                ])
                 ->latest('id')
                 ->first();
 
@@ -54,11 +55,17 @@ class CustomerOrderTrackingController extends Controller
 
                     if ($refreshedStatus === OrderGatewayPaymentAttempt::STATUS_PENDING
                         && $candidate->status === OrderGatewayPaymentAttempt::STATUS_PENDING
+                        && filled($candidate->provider_transaction_id)
                         && ($candidate->expires_at === null || $candidate->expires_at->isFuture())
                         && $order->payment_status?->value !== 'paid'
                         && (float) $order->balanceDue() > 0
                         && (float) $candidate->amount <= (float) $order->balanceDue()) {
                         $qrisAttempt = $candidate;
+                    } elseif (in_array($candidate->status, [
+                        OrderGatewayPaymentAttempt::STATUS_CREATING,
+                        OrderGatewayPaymentAttempt::STATUS_PENDING,
+                    ], true)) {
+                        $hasUnresolvedQrisAttempt = true;
                     }
                 } catch (\Throwable $exception) {
                     report($exception);
@@ -81,6 +88,7 @@ class CustomerOrderTrackingController extends Controller
             ->first();
 
         $canPayWithQris = $qrisAttempt === null
+            && ! $hasUnresolvedQrisAttempt
             && $order->payment_status?->value !== 'paid'
             && (float) $order->balanceDue() > 0
             && $qrisMethod !== null
