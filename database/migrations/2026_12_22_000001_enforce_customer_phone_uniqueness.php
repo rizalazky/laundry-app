@@ -56,7 +56,7 @@ return new class extends Migration
         $driver = DB::connection()->getDriverName();
         $phone = in_array($driver, ['mysql', 'mariadb'], true)
             ? "REGEXP_REPLACE(phone, '[^0-9]', '')"
-            : "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '(', ''), ')', ''), '+', ''), '.', ''), '/', '')";
+            : "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '(', ''), ')', ''), '+', ''), '.', ''), '/', ''), CHAR(9), ''), CHAR(10), ''), CHAR(13), '')";
 
         $prefix = in_array($driver, ['mysql', 'mariadb'], true)
             ? "CONCAT('62', SUBSTRING({$phone}, 2))"
