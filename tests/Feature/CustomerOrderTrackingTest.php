@@ -425,7 +425,10 @@ class CustomerOrderTrackingTest extends TestCase
             ->withoutGlobalScope('tenant')
             ->where('tenant_id', $tenant->id)
             ->where('code', 'midtrans')
-            ->update(['is_active' => true]);
+            ->update([
+                'is_active' => true,
+                'available_to_all_branches' => true,
+            ]);
 
         TenantPaymentGatewayConfiguration::query()->create([
             'tenant_id' => $tenant->id,
