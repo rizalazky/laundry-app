@@ -45,7 +45,6 @@ class CustomerOrderTrackingController extends Controller
                 ->first();
 
             if ($candidate !== null
-                && ($candidate->expires_at === null || $candidate->expires_at->isFuture())
                 && (float) $candidate->amount > 0
                 && (float) $candidate->amount <= (float) $order->balanceDue()) {
                 try {
