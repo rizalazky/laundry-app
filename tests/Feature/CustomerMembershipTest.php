@@ -24,6 +24,20 @@ class CustomerMembershipTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Carbon::setTestNow(Carbon::parse('2026-11-23 09:00:00'));
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
+
     public function test_membership_activation_records_duration_actor_and_authorized_outlet(): void
     {
         $tenant = $this->createTenant('membership-owner');
