@@ -93,8 +93,23 @@
                 <p class="muted" style="margin-bottom: 0;">Gunakan aplikasi pembayaran yang mendukung QRIS. QRIS hanya berlaku selama transaksi masih aktif.</p>
             </div>
         @else
-            @if ((float) $order->balanceDue() > 0)
-                <p class="muted" style="margin-top: 18px; margin-bottom: 0;">Masih ada tagihan yang perlu dibayar. Silakan hubungi kasir untuk mendapatkan QRIS pembayaran.</p>
+            @if (session('qris_error'))
+                <p role="alert" style="margin-top: 18px; color: #b91c1c;">{{ session('qris_error') }}</p>
+            @endif
+            @if (($canPayWithQris ?? false) && (float) $order->balanceDue() > 0)
+                <div class="qris-wrap" style="margin-top: 20px;">
+                    <strong>Bayar dengan QRIS</strong>
+                    <div class="amount">Rp {{ \App\Support\MoneyFormatter::format(max(0, (float) $order->balanceDue())) }}</div>
+                    <p class="muted">QRIS akan dibuat setelah Anda menekan tombol di bawah.</p>
+                    <form method="POST" action="{{ route('customer.orders.track.qris.start', ['token' => request()->route('token')]) }}">
+                        @csrf
+                        <button type="submit" style="width: 100%; border: 0; border-radius: 10px; padding: 14px 18px; background: #2563eb; color: #fff; font: inherit; font-weight: 700; cursor: pointer;">
+                            Bayar dengan QRIS
+                        </button>
+                    </form>
+                </div>
+            @elseif ((float) $order->balanceDue() > 0)
+                <p class="muted" style="margin-top: 18px; margin-bottom: 0;">Pembayaran QRIS belum tersedia saat ini. Silakan hubungi kasir laundry.</p>
             @endif
         @endif
     </section>

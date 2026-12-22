@@ -11,11 +11,16 @@ use App\Models\Branch;
 use App\Models\CourierTask;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\Payment;
 use App\Models\Service;
 use App\Models\Tenant;
+use App\Models\TenantPaymentGatewayConfiguration;
+use App\Models\TenantPaymentMethod;
+use App\Services\EnsureTenantPaymentMethods;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class CustomerOrderTrackingTest extends TestCase
@@ -234,4 +239,293 @@ class CustomerOrderTrackingTest extends TestCase
             ->assertOk()
             ->assertSee(route('customer.orders.track', ['token' => $first->tracking_token]), false);
     }
+
+    public function test_tracking_page_shows_qris_button_without_creating_a_payment_attempt(): void
+    {
+        [$order] = $this->orderWithPublicQrisEnabled();
+
+        Http::fake();
+
+        $this->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee('Bayar dengan QRIS')
+            ->assertDontSee('Scan QRIS')
+            ->assertDontSee('Transfer Bank');
+
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_customer_creates_qris_only_after_pressing_the_pay_button(): void
+    {
+        [$order] = $this->orderWithPublicQrisEnabled();
+        $amount = (int) round((float) $order->balanceDue());
+
+        Http::fake(function (\Illuminate\Http\Client\Request $request) use ($amount) {
+            if ($request->method() === 'POST') {
+                return Http::response([
+                    'status_code' => '201',
+                    'transaction_id' => 'customer-qris-transaction',
+                    'order_id' => $request['transaction_details']['order_id'],
+                    'gross_amount' => number_format($amount, 2, '.', ''),
+                    'currency' => 'IDR',
+                    'payment_type' => 'qris',
+                    'transaction_status' => 'pending',
+                    'qr_string' => '000201010212CUSTOMERTRACKING',
+                    'acquirer' => 'gopay',
+                ], 201);
+            }
+
+            $segments = explode('/', trim((string) parse_url($request->url(), PHP_URL_PATH), '/'));
+            $providerReference = $segments[count($segments) - 2];
+
+            return Http::response([
+                'order_id' => $providerReference,
+                'transaction_id' => 'customer-qris-transaction',
+                'gross_amount' => number_format($amount, 2, '.', ''),
+                'currency' => 'IDR',
+                'payment_type' => 'qris',
+                'transaction_status' => 'pending',
+            ]);
+        });
+
+        $this->post(route('customer.orders.track.qris.start', ['token' => $order->tracking_token]))
+            ->assertRedirect(route('customer.orders.track', ['token' => $order->tracking_token]));
+
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
+        $attempt = \App\Models\OrderGatewayPaymentAttempt::query()->firstOrFail();
+        $this->assertSame('pending', $attempt->status);
+        $this->assertSame('qris', $attempt->payment_type);
+        $this->assertSame('customer-qris-transaction', $attempt->provider_transaction_id);
+
+        // A repeated click reconciles and reuses the active attempt instead of charging again.
+        $this->post(route('customer.orders.track.qris.start', ['token' => $order->tracking_token]))
+            ->assertRedirect(route('customer.orders.track', ['token' => $order->tracking_token]));
+
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
+        Http::assertSentCount(2); // One charge request and one status lookup.
+
+        Http::assertSent(fn (\Illuminate\Http\Client\Request $request): bool => $request->method() === 'POST'
+            && $request->url() === 'https://api.sandbox.midtrans.com/v2/charge'
+            && $request['payment_type'] === 'qris'
+            && (int) $request['transaction_details']['gross_amount'] === $amount);
+    }
+
+    public function test_tracking_page_does_not_offer_qris_for_fractional_idr_balance(): void
+    {
+        [$order] = $this->orderWithPublicQrisEnabled('10000.50');
+
+        Http::fake();
+
+        $this->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertDontSee('Bayar dengan QRIS')
+            ->assertSee('Pembayaran QRIS belum tersedia saat ini');
+
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 0);
+        Http::assertNothingSent();
+    }
+
+    public function test_legacy_failed_qris_attempt_is_reconciled_before_customer_can_retry(): void
+    {
+        [$order, $tenant] = $this->orderWithPublicQrisEnabled();
+        $method = TenantPaymentMethod::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', 'midtrans')
+            ->firstOrFail();
+
+        $attempt = OrderGatewayPaymentAttempt::query()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $order->branch_id,
+            'order_id' => $order->getKey(),
+            'payment_method_id' => $method->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'provider_reference' => 'legacy-qris-'.\Illuminate\Support\Str::ulid(),
+            'provider_transaction_id' => 'legacy-midtrans-transaction',
+            'amount' => $order->balanceDue(),
+            'currency' => 'IDR',
+            'status' => OrderGatewayPaymentAttempt::STATUS_FAILED,
+            'payment_type' => 'qris',
+            'expires_at' => now()->addMinutes(10),
+            'failure_reason' => 'QRIS transaction creation failed.',
+        ]);
+
+        Http::fake([
+            '*' => Http::response([
+                'order_id' => $attempt->provider_reference,
+                'transaction_id' => 'legacy-midtrans-transaction',
+                'gross_amount' => number_format((float) $attempt->amount, 2, '.', ''),
+                'currency' => 'IDR',
+                'payment_type' => 'qris',
+                'transaction_status' => 'pending',
+                'expiry_time' => now()->addMinutes(10)->toIso8601String(),
+            ]),
+        ]);
+
+        $trackingUrl = route('customer.orders.track', ['token' => $order->tracking_token]);
+        $this->get($trackingUrl)
+            ->assertOk()
+            ->assertSee('Scan QRIS untuk membayar');
+
+        $this->assertDatabaseHas('order_gateway_payment_attempts', [
+            'id' => $attempt->getKey(),
+            'status' => OrderGatewayPaymentAttempt::STATUS_PENDING,
+        ]);
+
+        $this->post(route('customer.orders.track.qris.start', ['token' => $order->tracking_token]))
+            ->assertRedirect($trackingUrl);
+
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
+        Http::assertSentCount(2); // One status lookup on page load and one on the retry click.
+        Http::assertNotSent(fn (\Illuminate\Http\Client\Request $request): bool => $request->method() === 'POST');
+    }
+
+    public function test_midtrans_connection_failure_does_not_return_a_server_error_to_customer(): void
+    {
+        [$order] = $this->orderWithPublicQrisEnabled();
+
+        Http::fake(function () {
+            throw new \Illuminate\Http\Client\ConnectionException('Midtrans connection timed out.');
+        });
+
+        $this->post(route('customer.orders.track.qris.start', ['token' => $order->tracking_token]))
+            ->assertRedirect(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertSessionHas('qris_error');
+
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
+        $this->assertDatabaseHas('order_gateway_payment_attempts', [
+            'order_id' => $order->getKey(),
+            'status' => OrderGatewayPaymentAttempt::STATUS_CREATING,
+        ]);
+    }
+
+    /**
+     * @return array{Order, Tenant}
+     */
+    private function orderWithPublicQrisEnabled(string $servicePrice = '10000'): array
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+        $service = Service::factory()->for($tenant)->create(['price' => $servicePrice]);
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $order = app(CreateOrder::class)->handle(
+            branch: $branch,
+            user: $owner,
+            customerId: $customer->id,
+            items: [['service_id' => $service->id, 'quantity' => 1]],
+        );
+
+        app(EnsureTenantPaymentMethods::class)->handle($tenant);
+
+        TenantPaymentMethod::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', 'midtrans')
+            ->update([
+                'category' => 'gateway',
+                'processing_type' => 'gateway',
+                'is_active' => true,
+                'available_to_all_branches' => true,
+            ]);
+
+        $method = TenantPaymentMethod::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', 'midtrans')
+            ->firstOrFail();
+
+        $configuration = TenantPaymentGatewayConfiguration::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'server_key' => 'sandbox-server-secret',
+            'signature_secret_key' => 'sandbox-signature-secret',
+            'is_active' => true,
+        ]);
+
+        $freshMethod = $method->fresh();
+        $freshBranch = $branch->fresh();
+        $freshOrder = $order->fresh();
+        $freshTenant = $tenant->fresh();
+
+        $this->assertSame('gateway', $freshMethod->category?->value);
+        $this->assertSame('gateway', $freshMethod->processing_type);
+        $this->assertTrue($freshMethod->is_active);
+        $this->assertTrue($freshMethod->isAvailableAt($freshBranch));
+        $this->assertTrue($freshBranch->is_active);
+        $this->assertFalse($freshBranch->is_workshop);
+        $this->assertTrue($freshTenant->is_active);
+        $this->assertSame('received', $freshOrder->status?->value);
+        $this->assertSame('unpaid', $freshOrder->payment_status?->value);
+        $this->assertTrue($configuration->fresh()->is_active);
+        $this->assertTrue($configuration->fresh()->isConfigured());
+        $this->assertSame(number_format((float) $servicePrice, 2, '.', ''), $freshOrder->balanceDue());
+
+        return [$order, $tenant];
+    }
+
+
+    public function test_customer_can_start_a_new_qris_only_after_midtrans_confirms_the_previous_attempt_expired(): void
+    {
+        [$order] = $this->orderWithPublicQrisEnabled();
+        $amount = (int) round((float) $order->balanceDue());
+        $chargeCount = 0;
+
+        Http::fake(function (\Illuminate\Http\Client\Request $request) use ($amount, &$chargeCount) {
+            if ($request->method() === 'POST') {
+                $chargeCount++;
+
+                return Http::response([
+                    'status_code' => '201',
+                    'transaction_id' => 'customer-qris-transaction-'.$chargeCount,
+                    'order_id' => $request['transaction_details']['order_id'],
+                    'gross_amount' => number_format($amount, 2, '.', ''),
+                    'currency' => 'IDR',
+                    'payment_type' => 'qris',
+                    'transaction_status' => 'pending',
+                    'qr_string' => '000201010212CUSTOMERTRACKING',
+                    'acquirer' => 'gopay',
+                ], 201);
+            }
+
+            $segments = explode('/', trim((string) parse_url($request->url(), PHP_URL_PATH), '/'));
+            $providerReference = $segments[count($segments) - 2];
+
+            return Http::response([
+                'order_id' => $providerReference,
+                'transaction_id' => 'customer-qris-transaction-1',
+                'gross_amount' => number_format($amount, 2, '.', ''),
+                'currency' => 'IDR',
+                'payment_type' => 'qris',
+                'transaction_status' => 'expire',
+                'expiry_time' => now()->subMinute()->toIso8601String(),
+            ]);
+        });
+
+        $trackingUrl = route('customer.orders.track', ['token' => $order->tracking_token]);
+        $startUrl = route('customer.orders.track.qris.start', ['token' => $order->tracking_token]);
+
+        $this->post($startUrl)->assertRedirect($trackingUrl);
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
+
+        // The next attempt is allowed only after the provider reports "expire".
+        $this->post($startUrl)->assertRedirect($trackingUrl);
+
+        $attempts = \App\Models\OrderGatewayPaymentAttempt::query()
+            ->withoutGlobalScope('tenant')
+            ->where('order_id', $order->getKey())
+            ->orderBy('id')
+            ->get();
+
+        $this->assertCount(2, $attempts);
+        $this->assertSame('expired', $attempts[0]->status);
+        $this->assertTrue($attempts[0]->expires_at->isPast());
+        $this->assertSame('pending', $attempts[1]->status);
+        $this->assertSame(2, $chargeCount);
+    }
+
 }

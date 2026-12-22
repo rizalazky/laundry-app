@@ -18,6 +18,7 @@ use App\Models\TenantPaymentMethod;
 use App\Models\User;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Illuminate\Support\Str;
@@ -34,7 +35,46 @@ class TenantOrderMidtransPaymentService
     /** @return array{attempt: OrderGatewayPaymentAttempt} */
     public function start(Order $order, TenantPaymentMethod $method, User $user, string|int|float|null $requestedAmount = null): array
     {
-        $order = $this->authorization->authorizeOrder($user, $order, ['tenant_owner', 'branch_manager', 'cashier']);
+        return $this->startPayment($order, $method, $user, $requestedAmount);
+    }
+
+    /**
+     * Start the tenant's QRIS payment from a customer tracking link.
+     * The caller must resolve and validate the unguessable tracking token first.
+     *
+     * @return array{attempt: OrderGatewayPaymentAttempt}
+     */
+    public function startForPublicTracking(Order $order): array
+    {
+        $method = TenantPaymentMethod::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $order->tenant_id)
+            ->where('code', 'midtrans')
+            ->first();
+
+        if ($method === null) {
+            throw new RuntimeException('Pembayaran QRIS belum tersedia untuk laundry ini.');
+        }
+
+        return $this->startPayment($order, $method, null);
+    }
+
+    /** @return array{attempt: OrderGatewayPaymentAttempt} */
+    private function startPayment(
+        Order $order,
+        TenantPaymentMethod $method,
+        ?User $user,
+        string|int|float|null $requestedAmount = null,
+    ): array {
+        if ($user !== null) {
+            $order = $this->authorization->authorizeOrder($user, $order, ['tenant_owner', 'branch_manager', 'cashier']);
+        } else {
+            $order = Order::query()
+                ->withoutGlobalScope('tenant')
+                ->where('tenant_id', $order->tenant_id)
+                ->whereKey($order->getKey())
+                ->firstOrFail();
+        }
         if ((int) $method->tenant_id !== (int) $order->tenant_id) {
             throw new RuntimeException('Metode pembayaran tidak termasuk tenant order ini.');
         }
@@ -49,6 +89,7 @@ class TenantOrderMidtransPaymentService
             throw new RuntimeException('Metode QRIS Midtrans tidak tersedia di outlet ini.');
         }
         $configuration = TenantPaymentGatewayConfiguration::query()
+            ->withoutGlobalScope('tenant')
             ->where('tenant_id', $order->tenant_id)->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
             ->where('is_active', true)->first();
         if ($configuration === null || ! $configuration->isConfigured()) {
@@ -56,8 +97,7 @@ class TenantOrderMidtransPaymentService
         }
         $providerReference = 'LND-'.$order->tenant_id.'-'.Str::ulid();
         $attempt = DB::transaction(function () use ($order, $method, $configuration, $providerReference, $requestedAmount): OrderGatewayPaymentAttempt {
-            $lockedOrder = Order::query()->withoutGlobalScope('tenant')
-                ->where('tenant_id', $order->tenant_id)->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+            $lockedOrder = Order::query()->withoutGlobalScope('tenant')                ->where('tenant_id', $order->tenant_id)->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
             if ($lockedOrder->status === OrderStatus::Cancelled) {
                 throw new RuntimeException('Order yang dibatalkan tidak dapat dibayar.');
             }
@@ -78,6 +118,7 @@ class TenantOrderMidtransPaymentService
                 }
             }
             $activeAttemptExists = OrderGatewayPaymentAttempt::query()
+                ->withoutGlobalScope('tenant')
                 ->where('tenant_id', $lockedOrder->tenant_id)
                 ->where('order_id', $lockedOrder->getKey())
                 ->where(function ($query): void {
@@ -155,8 +196,7 @@ class TenantOrderMidtransPaymentService
                         ])->save();
 
                         return ['attempt' => $attempt->fresh()];
-                    }
-                }
+                    }                }
             } catch (\Throwable $recoveryException) {
                 report($recoveryException);
             }
@@ -179,10 +219,13 @@ class TenantOrderMidtransPaymentService
      */
     public function refreshPublicStatus(OrderGatewayPaymentAttempt $attempt): string
     {
+        $isLegacyAmbiguousFailure = $attempt->status === OrderGatewayPaymentAttempt::STATUS_FAILED
+            && $attempt->failure_reason === 'QRIS transaction creation failed.';
+
         if (! in_array($attempt->status, [
             OrderGatewayPaymentAttempt::STATUS_CREATING,
             OrderGatewayPaymentAttempt::STATUS_PENDING,
-        ], true)) {
+        ], true) && ! $isLegacyAmbiguousFailure) {
             return $attempt->status;
         }
 
@@ -255,7 +298,6 @@ class TenantOrderMidtransPaymentService
             || (int) $attempt->branch_id !== (int) $order->branch_id) {
             throw new RuntimeException('Payment attempt tidak terhubung ke order yang valid.');
         }
-
         $this->authorization->authorizeOrder(
             $user,
             $order,
@@ -355,8 +397,7 @@ class TenantOrderMidtransPaymentService
         $eventId = hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR));
 
         $safePayload = array_intersect_key($payload, array_flip([
-            'order_id', 'transaction_id', 'transaction_status', 'status_code',
-            'gross_amount', 'currency', 'payment_type', 'fraud_status',
+            'order_id', 'transaction_id', 'transaction_status', 'status_code',            'gross_amount', 'currency', 'payment_type', 'fraud_status',
             'transaction_time', 'settlement_time', 'merchant_id',
         ]));
 
@@ -455,8 +496,7 @@ class TenantOrderMidtransPaymentService
      */
     private function reconcileStatus(
         OrderGatewayPaymentAttempt $attempt,
-        array $providerStatus,
-        string $providerStatusName,
+        array $providerStatus,        string $providerStatusName,
         string $fraudStatus,
     ): string {
         $mappedStatus = match ($providerStatusName) {
@@ -555,13 +595,23 @@ class TenantOrderMidtransPaymentService
                     'failure_reason' => null,
                 ])->save();
 
-                return 'paid';
+                return 'paid';            }
+
+            $expiresAt = $lockedAttempt->expires_at;
+
+            if (filled($providerStatus['expiry_time'] ?? null)) {
+                try {
+                    $expiresAt = Carbon::parse((string) $providerStatus['expiry_time']);
+                } catch (\Throwable) {
+                    // Preserve the last known expiry if Midtrans returns an invalid timestamp.
+                }
             }
 
             $lockedAttempt->forceFill([
                 'status' => $mappedStatus,
                 'provider_transaction_id' => $providerStatus['transaction_id'] ?? $lockedAttempt->provider_transaction_id,
                 'payment_type' => $providerStatus['payment_type'] ?? $lockedAttempt->payment_type,
+                'expires_at' => $expiresAt,
                 'failure_reason' => in_array($mappedStatus, [
                     OrderGatewayPaymentAttempt::STATUS_FAILED,
                     OrderGatewayPaymentAttempt::STATUS_EXPIRED,

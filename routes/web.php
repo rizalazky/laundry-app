@@ -5,12 +5,18 @@ use App\Http\Controllers\Auth\RegisterOwnerController;
 use App\Http\Controllers\Auth\UnifiedTenantLoginController;
 use App\Http\Controllers\CustomerOrderTrackingController;
 use App\Http\Controllers\CustomerOrderTrackingQrisController;
+use App\Http\Controllers\StartCustomerOrderTrackingQrisController;
 use App\Http\Controllers\OrderItemPhotoController;
 use App\Http\Controllers\OrderReceiptController;
 use App\Http\Controllers\OrderPackageLabelController;
 use App\Http\Controllers\TenantQrisCodeController;
 use App\Http\Controllers\TransferPaymentProofController;
 use Illuminate\Support\Facades\Route;
+
+Route::post('/track/{token}/qris', StartCustomerOrderTrackingQrisController::class)
+    ->where('token', '[A-Za-z0-9]{64}')
+    ->middleware('throttle:5,1')
+    ->name('customer.orders.track.qris.start');
 
 Route::get('/track/{token}/qris', CustomerOrderTrackingQrisController::class)
     ->where('token', '[A-Za-z0-9]{64}')

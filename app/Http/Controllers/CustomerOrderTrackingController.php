@@ -2,10 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\TenantPaymentGatewayConfiguration;
+use App\Models\TenantPaymentMethod;
 use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 
 class CustomerOrderTrackingController extends Controller
 {
@@ -32,21 +36,29 @@ class CustomerOrderTrackingController extends Controller
         abort_unless($order !== null && $order->tenant?->is_active, 404);
 
         $qrisAttempt = null;
+        $hasUnresolvedQrisAttempt = false;
 
-        if ($order->payment_status?->value !== 'paid' && (float) $order->balanceDue() > 0) {
+        if ($order->status !== OrderStatus::Cancelled
+            && $order->payment_status?->value !== 'paid'
+            && $this->hasWholeRupiahBalance($order)) {
             $candidate = OrderGatewayPaymentAttempt::query()
                 ->withoutGlobalScope('tenant')
                 ->where('tenant_id', $order->tenant_id)
                 ->where('order_id', $order->getKey())
                 ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
-                ->where('status', OrderGatewayPaymentAttempt::STATUS_PENDING)
+                ->where(function ($query): void {
+                    $query->whereIn('status', [
+                        OrderGatewayPaymentAttempt::STATUS_CREATING,
+                        OrderGatewayPaymentAttempt::STATUS_PENDING,
+                    ])->orWhere(function ($legacyQuery): void {
+                        $legacyQuery->where('status', OrderGatewayPaymentAttempt::STATUS_FAILED)
+                            ->where('failure_reason', 'QRIS transaction creation failed.');
+                    });
+                })
                 ->latest('id')
                 ->first();
 
-            if ($candidate !== null
-                && ($candidate->expires_at === null || $candidate->expires_at->isFuture())
-                && (float) $candidate->amount > 0
-                && (float) $candidate->amount <= (float) $order->balanceDue()) {
+            if ($candidate !== null) {
                 try {
                     $refreshedStatus = $payments->refreshPublicStatus($candidate);
                     $candidate->refresh();
@@ -54,20 +66,55 @@ class CustomerOrderTrackingController extends Controller
 
                     if ($refreshedStatus === OrderGatewayPaymentAttempt::STATUS_PENDING
                         && $candidate->status === OrderGatewayPaymentAttempt::STATUS_PENDING
+                        && filled($candidate->provider_transaction_id)
                         && ($candidate->expires_at === null || $candidate->expires_at->isFuture())
                         && $order->payment_status?->value !== 'paid'
-                        && (float) $order->balanceDue() > 0
+                        && $this->hasWholeRupiahBalance($order)
                         && (float) $candidate->amount <= (float) $order->balanceDue()) {
                         $qrisAttempt = $candidate;
+                    } elseif (in_array($candidate->status, [
+                        OrderGatewayPaymentAttempt::STATUS_CREATING,
+                        OrderGatewayPaymentAttempt::STATUS_PENDING,
+                    ], true) || ($candidate->status === OrderGatewayPaymentAttempt::STATUS_FAILED
+                        && $candidate->failure_reason === 'QRIS transaction creation failed.')) {
+                        $hasUnresolvedQrisAttempt = true;
                     }
                 } catch (\Throwable $exception) {
                     report($exception);
+                    $hasUnresolvedQrisAttempt = true;
                 }
             }
         }
 
+        $qrisMethod = TenantPaymentMethod::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $order->tenant_id)
+            ->where('code', 'midtrans')
+            ->where('is_active', true)
+            ->first();
+
+        $qrisConfiguration = TenantPaymentGatewayConfiguration::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $order->tenant_id)
+            ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
+            ->where('is_active', true)
+            ->first();
+
+        $canPayWithQris = $qrisAttempt === null
+            && ! $hasUnresolvedQrisAttempt
+            && $order->status !== OrderStatus::Cancelled
+            && $order->payment_status?->value !== 'paid'
+            && $this->hasWholeRupiahBalance($order)
+            && $qrisMethod !== null
+            && $qrisMethod->processing_type === 'gateway'
+            && $qrisMethod->category?->value === 'gateway'
+            && $qrisMethod->isAvailableAt($order->branch)
+            && $qrisConfiguration !== null
+            && $qrisConfiguration->isConfigured();
+
         return response()->view('orders.track', [
             'order' => $order,
+            'canPayWithQris' => $canPayWithQris,
             'qrisAttempt' => $qrisAttempt,
             'qrisImageUrl' => $qrisAttempt !== null
                 ? route('customer.orders.track.qris', ['token' => $token])
@@ -75,5 +122,16 @@ class CustomerOrderTrackingController extends Controller
         ])
             ->header('Cache-Control', 'no-store, private')
             ->header('Referrer-Policy', 'no-referrer');
+    }
+
+    private function hasWholeRupiahBalance(Order $order): bool
+    {
+        try {
+            $balance = BigDecimal::of((string) $order->balanceDue());
+            return $balance->isGreaterThan(0)
+                && $balance->isEqualTo($balance->toScale(0, RoundingMode::Down));
+        } catch (\Throwable) {
+            return false;
+        }
     }
 }
