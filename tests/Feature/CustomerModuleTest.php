@@ -381,22 +381,27 @@ class CustomerModuleTest extends TestCase
 
         $this->createCustomer($tenant, 'Existing Customer', '0812-5555-6666');
 
-        try {
-            DB::table('customers')->insert([
-                'tenant_id' => $tenant->id,
-                'name' => 'Direct Database Duplicate',
-                'phone' => "0812\t5555-6666",
-                'email' => null,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+        foreach ([
+            "0812\t5555-6666",
+            "0812\u{00A0}5555-6666",
+        ] as $index => $phone) {
+            try {
+                DB::table('customers')->insert([
+                    'tenant_id' => $tenant->id,
+                    'name' => 'Direct Database Duplicate '.$index,
+                    'phone' => $phone,
+                    'email' => null,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
 
-            $this->fail('The database unique index must reject duplicate active phone numbers.');
-        } catch (QueryException) {
-            $this->assertDatabaseMissing('customers', [
-                'tenant_id' => $tenant->id,
-                'name' => 'Direct Database Duplicate',
-            ]);
+                $this->fail('The database unique index must reject duplicate active phone numbers.');
+            } catch (QueryException) {
+                $this->assertDatabaseMissing('customers', [
+                    'tenant_id' => $tenant->id,
+                    'name' => 'Direct Database Duplicate '.$index,
+                ]);
+            }
         }
     }
 
