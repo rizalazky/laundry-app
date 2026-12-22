@@ -405,6 +405,7 @@ class CustomerOrderTrackingTest extends TestCase
 
         $this->assertCount(2, $attempts);
         $this->assertSame('expired', $attempts[0]->status);
+        $this->assertTrue($attempts[0]->expires_at->isPast());
         $this->assertSame('pending', $attempts[1]->status);
         $this->assertSame(2, $chargeCount);
     }
