@@ -118,6 +118,7 @@ class TenantOrderMidtransPaymentService
                 }
             }
             $activeAttemptExists = OrderGatewayPaymentAttempt::query()
+                ->withoutGlobalScope('tenant')
                 ->where('tenant_id', $lockedOrder->tenant_id)
                 ->where('order_id', $lockedOrder->getKey())
                 ->where(function ($query): void {
