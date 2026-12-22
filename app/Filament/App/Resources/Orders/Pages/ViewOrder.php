@@ -482,7 +482,7 @@ class ViewOrder extends ViewRecord
 
                         $normalizedAmount = str_contains($state, ',')
                             ? str_replace(',', '.', str_replace('.', '', $state))
-                            : (preg_match('/^\\d{1,3}(?:\\.\\d{3})+$/', $state) === 1
+                            : (preg_match('/^[0-9]{1,3}(?:[.][0-9]{3})+$/', $state) === 1
                                 ? str_replace('.', '', $state)
                                 : $state);
 
