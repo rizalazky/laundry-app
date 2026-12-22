@@ -88,6 +88,7 @@ class TenantOrderMidtransPaymentService
             throw new RuntimeException('Metode QRIS Midtrans tidak tersedia di outlet ini.');
         }
         $configuration = TenantPaymentGatewayConfiguration::query()
+            ->withoutGlobalScope('tenant')
             ->where('tenant_id', $order->tenant_id)->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
             ->where('is_active', true)->first();
         if ($configuration === null || ! $configuration->isConfigured()) {
