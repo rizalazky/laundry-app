@@ -18,6 +18,7 @@ use App\Models\TenantPaymentMethod;
 use App\Models\User;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Illuminate\Support\Str;
@@ -599,10 +600,21 @@ class TenantOrderMidtransPaymentService
                 return 'paid';
             }
 
+            $expiresAt = $lockedAttempt->expires_at;
+
+            if (filled($providerStatus['expiry_time'] ?? null)) {
+                try {
+                    $expiresAt = Carbon::parse((string) $providerStatus['expiry_time']);
+                } catch (\\Throwable) {
+                    // Preserve the last known expiry if Midtrans returns an invalid timestamp.
+                }
+            }
+
             $lockedAttempt->forceFill([
                 'status' => $mappedStatus,
                 'provider_transaction_id' => $providerStatus['transaction_id'] ?? $lockedAttempt->provider_transaction_id,
                 'payment_type' => $providerStatus['payment_type'] ?? $lockedAttempt->payment_type,
+                'expires_at' => $expiresAt,
                 'failure_reason' => in_array($mappedStatus, [
                     OrderGatewayPaymentAttempt::STATUS_FAILED,
                     OrderGatewayPaymentAttempt::STATUS_EXPIRED,
