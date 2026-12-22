@@ -260,7 +260,7 @@ class CustomerOrderTrackingTest extends TestCase
         [$order] = $this->orderWithPublicQrisEnabled();
         $amount = (int) round((float) $order->balanceDue());
 
-        Http::fake(function (\\Illuminate\\Http\\Client\\Request $request) use ($amount) {
+        Http::fake(function (\Illuminate\Http\Client\Request $request) use ($amount) {
             return Http::response([
                 'status_code' => '201',
                 'transaction_id' => 'customer-qris-transaction',
