@@ -48,19 +48,17 @@ return new class extends Migration
     }
 
     /**
-     * Keep the database key aligned with Customer::normalizePhone() for
-     * common phone formatting characters and Indonesian 0/0062 prefixes.
+     * Keep the database key aligned with Customer::normalizePhone() by
+     * stripping every non-digit and normalizing Indonesian 0/0062 prefixes.
      */
     private function normalizedPhoneSql(): string
     {
-        $phone = 'phone';
+        $driver = DB::connection()->getDriverName();
+        $phone = in_array($driver, ['mysql', 'mariadb'], true)
+            ? "REGEXP_REPLACE(phone, '[^0-9]', '')"
+            : "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '(', ''), ')', ''), '+', ''), '.', ''), '/', '')";
 
-        foreach ([' ', '-', '(', ')', '+', '.', '/'] as $character) {
-            $phone = "REPLACE({$phone}, '{$character}', '')";
-        }
-
-        $prefix = DB::connection()->getDriverName() === 'mysql'
-            || DB::connection()->getDriverName() === 'mariadb'
+        $prefix = in_array($driver, ['mysql', 'mariadb'], true)
             ? "CONCAT('62', SUBSTRING({$phone}, 2))"
             : "'62' || SUBSTRING({$phone}, 2)";
 
