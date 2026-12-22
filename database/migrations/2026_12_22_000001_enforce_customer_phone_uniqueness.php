@@ -1,9 +1,9 @@
 <?php
 
-use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\\Database\\Migrations\\Migration;
+use Illuminate\\Database\\Schema\\Blueprint;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Facades\\Schema;
 
 return new class extends Migration
 {
@@ -49,14 +49,20 @@ return new class extends Migration
 
     /**
      * Keep the database key aligned with Customer::normalizePhone() by
-     * stripping every non-digit and normalizing Indonesian 0/0062 prefixes.
+     * stripping non-digits and normalizing Indonesian 0/0062 prefixes.
      */
     private function normalizedPhoneSql(): string
     {
         $driver = DB::connection()->getDriverName();
-        $phone = in_array($driver, ['mysql', 'mariadb'], true)
-            ? "REGEXP_REPLACE(phone, '[^0-9]', '')"
-            : "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '(', ''), ')', ''), '+', ''), '.', ''), '/', ''), CHAR(9), ''), CHAR(10), ''), CHAR(13), '')";
+
+        $phone = match ($driver) {
+            'mysql', 'mariadb' => "REGEXP_REPLACE(phone, '[^0-9]', '')",
+            'pgsql' => "REGEXP_REPLACE(phone, '[^0-9]', '', 'g')",
+            'sqlite' => $this->sqliteDigitsOnlySql(),
+            default => throw new RuntimeException(
+                "Customer phone uniqueness is not supported for database driver [{$driver}].",
+            ),
+        };
 
         $prefix = in_array($driver, ['mysql', 'mariadb'], true)
             ? "CONCAT('62', SUBSTRING({$phone}, 2))"
@@ -68,5 +74,21 @@ return new class extends Migration
             WHEN {$phone} LIKE '0%' THEN {$prefix}
             ELSE {$phone}
         END";
+    }
+
+    /**
+     * SQLite has no built-in REGEXP_REPLACE. Remove every ASCII character
+     * outside 0-9 using deterministic built-in REPLACE/CHAR functions so the
+     * expression remains valid in a generated column.
+     */
+    private function sqliteDigitsOnlySql(): string
+    {
+        $expression = 'phone';
+
+        foreach ([...range(1, 47), ...range(58, 127)] as $code) {
+            $expression = "REPLACE({$expression}, CHAR({$code}), '')";
+        }
+
+        return $expression;
     }
 };
