@@ -97,8 +97,7 @@ class TenantOrderMidtransPaymentService
         }
         $providerReference = 'LND-'.$order->tenant_id.'-'.Str::ulid();
         $attempt = DB::transaction(function () use ($order, $method, $configuration, $providerReference, $requestedAmount): OrderGatewayPaymentAttempt {
-            $lockedOrder = Order::query()->withoutGlobalScope('tenant')
-                ->where('tenant_id', $order->tenant_id)->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
+            $lockedOrder = Order::query()->withoutGlobalScope('tenant')                ->where('tenant_id', $order->tenant_id)->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
             if ($lockedOrder->status === OrderStatus::Cancelled) {
                 throw new RuntimeException('Order yang dibatalkan tidak dapat dibayar.');
             }
@@ -197,8 +196,7 @@ class TenantOrderMidtransPaymentService
                         ])->save();
 
                         return ['attempt' => $attempt->fresh()];
-                    }
-                }
+                    }                }
             } catch (\Throwable $recoveryException) {
                 report($recoveryException);
             }
@@ -221,10 +219,13 @@ class TenantOrderMidtransPaymentService
      */
     public function refreshPublicStatus(OrderGatewayPaymentAttempt $attempt): string
     {
+        $isLegacyAmbiguousFailure = $attempt->status === OrderGatewayPaymentAttempt::STATUS_FAILED
+            && $attempt->failure_reason === 'QRIS transaction creation failed.';
+
         if (! in_array($attempt->status, [
             OrderGatewayPaymentAttempt::STATUS_CREATING,
             OrderGatewayPaymentAttempt::STATUS_PENDING,
-        ], true)) {
+        ], true) && ! $isLegacyAmbiguousFailure) {
             return $attempt->status;
         }
 
@@ -297,7 +298,6 @@ class TenantOrderMidtransPaymentService
             || (int) $attempt->branch_id !== (int) $order->branch_id) {
             throw new RuntimeException('Payment attempt tidak terhubung ke order yang valid.');
         }
-
         $this->authorization->authorizeOrder(
             $user,
             $order,
@@ -397,8 +397,7 @@ class TenantOrderMidtransPaymentService
         $eventId = hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR));
 
         $safePayload = array_intersect_key($payload, array_flip([
-            'order_id', 'transaction_id', 'transaction_status', 'status_code',
-            'gross_amount', 'currency', 'payment_type', 'fraud_status',
+            'order_id', 'transaction_id', 'transaction_status', 'status_code',            'gross_amount', 'currency', 'payment_type', 'fraud_status',
             'transaction_time', 'settlement_time', 'merchant_id',
         ]));
 
@@ -497,8 +496,7 @@ class TenantOrderMidtransPaymentService
      */
     private function reconcileStatus(
         OrderGatewayPaymentAttempt $attempt,
-        array $providerStatus,
-        string $providerStatusName,
+        array $providerStatus,        string $providerStatusName,
         string $fraudStatus,
     ): string {
         $mappedStatus = match ($providerStatusName) {
@@ -597,8 +595,7 @@ class TenantOrderMidtransPaymentService
                     'failure_reason' => null,
                 ])->save();
 
-                return 'paid';
-            }
+                return 'paid';            }
 
             $expiresAt = $lockedAttempt->expires_at;
 
