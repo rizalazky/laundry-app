@@ -9,7 +9,6 @@ use App\Models\TenantPaymentGatewayConfiguration;
 use App\Services\PaymentGateways\MidtransTenantGatewayClient;
 use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use Illuminate\Http\Request;
-use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 class CustomerOrderTrackingQrisController extends Controller
@@ -50,7 +49,7 @@ class CustomerOrderTrackingQrisController extends Controller
 
         try {
             $status = $payments->refreshPublicStatus($attempt);
-        } catch (RuntimeException $exception) {
+        } catch (\Throwable $exception) {
             report($exception);
             abort(404);
         }
