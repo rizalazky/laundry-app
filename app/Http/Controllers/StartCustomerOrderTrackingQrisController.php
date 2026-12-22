@@ -7,8 +7,9 @@ use App\Models\Order;
 use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\TenantPaymentGatewayConfiguration;
 use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Illuminate\Http\RedirectResponse;
-use RuntimeException;
 
 class StartCustomerOrderTrackingQrisController extends Controller
 {
@@ -22,7 +23,7 @@ class StartCustomerOrderTrackingQrisController extends Controller
         abort_if(
             $order->status === OrderStatus::Cancelled
                 || $order->payment_status?->value === 'paid'
-                || (float) $order->balanceDue() <= 0,
+                || ! $this->hasWholeRupiahBalance($order),
             404,
         );
 
@@ -31,10 +32,15 @@ class StartCustomerOrderTrackingQrisController extends Controller
             ->where('tenant_id', $order->tenant_id)
             ->where('order_id', $order->getKey())
             ->where('provider', TenantPaymentGatewayConfiguration::PROVIDER_MIDTRANS)
-            ->whereIn('status', [
-                OrderGatewayPaymentAttempt::STATUS_CREATING,
-                OrderGatewayPaymentAttempt::STATUS_PENDING,
-            ])
+            ->where(function ($query): void {
+                $query->whereIn('status', [
+                    OrderGatewayPaymentAttempt::STATUS_CREATING,
+                    OrderGatewayPaymentAttempt::STATUS_PENDING,
+                ])->orWhere(function ($legacyQuery): void {
+                    $legacyQuery->where('status', OrderGatewayPaymentAttempt::STATUS_FAILED)
+                        ->where('failure_reason', 'QRIS transaction creation failed.');
+                });
+            })
             ->latest('id')
             ->first();
 
@@ -59,11 +65,18 @@ class StartCustomerOrderTrackingQrisController extends Controller
             ], true)) {
                 return redirect()->route('customer.orders.track', ['token' => $token]);
             }
+
+            if ($activeAttempt->status === OrderGatewayPaymentAttempt::STATUS_FAILED
+                && $activeAttempt->failure_reason === 'QRIS transaction creation failed.') {
+                return redirect()
+                    ->route('customer.orders.track', ['token' => $token])
+                    ->with('qris_error', 'Status transaksi QRIS sebelumnya belum dapat dipastikan. Silakan coba lagi beberapa saat atau hubungi kasir.');
+            }
         }
 
         try {
             $payments->startForPublicTracking($order);
-        } catch (RuntimeException $exception) {
+        } catch (\Throwable $exception) {
             report($exception);
 
             return redirect()
@@ -88,5 +101,16 @@ class StartCustomerOrderTrackingQrisController extends Controller
             })
             ->with('tenant')
             ->first();
+    }
+    private function hasWholeRupiahBalance(Order $order): bool
+    {
+        try {
+            $balance = BigDecimal::of((string) $order->balanceDue());
+            $balance->toScale(0, RoundingMode::UNNECESSARY);
+
+            return $balance->isGreaterThan(0);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 }
