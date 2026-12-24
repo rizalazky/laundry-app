@@ -223,7 +223,7 @@ class Fin005PaymentBoundariesTest extends TestCase
             ->assertSchemaStateSet(['amount' => '75.000']);
     }
 
-    public function test_fin_005_filament_5_action_does_not_post_overpayment_when_action_data_bypasses_live_clamping(): void
+    public function test_fin_005_filament_5_action_caps_overlimit_amount_to_outstanding_before_posting(): void
     {
         $order = $this->makeOrder();
 
@@ -238,16 +238,17 @@ class Fin005PaymentBoundariesTest extends TestCase
             ])
             ->assertHasNoFormErrors();
 
-        $this->assertSame(0, Payment::query()->where('order_id', $order->getKey())->count());
-        $this->assertSame(0, Journal::query()
+        $payment = Payment::query()->where('order_id', $order->getKey())->sole();
+        $this->assertSame('100000.00', (string) $payment->amount);
+        $this->assertSame(1, Journal::query()
             ->where('tenant_id', $this->tenant->getKey())
             ->where('reference_type', 'payment')
             ->count());
 
         $order->refresh();
 
-        $this->assertSame('0.00', (string) $order->paid_amount);
-        $this->assertSame('100000.00', $order->balanceDue());
+        $this->assertSame('100000.00', (string) $order->paid_amount);
+        $this->assertSame('0.00', $order->balanceDue());
     }
 
     public function test_fin_005_rejects_overpayment_without_creating_payment_or_payment_journal(): void
