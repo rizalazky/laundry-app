@@ -22,6 +22,10 @@ class EditBranch extends EditRecord
 
     protected function mutateFormDataBeforeSave(array $data): array
     {
+        // The location type is immutable after creation. Preserve the persisted
+        // value instead of relying on a disabled form field being dehydrated.
+        $data['is_workshop'] = (bool) $this->record->is_workshop;
+
         unset($data['workshop_ids']);
 
         return $data;
