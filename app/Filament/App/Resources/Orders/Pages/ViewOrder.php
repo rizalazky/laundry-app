@@ -487,7 +487,7 @@ class ViewOrder extends ViewRecord
                     ->helperText('Sisa tagihan: Rp '.MoneyFormatter::format($record->balanceDue()))
                     ->rule('numeric')
                     ->minValue(0.01)
-                    ->maxValue((float) $this->unreservedPaymentBalance($record))
+                    ->maxValue((float) (string) $this->unreservedPaymentBalance($record))
                     ->live(debounce: 300)
                     ->afterStateUpdated(function (Set $set, ?string $state) use ($record): void {
                         $pendingTransferAmount = TransferPaymentSubmission::query()
