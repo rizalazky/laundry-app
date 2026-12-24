@@ -48,8 +48,15 @@ class BranchForm
                         ->required()
                         ->live()
                         ->native(false)
-                        ->disabled(fn (?Branch $record): bool => $record !== null)
-                        ->dehydrated(),
+                        ->visible(fn (?Branch $record): bool => $record === null),
+
+                    TextInput::make('location_type_display')
+                        ->label('Jenis Lokasi')
+                        ->formatStateUsing(fn (?Branch $record): string => $record?->is_workshop ? 'Workshop' : 'Outlet')
+                        ->disabled()
+                        ->dehydrated(false)
+                        ->helperText('Jenis lokasi tidak dapat diubah setelah lokasi dibuat.')
+                        ->visible(fn (?Branch $record): bool => $record !== null),
 
                     TextInput::make('phone')
                         ->label('Nomor Telepon')
