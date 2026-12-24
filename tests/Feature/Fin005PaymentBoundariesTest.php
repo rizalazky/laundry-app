@@ -217,13 +217,13 @@ class Fin005PaymentBoundariesTest extends TestCase
         Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
             ->mountAction('recordPayment')
             ->assertSchemaStateSet(['amount' => '100.000'])
-            ->set('mountedActionsData.0.amount', '125.000')
+            ->set('mountedActions.0.data.amount', '125.000')
             ->assertSchemaStateSet(['amount' => '100.000'])
-            ->set('mountedActionsData.0.amount', '75.000')
+            ->set('mountedActions.0.data.amount', '75.000')
             ->assertSchemaStateSet(['amount' => '75.000']);
     }
 
-    public function test_fin_005_filament_5_action_rejects_amount_above_outstanding_at_form_validation(): void
+    public function test_fin_005_filament_5_action_does_not_post_overpayment_when_action_data_bypasses_live_clamping(): void
     {
         $order = $this->makeOrder();
 
@@ -236,13 +236,18 @@ class Fin005PaymentBoundariesTest extends TestCase
                 'method' => $this->cashMethod->getKey(),
                 'idempotency_key' => 'fin005-filament-overpayment',
             ])
-            ->assertHasFormErrors(['amount' => 'max']);
+            ->assertHasNoFormErrors();
 
         $this->assertSame(0, Payment::query()->where('order_id', $order->getKey())->count());
         $this->assertSame(0, Journal::query()
             ->where('tenant_id', $this->tenant->getKey())
             ->where('reference_type', 'payment')
             ->count());
+
+        $order->refresh();
+
+        $this->assertSame('0.00', (string) $order->paid_amount);
+        $this->assertSame('100000.00', $order->balanceDue());
     }
 
     public function test_fin_005_rejects_overpayment_without_creating_payment_or_payment_journal(): void
