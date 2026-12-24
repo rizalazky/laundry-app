@@ -837,7 +837,7 @@ class OrderModuleTest extends TestCase
         ]);
     }
 
-    public function test_payment_above_the_remaining_balance_cannot_be_posted_through_the_action(): void
+    public function test_payment_above_the_remaining_balance_is_capped_by_the_filament_action(): void
     {
         $cashier = $this->staff('cashier');
         $this->actAsInPanel($cashier);
@@ -847,8 +847,9 @@ class OrderModuleTest extends TestCase
             ->callAction('recordPayment', ['amount' => 70001, 'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->value('id')])
             ->assertHasNoFormErrors();
 
-        $this->assertSame(0, $order->payments()->count());
-        $this->assertSame('0.00', (string) $order->fresh()->paid_amount);
+        $payment = $order->payments()->sole();
+        $this->assertSame('70000.00', (string) $payment->amount);
+        $this->assertSame('70000.00', (string) $order->fresh()->paid_amount);
     }
 
     public function test_cashier_can_submit_a_refund_request_without_posting_a_refund_payment(): void
