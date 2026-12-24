@@ -415,6 +415,19 @@ class ViewOrder extends ViewRecord
             ->modalWidth('md');
     }
 
+    private function unreservedPaymentBalance(Order $record): BigDecimal
+    {
+        $pendingTransferAmount = TransferPaymentSubmission::query()
+            ->where('tenant_id', $record->tenant_id)
+            ->where('order_id', $record->getKey())
+            ->where('status', TransferPaymentSubmission::STATUS_PENDING)
+            ->sum('amount');
+
+        return BigDecimal::of($record->balanceDue())
+            ->minus((string) $pendingTransferAmount)
+            ->toScale(2);
+    }
+
     private function recordPaymentAction(): Action
     {
         return Action::make('recordPayment')
@@ -427,7 +440,7 @@ class ViewOrder extends ViewRecord
             ->modalHeading('Catat Pembayaran')
             ->modalDescription('Pilih metode pembayaran yang tersedia. Pembayaran online akan dibuat melalui gateway dan dikonfirmasi otomatis.')
             ->fillForm(fn (Order $record): array => [
-                'amount' => $record->balanceDue(),
+                'amount' => MoneyFormatter::format($this->unreservedPaymentBalance($record)),
                 'method' => TenantPaymentMethod::query()
                     ->where('tenant_id', $record->tenant_id)
                     ->where('code', 'cash')
@@ -474,7 +487,7 @@ class ViewOrder extends ViewRecord
                     ->helperText('Sisa tagihan: Rp '.MoneyFormatter::format($record->balanceDue()))
                     ->rule('numeric')
                     ->minValue(0.01)
-                    ->maxValue((float) $record->balanceDue())
+                    ->maxValue((float) $this->unreservedPaymentBalance($record))
                     ->live(debounce: 300)
                     ->afterStateUpdated(function (Set $set, ?string $state) use ($record): void {
                         $pendingTransferAmount = TransferPaymentSubmission::query()
