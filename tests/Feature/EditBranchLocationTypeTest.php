@@ -26,7 +26,7 @@ class EditBranchLocationTypeTest extends TestCase
 
         $this->actingAs($owner);
         Filament::setCurrentPanel(Filament::getPanel('owner'));
-        Filament::setTenant($tenant, $owner);
+        Filament::setTenant($tenant);
 
         Livewire::test(EditBranch::class, ['record' => $outlet->getKey()])
             ->assertOk()
@@ -54,7 +54,7 @@ class EditBranchLocationTypeTest extends TestCase
 
         $this->actingAs($owner);
         Filament::setCurrentPanel(Filament::getPanel('owner'));
-        Filament::setTenant($tenant, $owner);
+        Filament::setTenant($tenant);
 
         Livewire::test(EditBranch::class, ['record' => $workshop->getKey()])
             ->assertOk()
