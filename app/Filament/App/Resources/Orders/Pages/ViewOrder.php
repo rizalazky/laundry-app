@@ -23,6 +23,7 @@ use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\OrderCancellationRequest;
 use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
+use App\Models\TransferPaymentSubmission;
 use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use App\Models\OrderAdjustment;
 use App\Models\ChartOfAccount;
@@ -476,6 +477,14 @@ class ViewOrder extends ViewRecord
                     ->maxValue((float) $record->balanceDue())
                     ->live(debounce: 300)
                     ->afterStateUpdated(function (Set $set, ?string $state) use ($record): void {
+                        $pendingTransferAmount = TransferPaymentSubmission::query()
+                            ->where('tenant_id', $record->tenant_id)
+                            ->where('order_id', $record->getKey())
+                            ->where('status', TransferPaymentSubmission::STATUS_PENDING)
+                            ->sum('amount');
+                        $availableBalance = BigDecimal::of($record->balanceDue())
+                            ->minus((string) $pendingTransferAmount)
+                            ->toScale(2);
                         if (! filled($state)) {
                             return;
                         }
@@ -490,8 +499,8 @@ class ViewOrder extends ViewRecord
                             return;
                         }
 
-                        if (BigDecimal::of($normalizedAmount)->isGreaterThan($record->balanceDue())) {
-                            $set('amount', MoneyFormatter::format($record->balanceDue()));
+                        if (BigDecimal::of($normalizedAmount)->isGreaterThan($availableBalance)) {
+                            $set('amount', MoneyFormatter::format($availableBalance));
                         }
                     })
                     ->prefix('Rp')
