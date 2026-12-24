@@ -837,7 +837,7 @@ class OrderModuleTest extends TestCase
         ]);
     }
 
-    public function test_payment_above_the_remaining_balance_is_blocked_by_the_form(): void
+    public function test_payment_above_the_remaining_balance_is_capped_by_the_filament_action(): void
     {
         $cashier = $this->staff('cashier');
         $this->actAsInPanel($cashier);
@@ -845,9 +845,11 @@ class OrderModuleTest extends TestCase
 
         Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
             ->callAction('recordPayment', ['amount' => 70001, 'method' => TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->value('id')])
-            ->assertHasActionErrors(['amount']);
+            ->assertHasNoFormErrors();
 
-        $this->assertSame(0, $order->payments()->count());
+        $payment = $order->payments()->sole();
+        $this->assertSame('70000.00', (string) $payment->amount);
+        $this->assertSame('70000.00', (string) $order->fresh()->paid_amount);
     }
 
     public function test_cashier_can_submit_a_refund_request_without_posting_a_refund_payment(): void

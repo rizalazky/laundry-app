@@ -208,7 +208,22 @@ class Fin005PaymentBoundariesTest extends TestCase
         ], $this->journalLines($this->paymentJournal($payment)));
     }
 
-    public function test_fin_005_filament_5_action_rejects_amount_above_outstanding_at_form_validation(): void
+    public function test_fin_005_filament_5_payment_action_clamps_amount_to_outstanding_when_input_exceeds_it(): void
+    {
+        $order = $this->makeOrder();
+
+        $this->actAsCashier();
+
+        Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
+            ->mountAction('recordPayment')
+            ->assertSet('mountedActions.0.data.amount', fn ($state): bool => is_numeric($state) && (float) $state === 100.0)
+            ->set('mountedActions.0.data.amount', '125.000')
+            ->assertSet('mountedActions.0.data.amount', fn ($state): bool => is_numeric($state) && (float) $state === 100.0)
+            ->set('mountedActions.0.data.amount', '75.000')
+            ->assertSet('mountedActions.0.data.amount', fn ($state): bool => is_numeric($state) && (float) $state === 75.0);
+    }
+
+    public function test_fin_005_filament_5_action_caps_overlimit_amount_to_outstanding_before_posting(): void
     {
         $order = $this->makeOrder();
 
@@ -221,13 +236,19 @@ class Fin005PaymentBoundariesTest extends TestCase
                 'method' => $this->cashMethod->getKey(),
                 'idempotency_key' => 'fin005-filament-overpayment',
             ])
-            ->assertHasFormErrors(['amount' => 'max']);
+            ->assertHasNoFormErrors();
 
-        $this->assertSame(0, Payment::query()->where('order_id', $order->getKey())->count());
-        $this->assertSame(0, Journal::query()
+        $payment = Payment::query()->where('order_id', $order->getKey())->sole();
+        $this->assertSame('100000.00', (string) $payment->amount);
+        $this->assertSame(1, Journal::query()
             ->where('tenant_id', $this->tenant->getKey())
             ->where('reference_type', 'payment')
             ->count());
+
+        $order->refresh();
+
+        $this->assertSame('100000.00', (string) $order->paid_amount);
+        $this->assertSame('0.00', $order->balanceDue());
     }
 
     public function test_fin_005_rejects_overpayment_without_creating_payment_or_payment_journal(): void

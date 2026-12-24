@@ -23,6 +23,7 @@ use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\OrderCancellationRequest;
 use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
+use App\Models\TransferPaymentSubmission;
 use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use App\Models\OrderAdjustment;
 use App\Models\ChartOfAccount;
@@ -37,6 +38,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -413,6 +415,19 @@ class ViewOrder extends ViewRecord
             ->modalWidth('md');
     }
 
+    private function unreservedPaymentBalance(Order $record): BigDecimal
+    {
+        $pendingTransferAmount = TransferPaymentSubmission::query()
+            ->where('tenant_id', $record->tenant_id)
+            ->where('order_id', $record->getKey())
+            ->where('status', TransferPaymentSubmission::STATUS_PENDING)
+            ->sum('amount');
+
+        return BigDecimal::of($record->balanceDue())
+            ->minus((string) $pendingTransferAmount)
+            ->toScale(2);
+    }
+
     private function recordPaymentAction(): Action
     {
         return Action::make('recordPayment')
@@ -425,7 +440,7 @@ class ViewOrder extends ViewRecord
             ->modalHeading('Catat Pembayaran')
             ->modalDescription('Pilih metode pembayaran yang tersedia. Pembayaran online akan dibuat melalui gateway dan dikonfirmasi otomatis.')
             ->fillForm(fn (Order $record): array => [
-                'amount' => $record->balanceDue(),
+                'amount' => MoneyFormatter::format($this->unreservedPaymentBalance($record)),
                 'method' => TenantPaymentMethod::query()
                     ->where('tenant_id', $record->tenant_id)
                     ->where('code', 'cash')
@@ -472,7 +487,35 @@ class ViewOrder extends ViewRecord
                     ->helperText('Sisa tagihan: Rp '.MoneyFormatter::format($record->balanceDue()))
                     ->rule('numeric')
                     ->minValue(0.01)
-                    ->maxValue((float) $record->balanceDue())
+                    ->maxValue((float) (string) $this->unreservedPaymentBalance($record))
+                    ->live(debounce: 300)
+                    ->afterStateUpdated(function (Set $set, ?string $state) use ($record): void {
+                        $pendingTransferAmount = TransferPaymentSubmission::query()
+                            ->where('tenant_id', $record->tenant_id)
+                            ->where('order_id', $record->getKey())
+                            ->where('status', TransferPaymentSubmission::STATUS_PENDING)
+                            ->sum('amount');
+                        $availableBalance = BigDecimal::of($record->balanceDue())
+                            ->minus((string) $pendingTransferAmount)
+                            ->toScale(2);
+                        if (! filled($state)) {
+                            return;
+                        }
+
+                        $normalizedAmount = str_contains($state, ',')
+                            ? str_replace(',', '.', str_replace('.', '', $state))
+                            : (preg_match('/^[0-9]{1,3}(?:[.][0-9]{3})+$/', $state) === 1
+                                ? str_replace('.', '', $state)
+                                : $state);
+
+                        if (! is_numeric($normalizedAmount)) {
+                            return;
+                        }
+
+                        if (BigDecimal::of($normalizedAmount)->isGreaterThan($availableBalance)) {
+                            $set('amount', MoneyFormatter::format($availableBalance));
+                        }
+                    })
                     ->prefix('Rp')
                     ->required()
                     ->visible(fn (Get $get): bool => TenantPaymentMethod::query()
