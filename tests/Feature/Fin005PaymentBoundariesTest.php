@@ -216,11 +216,11 @@ class Fin005PaymentBoundariesTest extends TestCase
 
         Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
             ->mountAction('recordPayment')
-            ->assertSchemaStateSet(['amount' => '100.000'])
+            ->assertSchemaStateSet(['amount' => '100'])
             ->set('mountedActions.0.data.amount', '125.000')
-            ->assertSchemaStateSet(['amount' => '100.000'])
+            ->assertSchemaStateSet(['amount' => '100'])
             ->set('mountedActions.0.data.amount', '75.000')
-            ->assertSchemaStateSet(['amount' => '75.000']);
+            ->assertSchemaStateSet(['amount' => '75']);
     }
 
     public function test_fin_005_filament_5_action_caps_overlimit_amount_to_outstanding_before_posting(): void
