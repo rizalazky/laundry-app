@@ -668,9 +668,10 @@ class ViewOrder extends ViewRecord
     protected function approveAdjustmentAction(): Action
     {
         return Action::make('approveAdjustment')->label('Setujui Pengajuan')->icon('heroicon-o-check-circle')
-            ->color('success')->visible(fn (Order $record): bool => Auth::user()?->role === 'tenant_owner'
+            ->color('success')->visible(fn (Order $record): bool => Auth::user()?->hasPermissionTo('finance.manage') === true
                 && $record->adjustments()->where('status', OrderAdjustment::STATUS_PENDING)->exists())
-            ->authorize('view')->modalHeading('Setujui Refund / Kompensasi')
+            ->authorize(fn (): bool => Auth::user()?->hasPermissionTo('finance.manage') === true)
+            ->modalHeading('Setujui Refund / Kompensasi')
             ->schema(fn (Order $record): array => [
                 Select::make('adjustment_id')->label('Pengajuan Pending')
                     ->options($record->adjustments()->where('status', OrderAdjustment::STATUS_PENDING)->orderBy('requested_at')->get()
@@ -687,9 +688,10 @@ class ViewOrder extends ViewRecord
     protected function rejectAdjustmentAction(): Action
     {
         return Action::make('rejectAdjustment')->label('Tolak Pengajuan')->icon('heroicon-o-x-circle')->color('danger')
-            ->visible(fn (Order $record): bool => Auth::user()?->role === 'tenant_owner'
+            ->visible(fn (Order $record): bool => Auth::user()?->hasPermissionTo('finance.manage') === true
                 && $record->adjustments()->where('status', OrderAdjustment::STATUS_PENDING)->exists())
-            ->authorize('view')->modalHeading('Tolak Refund / Kompensasi')
+            ->authorize(fn (): bool => Auth::user()?->hasPermissionTo('finance.manage') === true)
+            ->modalHeading('Tolak Refund / Kompensasi')
             ->schema(fn (Order $record): array => [
                 Select::make('adjustment_id')->label('Pengajuan Pending')
                     ->options($record->adjustments()->where('status', OrderAdjustment::STATUS_PENDING)->orderBy('requested_at')->get()
@@ -706,9 +708,10 @@ class ViewOrder extends ViewRecord
     protected function payAdjustmentAction(): Action
     {
         return Action::make('payAdjustment')->label('Bayar Pengajuan Disetujui')->icon('heroicon-o-banknotes')->color('success')
-            ->visible(fn (Order $record): bool => Auth::user()?->role === 'tenant_owner'
+            ->visible(fn (Order $record): bool => Auth::user()?->hasPermissionTo('finance.manage') === true
                 && $record->adjustments()->where('status', OrderAdjustment::STATUS_APPROVED)->exists())
-            ->authorize('view')->modalHeading('Realisasi Refund / Kompensasi')
+            ->authorize(fn (): bool => Auth::user()?->hasPermissionTo('finance.manage') === true)
+            ->modalHeading('Realisasi Refund / Kompensasi')
             ->schema(fn (Order $record): array => [
                 Select::make('adjustment_id')->label('Pengajuan Disetujui')
                     ->options($record->adjustments()->where('status', OrderAdjustment::STATUS_APPROVED)->orderBy('approved_at')->get()
@@ -747,7 +750,10 @@ class ViewOrder extends ViewRecord
     protected function adjustmentHistoryAction(): Action
     {
         return Action::make('adjustmentHistory')->label('Riwayat Refund / Kompensasi')->icon('heroicon-o-clipboard-document-list')
-            ->color('gray')->authorize('view')->modalHeading('Riwayat Refund / Kompensasi')
+            ->color('gray')
+            ->visible(fn (): bool => Auth::user()?->hasPermissionTo('finance.view') === true)
+            ->authorize(fn (): bool => Auth::user()?->hasPermissionTo('finance.view') === true)
+            ->modalHeading('Riwayat Refund / Kompensasi')
             ->modalSubmitAction(false)->modalCancelActionLabel('Tutup')
             ->modalContent(fn (Order $record) => view('filament.app.resources.orders.adjustment-history', [
                 'adjustments' => $record->adjustments()->with(['requester', 'approver', 'payer'])->latest('requested_at')->get(),
