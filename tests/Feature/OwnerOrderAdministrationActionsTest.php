@@ -312,6 +312,62 @@ class OwnerOrderAdministrationActionsTest extends TestCase
         $this->assertSame($cashier->id, $rejected->approved_by);
     }
 
+    public function test_expired_subscription_keeps_order_adjustment_reviews_read_only_and_notifies_the_owner(): void
+    {
+        $this->grant($this->owner, 'finance.manage');
+
+        $order = Order::factory()->for($this->branch)->create();
+
+        $approvedAttempt = $order->adjustments()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'type' => OrderAdjustment::TYPE_COMPENSATION,
+            'status' => OrderAdjustment::STATUS_PENDING,
+            'requested_amount' => '10000.00',
+            'reason' => 'Pengajuan yang tidak boleh disetujui setelah langganan habis.',
+            'requested_by' => User::factory()->for($this->tenant)->withRole('cashier')->create()->id,
+            'requested_at' => now(),
+        ]);
+
+        $rejectedAttempt = $order->adjustments()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'type' => OrderAdjustment::TYPE_COMPENSATION,
+            'status' => OrderAdjustment::STATUS_PENDING,
+            'requested_amount' => '5000.00',
+            'reason' => 'Pengajuan yang tidak boleh ditolak setelah langganan habis.',
+            'requested_by' => User::factory()->for($this->tenant)->withRole('cashier')->create()->id,
+            'requested_at' => now(),
+        ]);
+
+        $this->tenant->update(['subscription_ends_at' => now()->subDay()]);
+
+        $page = Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->callAction('approveAdjustment', data: [
+                'adjustment_id' => $approvedAttempt->id,
+                'approved_amount' => '10000',
+            ])
+            ->assertNotified('Gagal');
+
+        $page->callAction('rejectAdjustment', data: [
+            'adjustment_id' => $rejectedAttempt->id,
+            'rejection_reason' => 'Tidak dapat diproses karena langganan telah berakhir.',
+        ])->assertNotified('Gagal');
+
+        $this->assertDatabaseHas('order_adjustments', [
+            'id' => $approvedAttempt->id,
+            'status' => OrderAdjustment::STATUS_PENDING,
+            'approved_by' => null,
+        ]);
+        $this->assertDatabaseHas('order_adjustments', [
+            'id' => $rejectedAttempt->id,
+            'status' => OrderAdjustment::STATUS_PENDING,
+            'approved_by' => null,
+            'rejected_at' => null,
+        ]);
+    }
+
     public function test_pay_adjustment_picker_only_offers_active_leaf_expense_accounts(): void
     {
         $this->grant($this->owner, 'finance.manage');
