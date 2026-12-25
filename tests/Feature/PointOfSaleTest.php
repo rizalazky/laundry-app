@@ -504,13 +504,17 @@ class PointOfSaleTest extends TestCase
             'phone' => '6281299988877',
         ]);
 
-        Livewire::test(PointOfSale::class)
+        $component = Livewire::test(PointOfSale::class)
             ->call('createCustomerOption', [
                 'name' => 'Pelanggan Duplikat',
                 'phone' => '0812-9998-8877',
             ])
-            ->assertHasErrors(['phone'])
-            ->assertSee('Nomor telepon / WhatsApp sudah digunakan oleh pelanggan lain.');
+            ->assertHasErrors(['phone']);
+
+        $this->assertSame(
+            'Nomor telepon / WhatsApp sudah digunakan oleh pelanggan lain.',
+            $component->instance()->getErrorBag()->first('phone'),
+        );
 
         $this->assertDatabaseMissing('customers', [
             'tenant_id' => $this->tenant->id,
