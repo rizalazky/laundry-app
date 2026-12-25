@@ -36,7 +36,7 @@ class BranchesTable
                     ->label('Telepon')
                     ->placeholder('—'),
 
-                TextColumn::make('workshops.name')
+                TextColumn::make('assigned_workshops')
                     ->label('Workshop Ditugaskan')
                     ->state(fn (Branch $record): array => $record->workshops
                         ->pluck('name')
@@ -45,7 +45,7 @@ class BranchesTable
                     ->limitList(2)
                     ->placeholder('Belum ditentukan'),
 
-                TextColumn::make('defaultWorkshop.name')
+                TextColumn::make('default_workshop_name')
                     ->label('Workshop Default')
                     ->state(fn (Branch $record): ?string => $record->defaultWorkshop?->name)
                     ->placeholder('—'),
