@@ -264,7 +264,7 @@ class ManageOrderAdjustment
         $authorizedOrder = $this->authorization->authorizeOrder(
             $actor,
             $order,
-            ['tenant_owner', 'branch_manager'],
+            ['tenant_owner', 'branch_manager', 'cashier'],
             requireActiveBusiness: false,
         );
 
