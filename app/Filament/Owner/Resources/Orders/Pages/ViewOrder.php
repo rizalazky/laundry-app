@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Filament\\Owner\\Resources\\Orders\\Pages;
+namespace App\Filament\Owner\Resources\Orders\Pages;
 
-use App\\Filament\\App\\Resources\\Orders\\Pages\\ViewOrder as AppViewOrder;
-use App\\Filament\\Owner\\Resources\\Orders\\OrderResource;
-use Filament\\Actions\\ActionGroup;
+use App\Filament\App\Resources\Orders\Pages\ViewOrder as AppViewOrder;
+use App\Filament\Owner\Resources\Orders\OrderResource;
+use Filament\Actions\ActionGroup;
 
 class ViewOrder extends AppViewOrder
 {
