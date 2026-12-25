@@ -648,6 +648,7 @@ class ViewOrder extends ViewRecord
     {
         return Action::make('requestAdjustment')->label('Refund / Kompensasi')->icon('heroicon-o-scale')
             ->color('warning')->authorize('view')->modalHeading('Ajukan Refund / Kompensasi')
+            ->modalDescription('Pengajuan dari pengguna yang memiliki izin finance.manage akan langsung disetujui. Pengajuan dari pengguna tanpa izin tersebut tetap menunggu persetujuan.')
             ->schema([
                 Select::make('type')->label('Jenis Pengajuan')->options([
                     OrderAdjustment::TYPE_REFUND => 'Refund (pengembalian pembayaran)',
@@ -658,19 +659,35 @@ class ViewOrder extends ViewRecord
                 Textarea::make('notes')->label('Catatan Tambahan')->rows(2)->maxLength(2000),
             ])
             ->action(function (array $data, Order $record): void {
-                $this->runLedgerAction(fn () => app(ManageOrderAdjustment::class)->request(
-                    order: $record, type: $data['type'], amount: $data['amount'], reason: $data['reason'],
-                    user: Auth::user(), notes: $data['notes'] ?? null,
-                ), 'Pengajuan berhasil dikirim ke owner');
+                try {
+                    $adjustment = app(ManageOrderAdjustment::class)->request(
+                        order: $record, type: $data['type'], amount: $data['amount'], reason: $data['reason'],
+                        user: Auth::user(), notes: $data['notes'] ?? null,
+                    );
+
+                    $this->record->refresh();
+
+                    Notification::make()
+                        ->success()
+                        ->title($adjustment->status === OrderAdjustment::STATUS_APPROVED
+                            ? 'Pengajuan langsung disetujui'
+                            : 'Pengajuan berhasil dikirim ke owner')
+                        ->send();
+                } catch (DomainException $exception) {
+                    Notification::make()->danger()->title('Pengajuan gagal')->body($exception->getMessage())->send();
+                }
             });
     }
 
-    private function approveAdjustmentAction(): Action
+    protected function approveAdjustmentAction(): Action
     {
         return Action::make('approveAdjustment')->label('Setujui Pengajuan')->icon('heroicon-o-check-circle')
-            ->color('success')->visible(fn (Order $record): bool => Auth::user()?->role === 'tenant_owner'
+            ->color('success')->visible(fn (Order $record): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager', 'cashier'], true)
+                && Auth::user()?->hasPermissionTo('finance.manage') === true
                 && $record->adjustments()->where('status', OrderAdjustment::STATUS_PENDING)->exists())
-            ->authorize('view')->modalHeading('Setujui Refund / Kompensasi')
+            ->authorize(fn (): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager', 'cashier'], true)
+                && Auth::user()?->hasPermissionTo('finance.manage') === true)
+            ->modalHeading('Setujui Refund / Kompensasi')
             ->schema(fn (Order $record): array => [
                 Select::make('adjustment_id')->label('Pengajuan Pending')
                     ->options($record->adjustments()->where('status', OrderAdjustment::STATUS_PENDING)->orderBy('requested_at')->get()
@@ -684,12 +701,15 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function rejectAdjustmentAction(): Action
+    protected function rejectAdjustmentAction(): Action
     {
         return Action::make('rejectAdjustment')->label('Tolak Pengajuan')->icon('heroicon-o-x-circle')->color('danger')
-            ->visible(fn (Order $record): bool => Auth::user()?->role === 'tenant_owner'
+            ->visible(fn (Order $record): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager', 'cashier'], true)
+                && Auth::user()?->hasPermissionTo('finance.manage') === true
                 && $record->adjustments()->where('status', OrderAdjustment::STATUS_PENDING)->exists())
-            ->authorize('view')->modalHeading('Tolak Refund / Kompensasi')
+            ->authorize(fn (): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager', 'cashier'], true)
+                && Auth::user()?->hasPermissionTo('finance.manage') === true)
+            ->modalHeading('Tolak Refund / Kompensasi')
             ->schema(fn (Order $record): array => [
                 Select::make('adjustment_id')->label('Pengajuan Pending')
                     ->options($record->adjustments()->where('status', OrderAdjustment::STATUS_PENDING)->orderBy('requested_at')->get()
@@ -703,12 +723,15 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function payAdjustmentAction(): Action
+    protected function payAdjustmentAction(): Action
     {
         return Action::make('payAdjustment')->label('Bayar Pengajuan Disetujui')->icon('heroicon-o-banknotes')->color('success')
-            ->visible(fn (Order $record): bool => Auth::user()?->role === 'tenant_owner'
+            ->visible(fn (Order $record): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager'], true)
+                && Auth::user()?->hasPermissionTo('finance.manage') === true
                 && $record->adjustments()->where('status', OrderAdjustment::STATUS_APPROVED)->exists())
-            ->authorize('view')->modalHeading('Realisasi Refund / Kompensasi')
+            ->authorize(fn (): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager'], true)
+                && Auth::user()?->hasPermissionTo('finance.manage') === true)
+            ->modalHeading('Realisasi Refund / Kompensasi')
             ->schema(fn (Order $record): array => [
                 Select::make('adjustment_id')->label('Pengajuan Disetujui')
                     ->options($record->adjustments()->where('status', OrderAdjustment::STATUS_APPROVED)->orderBy('approved_at')->get()
@@ -719,9 +742,19 @@ class ViewOrder extends ViewRecord
                         && $record->adjustments()->whereKey($get('adjustment_id'))->value('type') === OrderAdjustment::TYPE_REFUND),
                 TextInput::make('reference')->label('No. Referensi')->maxLength(255),
                 Select::make('expense_account_id')->label('Akun Beban Kompensasi')
-                    ->options(fn (): array => ChartOfAccount::query()->where('account_type', 'expense')->where('is_active', true)->orderBy('code')->get()
-                        ->mapWithKeys(fn (ChartOfAccount $account): array => [$account->id => $account->code.' — '.$account->name])->all())
-                    ->searchable()->native(false)->visible(fn (Get $get): bool => $get('adjustment_id') !== null
+                    ->options(fn (): array => ChartOfAccount::query()
+                        ->with('parent:id,code,name')
+                        ->where('account_type', 'expense')
+                        ->where('is_active', true)
+                        ->where('is_group', false)
+                        ->orderBy('code')
+                        ->get()
+                        ->mapWithKeys(fn (ChartOfAccount $account): array => [
+                            $account->id => ($account->parent
+                                ? $account->parent->code.' — '.$account->parent->name.' / '
+                                : '').$account->code.' — '.$account->name,
+                        ])->all())
+                    ->searchable()->preload()->native(false)->visible(fn (Get $get): bool => $get('adjustment_id') !== null
                         && $record->adjustments()->whereKey($get('adjustment_id'))->value('type') === OrderAdjustment::TYPE_COMPENSATION),
                 Select::make('payment_source_type')->label('Sumber Dana')->options(['cash' => 'Kas', 'bank' => 'Bank'])->default('cash')->native(false)
                     ->visible(fn (Get $get): bool => $get('adjustment_id') !== null
@@ -744,10 +777,13 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function adjustmentHistoryAction(): Action
+    protected function adjustmentHistoryAction(): Action
     {
         return Action::make('adjustmentHistory')->label('Riwayat Refund / Kompensasi')->icon('heroicon-o-clipboard-document-list')
-            ->color('gray')->authorize('view')->modalHeading('Riwayat Refund / Kompensasi')
+            ->color('gray')
+            ->visible(fn (): bool => Auth::user()?->hasPermissionTo('finance.view') === true)
+            ->authorize(fn (): bool => Auth::user()?->hasPermissionTo('finance.view') === true)
+            ->modalHeading('Riwayat Refund / Kompensasi')
             ->modalSubmitAction(false)->modalCancelActionLabel('Tutup')
             ->modalContent(fn (Order $record) => view('filament.app.resources.orders.adjustment-history', [
                 'adjustments' => $record->adjustments()->with(['requester', 'approver', 'payer'])->latest('requested_at')->get(),
@@ -785,7 +821,7 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function approveCancellationAction(): Action
+    protected function approveCancellationAction(): Action
     {
         return Action::make('approveCancellation')
             ->label('Setujui Pembatalan')
@@ -811,7 +847,7 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function rejectCancellationAction(): Action
+    protected function rejectCancellationAction(): Action
     {
         return Action::make('rejectCancellation')
             ->label('Tolak Pengajuan')
@@ -845,7 +881,7 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function cancellationRequestDescription(Order $record): string
+    protected function cancellationRequestDescription(Order $record): string
     {
         $request = $record->cancellationRequests()
             ->with('requester')
@@ -1047,7 +1083,7 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function runLedgerAction(callable $callback, string $successTitle): void
+    protected function runLedgerAction(callable $callback, string $successTitle): void
     {
         try {
             $callback();

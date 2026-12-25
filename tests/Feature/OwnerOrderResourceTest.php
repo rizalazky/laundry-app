@@ -43,7 +43,7 @@ class OwnerOrderResourceTest extends TestCase
             ->assertNotFound();
     }
 
-    public function test_owner_orders_are_read_only_and_owner_cannot_enter_the_app_panel(): void
+    public function test_owner_cannot_create_orders_or_enter_the_app_panel(): void
     {
         $tenant = Tenant::factory()->create();
         $branch = Branch::factory()->for($tenant)->create(['code' => 'PUSAT']);
