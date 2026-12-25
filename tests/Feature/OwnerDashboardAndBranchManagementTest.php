@@ -6,11 +6,13 @@ use App\Filament\App\Widgets\CompanyFinancialSummary;
 use App\Filament\App\Widgets\RecentOrderActivity;
 use App\Filament\App\Widgets\TodayAttendanceSummary;
 use App\Filament\Owner\Resources\Branches\BranchResource;
+use App\Filament\Owner\Resources\Branches\Pages\ListBranches;
 use App\Models\Branch;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class OwnerDashboardAndBranchManagementTest extends TestCase
@@ -51,6 +53,69 @@ class OwnerDashboardAndBranchManagementTest extends TestCase
         $branchIds = BranchResource::getEloquentQuery()->pluck('id')->all();
 
         $this->assertSame([$ownBranch->id], $branchIds);
+    }
+
+    public function test_owner_branch_table_displays_assigned_and_default_workshops(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $outlet = Branch::factory()->for($tenant)->create([
+            'name' => 'Demo Outlet',
+            'code' => 'DEMO-OUTLET',
+            'is_workshop' => false,
+        ]);
+
+        $workshop = Branch::factory()->for($tenant)->create([
+            'name' => 'Demo Workshop',
+            'code' => 'DEMO-WORKSHOP',
+            'is_workshop' => true,
+        ]);
+
+        $outlet->syncWorkshops([$workshop->id]);
+
+        Filament::setCurrentPanel(Filament::getPanel('owner'));
+        $this->actingAs($owner);
+
+        Livewire::test(ListBranches::class)
+            ->assertSuccessful()
+            ->assertTableColumnStateSet('workshops.name', ['Demo Workshop'], record: $outlet)
+            ->assertTableColumnStateSet('defaultWorkshop.name', 'Demo Workshop', record: $outlet);
+    }
+
+    public function test_owner_branch_table_displays_multiple_assigned_workshops(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $outlet = Branch::factory()->for($tenant)->create([
+            'name' => 'Outlet Multi Workshop',
+            'code' => 'OUT-MULTI',
+            'is_workshop' => false,
+        ]);
+
+        $firstWorkshop = Branch::factory()->for($tenant)->create([
+            'name' => 'Workshop A',
+            'code' => 'WSH-A',
+            'is_workshop' => true,
+        ]);
+
+        $secondWorkshop = Branch::factory()->for($tenant)->create([
+            'name' => 'Workshop B',
+            'code' => 'WSH-B',
+            'is_workshop' => true,
+        ]);
+
+        $outlet->syncWorkshops([$firstWorkshop->id, $secondWorkshop->id]);
+        $outlet->forceFill(['default_workshop_id' => $firstWorkshop->id])->save();
+
+        Filament::setCurrentPanel(Filament::getPanel('owner'));
+        $this->actingAs($owner);
+
+        Livewire::test(ListBranches::class)
+            ->assertSuccessful()
+            ->assertTableColumnStateSet('workshops.name', ['Workshop A', 'Workshop B'], record: $outlet)
+            ->assertTableColumnStateSet('defaultWorkshop.name', 'Workshop A', record: $outlet);
     }
 
     public function test_owner_panel_resource_is_registered_without_changing_app_branch_tenancy(): void

@@ -39,7 +39,8 @@ class BranchResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
-            ->where('tenant_id', Auth::user()?->tenant_id);
+            ->where('tenant_id', Auth::user()?->tenant_id)
+            ->with(['workshops', 'defaultWorkshop']);
     }
 
     public static function form(Schema $schema): Schema
