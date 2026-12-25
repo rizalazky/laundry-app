@@ -218,7 +218,8 @@ class PointOfSale extends Page implements HasForms
                         TextInput::make('phone')
                             ->label('Nomor HP / WhatsApp')
                             ->tel()
-                            ->maxLength(25),
+                            ->maxLength(25)
+                            ->rules([$this->uniqueCustomerPhoneRule()]),
                     ])
                     ->createOptionAction(fn ($action) => $action
                         ->label('Tambah pelanggan baru')
@@ -426,7 +427,7 @@ class PointOfSale extends Page implements HasForms
 
         $data = validator($data, [
             'name' => ['required', 'string', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:25'],
+            'phone' => ['nullable', 'string', 'max:25', $this->uniqueCustomerPhoneRule()],
         ])->validate();
 
         $customer = Customer::query()->create([
@@ -441,6 +442,24 @@ class PointOfSale extends Page implements HasForms
         $this->lastCreatedOrderId = null;
 
         return (int) $customer->getKey();
+    }
+
+    private function uniqueCustomerPhoneRule(): Closure
+    {
+        return function (string $attribute, mixed $value, Closure $fail): void {
+            if (blank($value)) {
+                return;
+            }
+
+            $normalizedPhone = Customer::normalizePhone((string) $value);
+
+            if ($normalizedPhone !== null && Customer::query()
+                ->where('tenant_id', $this->currentBranch()->tenant_id)
+                ->where('phone', $normalizedPhone)
+                ->exists()) {
+                $fail('Nomor telepon / WhatsApp sudah digunakan oleh pelanggan lain.');
+            }
+        };
     }
 
     private function ensureCustomerSelected(): void
