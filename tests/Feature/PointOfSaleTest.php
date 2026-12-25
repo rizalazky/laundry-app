@@ -495,6 +495,42 @@ class PointOfSaleTest extends TestCase
         ]);
     }
 
+    public function test_quick_add_customer_detects_existing_noncanonical_phone_using_generated_unique_key(): void
+    {
+        $this->actAsCashier();
+
+        // Simulate legacy/direct database data that bypassed the Customer mutator.
+        $existingCustomerId = DB::table('customers')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'name' => 'Pelanggan Legacy',
+            'phone' => '62812 9998 8877',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->assertDatabaseHas('customers', [
+            'id' => $existingCustomerId,
+            'phone_unique' => '6281299988877',
+        ]);
+
+        $component = Livewire::test(PointOfSale::class)
+            ->call('createCustomerOption', [
+                'name' => 'Pelanggan Duplikat Legacy',
+                'phone' => '0812-9998-8877',
+            ])
+            ->assertHasErrors(['phone']);
+
+        $this->assertSame(
+            'Nomor telepon / WhatsApp sudah digunakan oleh pelanggan lain.',
+            $component->instance()->getErrorBag()->first('phone'),
+        );
+
+        $this->assertDatabaseMissing('customers', [
+            'tenant_id' => $this->tenant->id,
+            'name' => 'Pelanggan Duplikat Legacy',
+        ]);
+    }
+
     public function test_quick_add_customer_shows_a_field_error_when_phone_is_already_used(): void
     {
         $this->actAsCashier();
