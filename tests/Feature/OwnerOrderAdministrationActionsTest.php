@@ -524,4 +524,34 @@ class OwnerOrderAdministrationActionsTest extends TestCase
         ]);
     }
 
+    public function test_operator_with_finance_manage_cannot_see_adjustment_review_actions(): void
+    {
+        $operator = User::factory()->for($this->tenant)->withRole('operator')->create();
+        $operator->branches()->attach($this->branch->id, ['tenant_id' => $this->tenant->id]);
+        $this->grant($operator, 'orders.view');
+        $this->grant($operator, 'finance.manage');
+
+        $order = Order::factory()->for($this->branch)->create();
+        $order->adjustments()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'type' => OrderAdjustment::TYPE_COMPENSATION,
+            'status' => OrderAdjustment::STATUS_PENDING,
+            'requested_amount' => '10000.00',
+            'reason' => 'Pengajuan kompensasi untuk menguji batas role operator.',
+            'requested_by' => $this->owner->id,
+            'requested_at' => now(),
+        ]);
+
+        $this->actingAs($operator);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($this->branch);
+        Filament::bootCurrentPanel();
+
+        Livewire::test(AppViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->assertActionHidden('approveAdjustment')
+            ->assertActionHidden('rejectAdjustment');
+    }
+
 }
