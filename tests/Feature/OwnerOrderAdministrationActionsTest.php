@@ -133,4 +133,95 @@ class OwnerOrderAdministrationActionsTest extends TestCase
             'approved_by' => $this->owner->id,
         ]);
     }
+    public function test_requester_with_finance_manage_is_automatically_approved_without_a_second_review(): void
+    {
+        $manager = User::factory()->for($this->tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($this->branch->id, ['tenant_id' => $this->tenant->id]);
+        $this->grant($manager, 'finance.manage');
+
+        $order = Order::factory()->for($this->branch)->create();
+
+        $this->actingAs($manager);
+
+        $adjustment = app(ManageOrderAdjustment::class)->request(
+            order: $order,
+            type: OrderAdjustment::TYPE_COMPENSATION,
+            amount: '8500',
+            reason: 'Kompensasi disetujui langsung oleh pengaju yang berwenang.',
+            user: $manager,
+        );
+
+        $this->assertSame(OrderAdjustment::STATUS_APPROVED, $adjustment->status);
+        $this->assertSame('8500.00', $adjustment->approved_amount);
+        $this->assertSame($manager->id, $adjustment->requested_by);
+        $this->assertSame($manager->id, $adjustment->approved_by);
+        $this->assertNotNull($adjustment->approved_at);
+    }
+
+    public function test_branch_manager_with_finance_manage_can_review_another_users_pending_adjustment(): void
+    {
+        $manager = User::factory()->for($this->tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($this->branch->id, ['tenant_id' => $this->tenant->id]);
+        $this->grant($manager, 'finance.manage');
+
+        $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($this->branch->id, ['tenant_id' => $this->tenant->id]);
+
+        $order = Order::factory()->for($this->branch)->create();
+
+        $this->actingAs($cashier);
+        $adjustment = app(ManageOrderAdjustment::class)->request(
+            order: $order,
+            type: OrderAdjustment::TYPE_COMPENSATION,
+            amount: '10000',
+            reason: 'Pengajuan kompensasi oleh kasir.',
+            user: $cashier,
+        );
+
+        $this->assertSame(OrderAdjustment::STATUS_PENDING, $adjustment->status);
+
+        $this->actingAs($manager);
+        $approved = app(ManageOrderAdjustment::class)->approve($adjustment, '9000', $manager);
+
+        $this->assertSame(OrderAdjustment::STATUS_APPROVED, $approved->status);
+        $this->assertSame('9000.00', $approved->approved_amount);
+        $this->assertSame($manager->id, $approved->approved_by);
+    }
+
+    public function test_branch_manager_without_finance_manage_cannot_approve_adjustments(): void
+    {
+        $manager = User::factory()->for($this->tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($this->branch->id, ['tenant_id' => $this->tenant->id]);
+
+        $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($this->branch->id, ['tenant_id' => $this->tenant->id]);
+
+        $order = Order::factory()->for($this->branch)->create();
+        $adjustment = $order->adjustments()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'type' => OrderAdjustment::TYPE_COMPENSATION,
+            'status' => OrderAdjustment::STATUS_PENDING,
+            'requested_amount' => '10000.00',
+            'reason' => 'Pengajuan kompensasi.',
+            'requested_by' => $cashier->id,
+            'requested_at' => now(),
+        ]);
+
+        $this->actingAs($manager);
+
+        try {
+            app(ManageOrderAdjustment::class)->approve($adjustment, '9000', $manager);
+            $this->fail('Manager tanpa finance.manage tidak boleh menyetujui penyesuaian.');
+        } catch (DomainException $exception) {
+            $this->assertSame('Anda tidak memiliki izin untuk mengelola penyesuaian order.', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('order_adjustments', [
+            'id' => $adjustment->id,
+            'status' => OrderAdjustment::STATUS_PENDING,
+            'approved_by' => null,
+        ]);
+    }
+
 }
