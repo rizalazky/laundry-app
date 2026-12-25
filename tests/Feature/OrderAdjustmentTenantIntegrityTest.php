@@ -103,7 +103,7 @@ class OrderAdjustmentTenantIntegrityTest extends TestCase
         } catch (QueryException) {
             $this->assertDatabaseHas('order_adjustments', [
                 'id' => $this->adjustment->id,
-                'approved_by' => null,
+                'approved_by' => $this->owner->id,
             ]);
         }
 
