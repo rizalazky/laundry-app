@@ -495,6 +495,29 @@ class PointOfSaleTest extends TestCase
         ]);
     }
 
+    public function test_quick_add_customer_shows_a_field_error_when_phone_is_already_used(): void
+    {
+        $this->actAsCashier();
+
+        Customer::factory()->for($this->tenant)->create([
+            'name' => 'Pelanggan Existing',
+            'phone' => '6281299988877',
+        ]);
+
+        Livewire::test(PointOfSale::class)
+            ->call('createCustomerOption', [
+                'name' => 'Pelanggan Duplikat',
+                'phone' => '0812-9998-8877',
+            ])
+            ->assertHasErrors(['phone'])
+            ->assertSee('Nomor telepon / WhatsApp sudah digunakan oleh pelanggan lain.');
+
+        $this->assertDatabaseMissing('customers', [
+            'tenant_id' => $this->tenant->id,
+            'name' => 'Pelanggan Duplikat',
+        ]);
+    }
+
     public function test_pos_rechecks_order_create_permission_before_quick_add_customer_mutation(): void
     {
         $this->actAsCashier();
