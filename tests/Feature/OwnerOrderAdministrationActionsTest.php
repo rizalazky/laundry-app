@@ -6,6 +6,7 @@ use App\Actions\Orders\ManageOrderAdjustment;
 use App\Filament\App\Resources\Orders\Pages\ViewOrder as AppViewOrder;
 use App\Filament\Owner\Resources\Orders\Pages\ViewOrder as OwnerViewOrder;
 use App\Models\Branch;
+use App\Models\ChartOfAccount;
 use App\Models\Order;
 use App\Models\OrderAdjustment;
 use App\Models\OrderCancellationRequest;
@@ -308,6 +309,66 @@ class OwnerOrderAdministrationActionsTest extends TestCase
 
         $this->assertSame(OrderAdjustment::STATUS_REJECTED, $rejected->status);
         $this->assertSame($cashier->id, $rejected->approved_by);
+    }
+
+    public function test_pay_adjustment_picker_only_offers_active_leaf_expense_accounts(): void
+    {
+        $this->grant($this->owner, 'finance.manage');
+
+        $groupAccount = ChartOfAccount::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'code' => '6000',
+            'name' => 'Beban Operasional',
+            'account_type' => 'expense',
+            'is_group' => true,
+            'is_active' => true,
+        ]);
+
+        $leafAccount = ChartOfAccount::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'parent_id' => $groupAccount->id,
+            'code' => '6100',
+            'name' => 'Beban Kompensasi Pelanggan',
+            'account_type' => 'expense',
+            'is_group' => false,
+            'is_active' => true,
+        ]);
+
+        $inactiveLeafAccount = ChartOfAccount::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'parent_id' => $groupAccount->id,
+            'code' => '6200',
+            'name' => 'Beban Kompensasi Tidak Aktif',
+            'account_type' => 'expense',
+            'is_group' => false,
+            'is_active' => false,
+        ]);
+
+        $order = Order::factory()->for($this->branch)->create();
+
+        $order->adjustments()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'type' => OrderAdjustment::TYPE_COMPENSATION,
+            'status' => OrderAdjustment::STATUS_APPROVED,
+            'requested_amount' => '10000.00',
+            'approved_amount' => '10000.00',
+            'reason' => 'Kompensasi yang siap dibayarkan.',
+            'requested_by' => $this->owner->id,
+            'approved_by' => $this->owner->id,
+            'requested_at' => now(),
+            'approved_at' => now(),
+        ]);
+
+        Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->mountAction('payAdjustment')
+            ->assertMountedActionModalSee('6100 — Beban Kompensasi Pelanggan')
+            ->assertMountedActionModalDontSee('6000 — Beban Operasional')
+            ->assertMountedActionModalDontSee('6200 — Beban Kompensasi Tidak Aktif');
+
+        $this->assertDatabaseHas('chart_of_accounts', ['id' => $leafAccount->id]);
+        $this->assertDatabaseHas('chart_of_accounts', ['id' => $inactiveLeafAccount->id]);
     }
 
 }
