@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\Orders\ManageOrderAdjustment;
+use App\Filament\App\Resources\Orders\Pages\ViewOrder as AppViewOrder;
 use App\Filament\Owner\Resources\Orders\Pages\ViewOrder as OwnerViewOrder;
 use App\Models\Branch;
 use App\Models\Order;
@@ -223,6 +224,38 @@ class OwnerOrderAdministrationActionsTest extends TestCase
             'id' => $adjustment->id,
             'status' => OrderAdjustment::STATUS_PENDING,
             'approved_by' => null,
+        ]);
+    }
+
+    public function test_filament_app_order_page_shows_success_when_authorized_requester_is_auto_approved(): void
+    {
+        $manager = User::factory()->for($this->tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($this->branch->id, ['tenant_id' => $this->tenant->id]);
+        $this->grant($manager, 'orders.view');
+        $this->grant($manager, 'finance.manage');
+
+        $order = Order::factory()->for($this->branch)->create();
+
+        $this->actingAs($manager);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($this->branch);
+        Filament::bootCurrentPanel();
+
+        Livewire::test(AppViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->callAction('requestAdjustment', data: [
+                'type' => OrderAdjustment::TYPE_COMPENSATION,
+                'amount' => '8500',
+                'reason' => 'Kompensasi disetujui langsung oleh manajer.',
+            ])
+            ->assertNotified('Pengajuan langsung disetujui');
+
+        $this->assertDatabaseHas('order_adjustments', [
+            'order_id' => $order->id,
+            'status' => OrderAdjustment::STATUS_APPROVED,
+            'requested_by' => $manager->id,
+            'approved_by' => $manager->id,
+            'approved_amount' => '8500.00',
         ]);
     }
 
