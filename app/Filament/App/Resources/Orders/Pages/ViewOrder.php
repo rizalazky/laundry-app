@@ -665,7 +665,7 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function approveAdjustmentAction(): Action
+    protected function approveAdjustmentAction(): Action
     {
         return Action::make('approveAdjustment')->label('Setujui Pengajuan')->icon('heroicon-o-check-circle')
             ->color('success')->visible(fn (Order $record): bool => Auth::user()?->role === 'tenant_owner'
@@ -684,7 +684,7 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function rejectAdjustmentAction(): Action
+    protected function rejectAdjustmentAction(): Action
     {
         return Action::make('rejectAdjustment')->label('Tolak Pengajuan')->icon('heroicon-o-x-circle')->color('danger')
             ->visible(fn (Order $record): bool => Auth::user()?->role === 'tenant_owner'
@@ -703,7 +703,7 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function payAdjustmentAction(): Action
+    protected function payAdjustmentAction(): Action
     {
         return Action::make('payAdjustment')->label('Bayar Pengajuan Disetujui')->icon('heroicon-o-banknotes')->color('success')
             ->visible(fn (Order $record): bool => Auth::user()?->role === 'tenant_owner'
@@ -744,7 +744,7 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function adjustmentHistoryAction(): Action
+    protected function adjustmentHistoryAction(): Action
     {
         return Action::make('adjustmentHistory')->label('Riwayat Refund / Kompensasi')->icon('heroicon-o-clipboard-document-list')
             ->color('gray')->authorize('view')->modalHeading('Riwayat Refund / Kompensasi')
@@ -785,7 +785,7 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function approveCancellationAction(): Action
+    protected function approveCancellationAction(): Action
     {
         return Action::make('approveCancellation')
             ->label('Setujui Pembatalan')
@@ -811,7 +811,7 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function rejectCancellationAction(): Action
+    protected function rejectCancellationAction(): Action
     {
         return Action::make('rejectCancellation')
             ->label('Tolak Pengajuan')
@@ -845,7 +845,7 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function cancellationRequestDescription(Order $record): string
+    protected function cancellationRequestDescription(Order $record): string
     {
         $request = $record->cancellationRequests()
             ->with('requester')
@@ -1047,7 +1047,7 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function runLedgerAction(callable $callback, string $successTitle): void
+    protected function runLedgerAction(callable $callback, string $successTitle): void
     {
         try {
             $callback();
