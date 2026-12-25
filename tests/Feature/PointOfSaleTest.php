@@ -500,7 +500,7 @@ class PointOfSaleTest extends TestCase
         $this->actAsCashier();
 
         // Simulate legacy/direct database data that bypassed the Customer mutator.
-        $existingCustomerId = DB::table('customers')->insertGetId([
+        $existingCustomerId = \Illuminate\Support\Facades\DB::table('customers')->insertGetId([
             'tenant_id' => $this->tenant->id,
             'name' => 'Pelanggan Legacy',
             'phone' => '62812 9998 8877',
