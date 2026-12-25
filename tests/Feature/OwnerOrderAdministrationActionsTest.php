@@ -363,10 +363,13 @@ class OwnerOrderAdministrationActionsTest extends TestCase
         Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
             ->assertOk()
             ->mountAction('payAdjustment')
-            ->assertMountedActionModalSee('6100 — Beban Kompensasi Pelanggan')
-            ->assertMountedActionModalDontSee('6000 — Beban Operasional')
-            ->assertMountedActionModalDontSee('6200 — Beban Kompensasi Tidak Aktif');
+            ->assertFormFieldExists('expense_account_id', function (Select $field) use ($groupAccount, $leafAccount, $inactiveLeafAccount): bool {
+                return $field->getOptions() === [
+                    $leafAccount->id => '6000 — Beban Operasional / 6100 — Beban Kompensasi Pelanggan',
+                ];
+            });
 
+        $this->assertDatabaseHas('chart_of_accounts', ['id' => $groupAccount->id]);
         $this->assertDatabaseHas('chart_of_accounts', ['id' => $leafAccount->id]);
         $this->assertDatabaseHas('chart_of_accounts', ['id' => $inactiveLeafAccount->id]);
     }
