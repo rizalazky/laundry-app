@@ -1,20 +1,20 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Filament\\Owner\\Resources\\Orders\\Pages\\ViewOrder as OwnerViewOrder;
-use App\\Models\\Branch;
-use App\\Models\\Order;
-use App\\Models\\OrderAdjustment;
-use App\\Models\\OrderCancellationRequest;
-use App\\Models\\Permission;
-use App\\Models\\RolePermission;
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use Filament\\Facades\\Filament;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Livewire\\Livewire;
-use Tests\\TestCase;
+use App\Filament\Owner\Resources\Orders\Pages\ViewOrder as OwnerViewOrder;
+use App\Models\Branch;
+use App\Models\Order;
+use App\Models\OrderAdjustment;
+use App\Models\OrderCancellationRequest;
+use App\Models\Permission;
+use App\Models\RolePermission;
+use App\Models\Tenant;
+use App\Models\User;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+use Tests\TestCase;
 
 class OwnerOrderAdministrationActionsTest extends TestCase
 {
