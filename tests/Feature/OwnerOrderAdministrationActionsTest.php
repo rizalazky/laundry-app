@@ -92,6 +92,14 @@ class OwnerOrderAdministrationActionsTest extends TestCase
 
     public function test_owner_can_approve_refund_or_compensation_from_the_order_detail_page(): void
     {
+        $this->assertTrue($this->owner->hasPermissionTo('finance.manage'));
+        $this->assertTrue($this->owner->hasPermissionTo('finance.view'));
+        $this->assertDatabaseMissing('role_permissions', [
+            'tenant_id' => $this->tenant->id,
+            'role' => 'tenant_owner',
+            'permission_id' => Permission::query()->where('slug', 'finance.manage')->value('id'),
+        ]);
+
         $order = Order::factory()->for($this->branch)->create();
 
         $adjustment = $order->adjustments()->create([
