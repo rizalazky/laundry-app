@@ -58,30 +58,75 @@ class OwnerDashboardAndBranchManagementTest extends TestCase
     public function test_owner_branch_table_displays_assigned_and_default_workshops(): void
     {
         $tenant = Tenant::factory()->create();
-        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 
-        $outlet = Branch::factory()->for($tenant)->create([
-            'name' => 'Demo Outlet',
-            'code' => 'DEMO-OUTLET',
-            'is_workshop' => false,
-        ]);
+        $owner = User::factory()
+            ->for($tenant)
+            ->withRole('tenant_owner')
+            ->create();
 
-        $workshop = Branch::factory()->for($tenant)->create([
-            'name' => 'Demo Workshop',
-            'code' => 'DEMO-WORKSHOP',
-            'is_workshop' => true,
-        ]);
+        $outlet = Branch::factory()
+            ->for($tenant)
+            ->create([
+                'name' => 'Demo Outlet',
+                'code' => 'DEMO-OUTLET',
+                'is_workshop' => false,
+                'is_active' => true,
+            ]);
 
-        $outlet->syncWorkshops([$workshop->id]);
+        $workshop = Branch::factory()
+            ->for($tenant)
+            ->create([
+                'name' => 'Demo Workshop',
+                'code' => 'DEMO-WORKSHOP',
+                'is_workshop' => true,
+                'is_active' => true,
+            ]);
 
         Filament::setCurrentPanel(Filament::getPanel('owner'));
         $this->actingAs($owner);
         Filament::setTenant($tenant);
 
+        $this->assertTrue($workshop->is_workshop);
+        $this->assertTrue($workshop->is_active);
+        $this->assertSame($tenant->id, $workshop->tenant_id);
+
+        $outlet->syncWorkshops([$workshop->id]);
+
+        $this->assertDatabaseHas('outlet_workshops', [
+            'tenant_id' => $tenant->id,
+            'outlet_id' => $outlet->id,
+            'workshop_id' => $workshop->id,
+        ]);
+
+        $refreshedOutlet = $outlet->fresh();
+
+        $this->assertSame(
+            ['Demo Workshop'],
+            $refreshedOutlet->workshops()->pluck('branches.name')->all(),
+        );
+
+        $this->assertSame(
+            $workshop->id,
+            $refreshedOutlet->default_workshop_id,
+        );
+
+        $this->assertSame(
+            'Demo Workshop',
+            $refreshedOutlet->defaultWorkshop?->name,
+        );
+
         Livewire::test(ListBranches::class)
             ->assertSuccessful()
-            ->assertTableColumnStateSet('assigned_workshops', ['Demo Workshop'], record: $outlet)
-            ->assertTableColumnStateSet('default_workshop_name', 'Demo Workshop', record: $outlet);
+            ->assertTableColumnStateSet(
+                'assigned_workshops',
+                ['Demo Workshop'],
+                record: $outlet,
+            )
+            ->assertTableColumnStateSet(
+                'default_workshop_name',
+                'Demo Workshop',
+                record: $outlet,
+            );
     }
 
     public function test_owner_branch_table_displays_multiple_assigned_workshops(): void
