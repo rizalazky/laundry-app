@@ -265,7 +265,6 @@ class ManageOrderAdjustment
             $actor,
             $order,
             ['tenant_owner', 'branch_manager', 'cashier'],
-            requireActiveBusiness: false,
         );
 
         if (! $actor->hasPermissionTo('finance.manage')) {
