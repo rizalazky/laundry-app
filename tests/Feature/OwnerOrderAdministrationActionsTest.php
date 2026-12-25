@@ -435,4 +435,55 @@ class OwnerOrderAdministrationActionsTest extends TestCase
         $this->assertDatabaseHas('chart_of_accounts', ['id' => $inactiveLeafAccount->id]);
     }
 
+
+    public function test_cashier_with_finance_manage_cannot_pay_approved_refund_adjustments(): void
+    {
+        $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($this->branch->id, ['tenant_id' => $this->tenant->id]);
+        $this->grant($cashier, 'orders.view');
+        $this->grant($cashier, 'finance.manage');
+
+        $order = Order::factory()->for($this->branch)->create();
+        $adjustment = $order->adjustments()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'type' => OrderAdjustment::TYPE_REFUND,
+            'status' => OrderAdjustment::STATUS_APPROVED,
+            'requested_amount' => '10000.00',
+            'approved_amount' => '10000.00',
+            'reason' => 'Refund yang telah disetujui.',
+            'requested_by' => $this->owner->id,
+            'approved_by' => $this->owner->id,
+            'requested_at' => now(),
+            'approved_at' => now(),
+        ]);
+
+        $this->actingAs($cashier);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($this->branch);
+        Filament::bootCurrentPanel();
+
+        Livewire::test(AppViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->assertActionHidden('payAdjustment');
+
+        try {
+            app(ManageOrderAdjustment::class)->markPaid($adjustment, $cashier);
+            $this->fail('Kasir tidak boleh merealisasikan pembayaran refund.');
+        } catch (DomainException $exception) {
+            $this->assertSame(
+                'Hanya owner atau manajer cabang yang dapat merealisasikan pembayaran refund atau kompensasi.',
+                $exception->getMessage(),
+            );
+        }
+
+        $this->assertDatabaseHas('order_adjustments', [
+            'id' => $adjustment->id,
+            'status' => OrderAdjustment::STATUS_APPROVED,
+            'payment_id' => null,
+            'paid_by' => null,
+            'paid_at' => null,
+        ]);
+    }
+
 }
