@@ -173,7 +173,7 @@ class ManageOrderAdjustment
         return DB::transaction(function () use (
             $adjustment, $user, $method, $reference, $expenseAccountId, $paymentSourceType, $bankAccountId,
         ): OrderAdjustment {
-            [$locked, $order] = $this->lockAuthorizedAdjustment($adjustment, $user);
+            [$locked, $order] = $this->lockAuthorizedAdjustment($adjustment, $user, allowExpiredRefundPayout: true);
 
             if (! in_array($user->role, ['tenant_owner', 'branch_manager'], true)) {
                 throw new DomainException('Hanya owner atau manajer cabang yang dapat merealisasikan pembayaran refund atau kompensasi.');
@@ -235,7 +235,11 @@ class ManageOrderAdjustment
      *
      * @return array{OrderAdjustment, Order}
      */
-    private function lockAuthorizedAdjustment(OrderAdjustment $adjustment, User $user): array
+    private function lockAuthorizedAdjustment(
+        OrderAdjustment $adjustment,
+        User $user,
+        bool $allowExpiredRefundPayout = false,
+    ): array
     {
         $actor = User::query()->find($user->getKey());
 
@@ -269,6 +273,7 @@ class ManageOrderAdjustment
             $actor,
             $order,
             ['tenant_owner', 'branch_manager', 'cashier'],
+            requireActiveBusiness: ! ($allowExpiredRefundPayout && $locked->type === OrderAdjustment::TYPE_REFUND),
         );
 
         if (! $actor->hasPermissionTo('finance.manage')) {
