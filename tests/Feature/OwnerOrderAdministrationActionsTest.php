@@ -36,10 +36,10 @@ class OwnerOrderAdministrationActionsTest extends TestCase
 
         $this->grant($this->owner, 'orders.view');
 
+        $this->actingAs($this->owner);
         Filament::setCurrentPanel('owner');
         Filament::setTenant($this->tenant);
         Filament::bootCurrentPanel();
-        $this->actingAs($this->owner);
     }
 
     private function grant(User $user, string $slug): void
