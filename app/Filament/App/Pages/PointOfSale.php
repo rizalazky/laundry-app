@@ -25,6 +25,7 @@ use App\Models\Service;
 use App\Models\TenantPaymentMethod;
 use App\Models\TransferPaymentSubmission;
 use App\Models\User;
+use App\Rules\UniqueCustomerPhone;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use DomainException;
@@ -219,7 +220,7 @@ class PointOfSale extends Page implements HasForms
                             ->label('Nomor HP / WhatsApp')
                             ->tel()
                             ->maxLength(25)
-                            ->rules([$this->uniqueCustomerPhoneRule()]),
+                            ->rules([new UniqueCustomerPhone((int) $this->currentBranch()->tenant_id)]),
                     ])
                     ->createOptionAction(fn ($action) => $action
                         ->label('Tambah pelanggan baru')
@@ -427,7 +428,7 @@ class PointOfSale extends Page implements HasForms
 
         $data = validator($data, [
             'name' => ['required', 'string', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:25', $this->uniqueCustomerPhoneRule()],
+            'phone' => ['nullable', 'string', 'max:25', new UniqueCustomerPhone((int) $this->currentBranch()->tenant_id)],
         ])->validate();
 
         $customer = Customer::query()->create([
@@ -442,24 +443,6 @@ class PointOfSale extends Page implements HasForms
         $this->lastCreatedOrderId = null;
 
         return (int) $customer->getKey();
-    }
-
-    private function uniqueCustomerPhoneRule(): Closure
-    {
-        return function (string $attribute, mixed $value, Closure $fail): void {
-            if (blank($value)) {
-                return;
-            }
-
-            $normalizedPhone = Customer::normalizePhone((string) $value);
-
-            if ($normalizedPhone !== null && Customer::query()
-                ->where('tenant_id', $this->currentBranch()->tenant_id)
-                ->where('phone_unique', $normalizedPhone)
-                ->exists()) {
-                $fail('Nomor telepon / WhatsApp sudah digunakan oleh pelanggan lain.');
-            }
-        };
     }
 
     private function ensureCustomerSelected(): void
