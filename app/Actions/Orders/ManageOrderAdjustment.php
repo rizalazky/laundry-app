@@ -175,6 +175,10 @@ class ManageOrderAdjustment
         ): OrderAdjustment {
             [$locked, $order] = $this->lockAuthorizedAdjustment($adjustment, $user);
 
+            if (! in_array($user->role, ['tenant_owner', 'branch_manager'], true)) {
+                throw new DomainException('Hanya owner atau manajer cabang yang dapat merealisasikan pembayaran refund atau kompensasi.');
+            }
+
             if ($locked->status !== OrderAdjustment::STATUS_APPROVED || $locked->approved_amount === null) {
                 throw new DomainException('Hanya pengajuan yang sudah disetujui yang dapat dibayar.');
             }
