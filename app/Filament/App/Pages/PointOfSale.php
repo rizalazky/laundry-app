@@ -455,7 +455,7 @@ class PointOfSale extends Page implements HasForms
 
             if ($normalizedPhone !== null && Customer::query()
                 ->where('tenant_id', $this->currentBranch()->tenant_id)
-                ->where('phone', $normalizedPhone)
+                ->where('phone_unique', $normalizedPhone)
                 ->exists()) {
                 $fail('Nomor telepon / WhatsApp sudah digunakan oleh pelanggan lain.');
             }
