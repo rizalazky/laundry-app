@@ -80,8 +80,8 @@ class OwnerDashboardAndBranchManagementTest extends TestCase
 
         Livewire::test(ListBranches::class)
             ->assertSuccessful()
-            ->assertTableColumnStateSet('workshops.name', ['Demo Workshop'], record: $outlet)
-            ->assertTableColumnStateSet('defaultWorkshop.name', 'Demo Workshop', record: $outlet);
+            ->assertTableColumnStateSet('assigned_workshops', ['Demo Workshop'], record: $outlet)
+            ->assertTableColumnStateSet('default_workshop_name', 'Demo Workshop', record: $outlet);
     }
 
     public function test_owner_branch_table_displays_multiple_assigned_workshops(): void
@@ -116,8 +116,8 @@ class OwnerDashboardAndBranchManagementTest extends TestCase
 
         Livewire::test(ListBranches::class)
             ->assertSuccessful()
-            ->assertTableColumnStateSet('workshops.name', ['Workshop A', 'Workshop B'], record: $outlet)
-            ->assertTableColumnStateSet('defaultWorkshop.name', 'Workshop A', record: $outlet);
+            ->assertTableColumnStateSet('assigned_workshops', ['Workshop A', 'Workshop B'], record: $outlet)
+            ->assertTableColumnStateSet('default_workshop_name', 'Workshop A', record: $outlet);
     }
 
     public function test_owner_panel_resource_is_registered_without_changing_app_branch_tenancy(): void
