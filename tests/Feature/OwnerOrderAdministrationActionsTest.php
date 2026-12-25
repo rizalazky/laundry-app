@@ -259,4 +259,55 @@ class OwnerOrderAdministrationActionsTest extends TestCase
         ]);
     }
 
+
+    public function test_cashier_with_finance_manage_can_review_pending_adjustments(): void
+    {
+        $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($this->branch->id, ['tenant_id' => $this->tenant->id]);
+
+        $order = Order::factory()->for($this->branch)->create();
+
+        $requester = User::factory()->for($this->tenant)->withRole('cashier')->create();
+        $requester->branches()->attach($this->branch->id, ['tenant_id' => $this->tenant->id]);
+
+        $firstAdjustment = $order->adjustments()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'type' => OrderAdjustment::TYPE_COMPENSATION,
+            'status' => OrderAdjustment::STATUS_PENDING,
+            'requested_amount' => '10000.00',
+            'reason' => 'Pengajuan untuk diuji persetujuannya.',
+            'requested_by' => $requester->id,
+            'requested_at' => now(),
+        ]);
+
+        $secondAdjustment = $order->adjustments()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'type' => OrderAdjustment::TYPE_COMPENSATION,
+            'status' => OrderAdjustment::STATUS_PENDING,
+            'requested_amount' => '5000.00',
+            'reason' => 'Pengajuan untuk diuji penolakannya.',
+            'requested_by' => $requester->id,
+            'requested_at' => now(),
+        ]);
+
+        $this->grant($cashier, 'finance.manage');
+        $this->actingAs($cashier);
+
+        $approved = app(ManageOrderAdjustment::class)->approve($firstAdjustment, '9000', $cashier);
+
+        $this->assertSame(OrderAdjustment::STATUS_APPROVED, $approved->status);
+        $this->assertSame($cashier->id, $approved->approved_by);
+
+        $rejected = app(ManageOrderAdjustment::class)->reject(
+            $secondAdjustment,
+            'Tidak memenuhi kebijakan kompensasi.',
+            $cashier,
+        );
+
+        $this->assertSame(OrderAdjustment::STATUS_REJECTED, $rejected->status);
+        $this->assertSame($cashier->id, $rejected->approved_by);
+    }
+
 }
