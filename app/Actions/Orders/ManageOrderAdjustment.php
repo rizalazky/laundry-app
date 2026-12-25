@@ -45,7 +45,9 @@ class ManageOrderAdjustment
             throw new DomainException('Alasan wajib diisi dan maksimal 2.000 karakter.');
         }
 
-        return DB::transaction(function () use ($authorizedOrder, $type, $amount, $reason, $user, $notes): OrderAdjustment {
+        $actor = User::query()->findOrFail($user->getKey());
+
+        return DB::transaction(function () use ($authorizedOrder, $type, $amount, $reason, $actor, $notes): OrderAdjustment {
             $locked = Order::query()
                 ->withoutGlobalScope('tenant')
                 ->where('tenant_id', $authorizedOrder->tenant_id)
@@ -61,24 +63,37 @@ class ManageOrderAdjustment
                 $this->assertRefundCapacity($locked, $amount);
             }
 
+            $canApproveImmediately = $actor->hasPermissionTo('finance.manage');
+
             $adjustment = OrderAdjustment::query()->create([
                 'tenant_id' => $locked->tenant_id,
                 'branch_id' => $locked->branch_id,
                 'order_id' => $locked->getKey(),
                 'type' => $type,
-                'status' => OrderAdjustment::STATUS_PENDING,
+                'status' => $canApproveImmediately ? OrderAdjustment::STATUS_APPROVED : OrderAdjustment::STATUS_PENDING,
                 'requested_amount' => (string) $amount,
+                'approved_amount' => $canApproveImmediately ? (string) $amount : null,
                 'reason' => $reason,
                 'notes' => $notes,
-                'requested_by' => $user->getKey(),
+                'requested_by' => $actor->getKey(),
                 'requested_at' => now(),
+                'approved_by' => $canApproveImmediately ? $actor->getKey() : null,
+                'approved_at' => $canApproveImmediately ? now() : null,
             ]);
 
-            app(ActivityLogger::class)->recordForAuthorizedActor($user, 'order_adjustment.requested', $adjustment, [
+            app(ActivityLogger::class)->recordForAuthorizedActor($actor, 'order_adjustment.requested', $adjustment, [
                 'order_id' => $locked->getKey(),
                 'type' => $type,
                 'requested_amount' => $adjustment->requested_amount,
+                'auto_approved' => $canApproveImmediately,
             ]);
+
+            if ($canApproveImmediately) {
+                app(ActivityLogger::class)->recordForAuthorizedActor($actor, 'order_adjustment.approved', $adjustment, [
+                    'approved_amount' => $adjustment->approved_amount,
+                    'approved_on_request' => true,
+                ]);
+            }
 
             return $adjustment;
         });
@@ -220,7 +235,7 @@ class ManageOrderAdjustment
     {
         $actor = User::query()->find($user->getKey());
 
-        if ($actor === null || $actor->tenant_id === null) {
+        if ($actor === null || ! $actor->is_active || $actor->tenant_id === null) {
             throw new DomainException('Anda tidak memiliki izin untuk melakukan tindakan ini.');
         }
 
@@ -246,14 +261,18 @@ class ManageOrderAdjustment
             throw new DomainException('Order pengajuan tidak ditemukan.');
         }
 
-        $this->authorization->authorizeOrder(
-            $user,
+        $authorizedOrder = $this->authorization->authorizeOrder(
+            $actor,
             $order,
-            ['tenant_owner'],
+            ['tenant_owner', 'branch_manager'],
             requireActiveBusiness: false,
         );
 
-        return [$locked, $order];
+        if (! $actor->hasPermissionTo('finance.manage')) {
+            throw new DomainException('Anda tidak memiliki izin untuk mengelola penyesuaian order.');
+        }
+
+        return [$locked, $authorizedOrder];
     }
 
     private function assertRefundCapacity(Order $order, BigDecimal $amount, ?int $exceptAdjustmentId = null): void
