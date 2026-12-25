@@ -648,6 +648,7 @@ class ViewOrder extends ViewRecord
     {
         return Action::make('requestAdjustment')->label('Refund / Kompensasi')->icon('heroicon-o-scale')
             ->color('warning')->authorize('view')->modalHeading('Ajukan Refund / Kompensasi')
+            ->modalDescription('Pengajuan dari pengguna yang memiliki izin finance.manage akan langsung disetujui. Pengajuan dari pengguna tanpa izin tersebut tetap menunggu persetujuan.')
             ->schema([
                 Select::make('type')->label('Jenis Pengajuan')->options([
                     OrderAdjustment::TYPE_REFUND => 'Refund (pengembalian pembayaran)',
@@ -658,10 +659,23 @@ class ViewOrder extends ViewRecord
                 Textarea::make('notes')->label('Catatan Tambahan')->rows(2)->maxLength(2000),
             ])
             ->action(function (array $data, Order $record): void {
-                $this->runLedgerAction(fn () => app(ManageOrderAdjustment::class)->request(
-                    order: $record, type: $data['type'], amount: $data['amount'], reason: $data['reason'],
-                    user: Auth::user(), notes: $data['notes'] ?? null,
-                ), 'Pengajuan berhasil dikirim ke owner');
+                try {
+                    $adjustment = app(ManageOrderAdjustment::class)->request(
+                        order: $record, type: $data['type'], amount: $data['amount'], reason: $data['reason'],
+                        user: Auth::user(), notes: $data['notes'] ?? null,
+                    );
+
+                    $this->record->refresh();
+
+                    Notification::make()
+                        ->success()
+                        ->title($adjustment->status === OrderAdjustment::STATUS_APPROVED
+                            ? 'Pengajuan langsung disetujui'
+                            : 'Pengajuan berhasil dikirim ke owner')
+                        ->send();
+                } catch (DomainException $exception) {
+                    Notification::make()->danger()->title('Pengajuan gagal')->body($exception->getMessage())->send();
+                }
             });
     }
 
