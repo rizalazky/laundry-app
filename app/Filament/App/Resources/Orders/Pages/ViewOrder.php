@@ -682,7 +682,8 @@ class ViewOrder extends ViewRecord
     protected function approveAdjustmentAction(): Action
     {
         return Action::make('approveAdjustment')->label('Setujui Pengajuan')->icon('heroicon-o-check-circle')
-            ->color('success')->visible(fn (Order $record): bool => Auth::user()?->hasPermissionTo('finance.manage') === true
+            ->color('success')->visible(fn (Order $record): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager', 'cashier'], true)
+                && Auth::user()?->hasPermissionTo('finance.manage') === true
                 && $record->adjustments()->where('status', OrderAdjustment::STATUS_PENDING)->exists())
             ->authorize(fn (): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager', 'cashier'], true)\n                && Auth::user()?->hasPermissionTo('finance.manage') === true)
             ->modalHeading('Setujui Refund / Kompensasi')
@@ -702,9 +703,11 @@ class ViewOrder extends ViewRecord
     protected function rejectAdjustmentAction(): Action
     {
         return Action::make('rejectAdjustment')->label('Tolak Pengajuan')->icon('heroicon-o-x-circle')->color('danger')
-            ->visible(fn (Order $record): bool => Auth::user()?->hasPermissionTo('finance.manage') === true
+            ->visible(fn (Order $record): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager', 'cashier'], true)
+                && Auth::user()?->hasPermissionTo('finance.manage') === true
                 && $record->adjustments()->where('status', OrderAdjustment::STATUS_PENDING)->exists())
-            ->authorize(fn (): bool => Auth::user()?->hasPermissionTo('finance.manage') === true)
+            ->authorize(fn (): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager', 'cashier'], true)
+                && Auth::user()?->hasPermissionTo('finance.manage') === true)
             ->modalHeading('Tolak Refund / Kompensasi')
             ->schema(fn (Order $record): array => [
                 Select::make('adjustment_id')->label('Pengajuan Pending')
