@@ -94,11 +94,13 @@ class OwnerOrderAdministrationActionsTest extends TestCase
     {
         $this->assertTrue($this->owner->hasPermissionTo('finance.manage'));
         $this->assertTrue($this->owner->hasPermissionTo('finance.view'));
-        $this->assertDatabaseMissing('role_permissions', [
-            'tenant_id' => $this->tenant->id,
-            'role' => 'tenant_owner',
-            'permission_id' => Permission::query()->where('slug', 'finance.manage')->value('id'),
-        ]);
+        $this->assertFalse(
+            RolePermission::query()
+                ->where('tenant_id', $this->tenant->id)
+                ->where('role', 'tenant_owner')
+                ->whereHas('permission', fn ($query) => $query->where('slug', 'finance.manage'))
+                ->exists(),
+        );
 
         $order = Order::factory()->for($this->branch)->create();
 
