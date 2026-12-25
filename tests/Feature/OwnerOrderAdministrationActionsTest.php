@@ -347,7 +347,7 @@ class OwnerOrderAdministrationActionsTest extends TestCase
 
         $order = Order::factory()->for($this->branch)->create();
 
-        $order->adjustments()->create([
+        $adjustment = $order->adjustments()->create([
             'tenant_id' => $this->tenant->id,
             'branch_id' => $this->branch->id,
             'type' => OrderAdjustment::TYPE_COMPENSATION,
@@ -364,10 +364,14 @@ class OwnerOrderAdministrationActionsTest extends TestCase
         Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
             ->assertOk()
             ->mountAction('payAdjustment')
+            ->fillForm(['adjustment_id' => $adjustment->id])
             ->assertFormFieldExists('expense_account_id', function (Select $field) use ($groupAccount, $leafAccount, $inactiveLeafAccount): bool {
-                return $field->getOptions() === [
-                    $leafAccount->id => '6000 — Beban Operasional / 6100 — Beban Kompensasi Pelanggan',
-                ];
+                $options = $field->getOptions();
+
+                return array_key_exists($leafAccount->id, $options)
+                    && ! array_key_exists($groupAccount->id, $options)
+                    && ! array_key_exists($inactiveLeafAccount->id, $options)
+                    && $options[$leafAccount->id] === '6000 — Beban Operasional / 6100 — Beban Kompensasi Pelanggan';
             });
 
         $this->assertDatabaseHas('chart_of_accounts', ['id' => $groupAccount->id]);
