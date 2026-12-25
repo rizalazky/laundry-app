@@ -685,7 +685,8 @@ class ViewOrder extends ViewRecord
             ->color('success')->visible(fn (Order $record): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager', 'cashier'], true)
                 && Auth::user()?->hasPermissionTo('finance.manage') === true
                 && $record->adjustments()->where('status', OrderAdjustment::STATUS_PENDING)->exists())
-            ->authorize(fn (): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager', 'cashier'], true)\n                && Auth::user()?->hasPermissionTo('finance.manage') === true)
+            ->authorize(fn (): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager', 'cashier'], true)
+                && Auth::user()?->hasPermissionTo('finance.manage') === true)
             ->modalHeading('Setujui Refund / Kompensasi')
             ->schema(fn (Order $record): array => [
                 Select::make('adjustment_id')->label('Pengajuan Pending')
