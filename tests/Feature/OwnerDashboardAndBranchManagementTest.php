@@ -76,6 +76,7 @@ class OwnerDashboardAndBranchManagementTest extends TestCase
 
         Filament::setCurrentPanel(Filament::getPanel('owner'));
         $this->actingAs($owner);
+        Filament::setTenant($tenant);
 
         Livewire::test(ListBranches::class)
             ->assertSuccessful()
@@ -111,6 +112,7 @@ class OwnerDashboardAndBranchManagementTest extends TestCase
 
         Filament::setCurrentPanel(Filament::getPanel('owner'));
         $this->actingAs($owner);
+        Filament::setTenant($tenant);
 
         Livewire::test(ListBranches::class)
             ->assertSuccessful()
