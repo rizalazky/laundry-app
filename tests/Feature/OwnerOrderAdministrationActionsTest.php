@@ -436,6 +436,44 @@ class OwnerOrderAdministrationActionsTest extends TestCase
     }
 
 
+
+    public function test_expired_subscription_still_blocks_compensation_payouts(): void
+    {
+        $this->grant($this->owner, 'finance.manage');
+
+        $order = Order::factory()->for($this->branch)->create();
+        $adjustment = $order->adjustments()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'type' => OrderAdjustment::TYPE_COMPENSATION,
+            'status' => OrderAdjustment::STATUS_APPROVED,
+            'requested_amount' => '10000.00',
+            'approved_amount' => '10000.00',
+            'reason' => 'Kompensasi yang disetujui sebelum langganan berakhir.',
+            'requested_by' => $this->owner->id,
+            'approved_by' => $this->owner->id,
+            'requested_at' => now()->subDays(2),
+            'approved_at' => now()->subDay(),
+        ]);
+
+        $this->tenant->update(['subscription_ends_at' => now()->subDay()]);
+
+        try {
+            app(ManageOrderAdjustment::class)->markPaid($adjustment, $this->owner);
+            $this->fail('Payout kompensasi harus tetap diblokir setelah langganan berakhir.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('langganan', mb_strtolower($exception->getMessage()));
+        }
+
+        $this->assertDatabaseHas('order_adjustments', [
+            'id' => $adjustment->id,
+            'status' => OrderAdjustment::STATUS_APPROVED,
+            'expense_id' => null,
+            'paid_by' => null,
+            'paid_at' => null,
+        ]);
+    }
+
     public function test_cashier_with_finance_manage_cannot_pay_approved_refund_adjustments(): void
     {
         $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create();
