@@ -736,9 +736,19 @@ class ViewOrder extends ViewRecord
                         && $record->adjustments()->whereKey($get('adjustment_id'))->value('type') === OrderAdjustment::TYPE_REFUND),
                 TextInput::make('reference')->label('No. Referensi')->maxLength(255),
                 Select::make('expense_account_id')->label('Akun Beban Kompensasi')
-                    ->options(fn (): array => ChartOfAccount::query()->where('account_type', 'expense')->where('is_active', true)->orderBy('code')->get()
-                        ->mapWithKeys(fn (ChartOfAccount $account): array => [$account->id => $account->code.' — '.$account->name])->all())
-                    ->searchable()->native(false)->visible(fn (Get $get): bool => $get('adjustment_id') !== null
+                    ->options(fn (): array => ChartOfAccount::query()
+                        ->with('parent:id,code,name')
+                        ->where('account_type', 'expense')
+                        ->where('is_active', true)
+                        ->where('is_group', false)
+                        ->orderBy('code')
+                        ->get()
+                        ->mapWithKeys(fn (ChartOfAccount $account): array => [
+                            $account->id => ($account->parent
+                                ? $account->parent->code.' — '.$account->parent->name.' / '
+                                : '').$account->code.' — '.$account->name,
+                        ])->all())
+                    ->searchable()->preload()->native(false)->visible(fn (Get $get): bool => $get('adjustment_id') !== null
                         && $record->adjustments()->whereKey($get('adjustment_id'))->value('type') === OrderAdjustment::TYPE_COMPENSATION),
                 Select::make('payment_source_type')->label('Sumber Dana')->options(['cash' => 'Kas', 'bank' => 'Bank'])->default('cash')->native(false)
                     ->visible(fn (Get $get): bool => $get('adjustment_id') !== null
