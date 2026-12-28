@@ -558,7 +558,11 @@ class WorkshopOperator extends Page implements HasSchemas
     {
         $branch = Filament::getTenant();
 
-        abort_unless($branch instanceof Branch, 404);
+        abort_unless(
+            $branch instanceof Branch
+                && Auth::user()?->canAccessTenant($branch),
+            404,
+        );
 
         return $branch;
     }
