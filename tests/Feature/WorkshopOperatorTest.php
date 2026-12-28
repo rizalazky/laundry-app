@@ -292,6 +292,25 @@ class WorkshopOperatorTest extends TestCase
         }
     }
 
+
+    public function test_workshop_order_page_rejects_a_branch_outside_the_users_tenant_access(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $otherTenant = Tenant::factory()->create();
+        $assignedWorkshop = Branch::factory()->for($tenant)->create(['is_workshop' => true]);
+        $foreignWorkshop = Branch::factory()->for($otherTenant)->create(['is_workshop' => true]);
+
+        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $operator->branches()->attach($assignedWorkshop);
+        $this->grantWorkshopPermissions($tenant);
+
+        $this->actingAs($operator);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($foreignWorkshop);
+
+        Livewire::test(WorkshopOperator::class)->assertNotFound();
+    }
+
     private function grantWorkshopPermissions(Tenant $tenant, string $role = 'operator'): void
     {
         foreach (['workshop.queue.view', 'workshop.queue.update'] as $slug) {
