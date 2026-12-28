@@ -83,7 +83,6 @@ class Branch extends Model implements HasCurrentTenantLabel, HasName
     {
         return $this->belongsToMany(self::class, 'outlet_workshops', 'workshop_id', 'outlet_id')
             ->withPivot('tenant_id')
-            ->wherePivot('tenant_id', $this->tenant_id)
             ->where('branches.is_workshop', false);
     }
 
