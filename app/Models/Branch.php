@@ -56,15 +56,13 @@ class Branch extends Model implements HasCurrentTenantLabel, HasName
     public function defaultWorkshop(): BelongsTo
     {
         return $this->belongsTo(self::class, 'default_workshop_id')
-            ->where('branches.tenant_id', $this->tenant_id)
             ->where('branches.is_workshop', true)
             ->where('branches.is_active', true);
     }
 
     public function cashAccount(): HasOne
     {
-        return $this->hasOne(ChartOfAccount::class, 'branch_id')
-            ->where('tenant_id', $this->tenant_id);
+        return $this->hasOne(ChartOfAccount::class, 'branch_id');
     }
 
     public function users(): BelongsToMany
@@ -78,7 +76,6 @@ class Branch extends Model implements HasCurrentTenantLabel, HasName
     {
         return $this->belongsToMany(self::class, 'outlet_workshops', 'outlet_id', 'workshop_id')
             ->withPivot('tenant_id')
-            ->wherePivot('tenant_id', $this->tenant_id)
             ->where('branches.is_workshop', true);
     }
 
