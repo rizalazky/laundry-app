@@ -115,6 +115,11 @@ class OwnerDashboardAndBranchManagementTest extends TestCase
             $refreshedOutlet->defaultWorkshop?->name,
         );
 
+        $this->assertSame(
+            ['Demo Outlet'],
+            $workshop->fresh()->outlets()->pluck('branches.name')->all(),
+        );
+
         Livewire::test(ListBranches::class)
             ->assertSuccessful()
             ->assertTableColumnStateSet(
