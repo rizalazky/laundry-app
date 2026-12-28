@@ -16,8 +16,10 @@ use App\Filament\App\Resources\Orders\RelationManagers\StatusLogsRelationManager
 use App\Filament\App\Resources\Orders\Schemas\OrderForm;
 use App\Filament\App\Resources\Orders\Schemas\OrderInfolist;
 use App\Filament\App\Resources\Orders\Tables\OrdersTable;
+use App\Models\Branch;
 use App\Models\Order;
 use BackedEnum;
+use Filament\Facades\Filament;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
@@ -59,6 +61,28 @@ class OrderResource extends Resource
             ->where('branches.tenant_id', $user->tenant_id)
             ->where('branches.is_active', true)
             ->select('branches.id');
+
+        $activeBranch = Filament::getTenant();
+
+        if ($activeBranch instanceof Branch) {
+            $hasAccessToActiveBranch = $user->branches()
+                ->whereKey($activeBranch->getKey())
+                ->where('branches.tenant_id', $user->tenant_id)
+                ->where('branches.is_active', true)
+                ->exists();
+
+            if (
+                ! $hasAccessToActiveBranch
+                || (int) $activeBranch->tenant_id !== (int) $user->tenant_id
+            ) {
+                return $query->whereRaw('1 = 0');
+            }
+
+            return $query->where(
+                $activeBranch->is_workshop ? 'workshop_id' : 'branch_id',
+                $activeBranch->getKey(),
+            );
+        }
 
         return $query->whereIn('branch_id', $assignedBranchIds);
     }
