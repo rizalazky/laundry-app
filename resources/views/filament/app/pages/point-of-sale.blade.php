@@ -73,11 +73,11 @@
                                     @php($unitPrice = (float) $service->priceForBranch($this->currentBranch()))
                                 @endif
 
-                                <div
+                                <x-filament::button
                                     type="button"
                                     color="gray"
                                     wire:click="{{ $primaryLine ? 'editCartLine(\'' . $primaryLine['line_key'] . '\')' : 'beginAddService(' . $service->id . ')' }}"
-                                    class="min-w-0 flex-1 !justify-start !whitespace-normal !rounded-none !border-0 !bg-transparent !px-0 !py-0 !shadow-none hover:!bg-transparent"
+                                    class="min-w-0 ring-0 flex-1 !justify-start !whitespace-normal !rounded-none !border-0 !bg-transparent !px-0 !py-0 !shadow-none hover:!bg-transparent"
                                 >
                                     <span class="flex min-w-0 flex-1 flex-col items-start text-left">
                                         <span class="max-w-full truncate font-semibold text-gray-950 dark:text-white">{{ $service->name }}</span>
@@ -91,7 +91,7 @@
                                             <span class="mt-1 text-sm font-semibold text-primary-600 dark:text-primary-400">Rp {{ $this->formatMoney((float) $service->priceForBranch($this->currentBranch())) }}</span>
                                         @endunless
                                     </span>
-                                </div>
+                                </x-filament::button>
 
                                 @if ($primaryLine)
                                     <div class="flex shrink-0 flex-col items-end gap-1">
