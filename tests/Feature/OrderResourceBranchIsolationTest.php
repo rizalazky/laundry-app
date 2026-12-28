@@ -3,12 +3,14 @@
 namespace Tests\Feature;
 
 use App\Filament\App\Resources\Orders\OrderResource;
+use App\Filament\App\Resources\Orders\Pages\ListOrders;
 use App\Models\Branch;
 use App\Models\Order;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class OrderResourceBranchIsolationTest extends TestCase
@@ -83,17 +85,16 @@ class OrderResourceBranchIsolationTest extends TestCase
         Filament::setCurrentPanel('app');
         Filament::setTenant($workshop);
 
-        $this->assertSame(
-            [$workshopOrder->id],
-            OrderResource::getEloquentQuery()->orderBy('id')->pluck('id')->all(),
-        );
+        Livewire::test(ListOrders::class)
+            ->assertOk()
+            ->assertCanSeeTableRecords([$workshopOrder])
+            ->assertCanNotSeeTableRecords([$otherWorkshopOrder, $unassignedOrder]);
 
         Filament::setTenant($outlet);
 
-        $this->assertSame(
-            [$workshopOrder->id, $otherWorkshopOrder->id, $unassignedOrder->id],
-            OrderResource::getEloquentQuery()->orderBy('id')->pluck('id')->all(),
-        );
+        Livewire::test(ListOrders::class)
+            ->assertOk()
+            ->assertCanSeeTableRecords([$workshopOrder, $otherWorkshopOrder, $unassignedOrder]);
     }
 
     public function test_staff_order_list_returns_no_orders_for_an_unassigned_active_branch(): void
