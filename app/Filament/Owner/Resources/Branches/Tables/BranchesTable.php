@@ -2,6 +2,7 @@
 
 namespace App\Filament\Owner\Resources\Branches\Tables;
 
+use App\Models\Branch;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -35,15 +36,18 @@ class BranchesTable
                     ->label('Telepon')
                     ->placeholder('—'),
 
-                TextColumn::make('workshops.name')
+                TextColumn::make('assigned_workshops')
                     ->label('Workshop Ditugaskan')
+                    ->state(fn (Branch $record): array => $record->workshops
+                        ->pluck('name')
+                        ->all())
                     ->listWithLineBreaks()
                     ->limitList(2)
-                    ->placeholder('Belum ditentukan')
-                    ->visible(fn (): bool => true),
+                    ->placeholder('Belum ditentukan'),
 
-                TextColumn::make('defaultWorkshop.name')
+                TextColumn::make('default_workshop_name')
                     ->label('Workshop Default')
+                    ->state(fn (Branch $record): ?string => $record->defaultWorkshop?->name)
                     ->placeholder('—'),
 
                 IconColumn::make('is_active')
