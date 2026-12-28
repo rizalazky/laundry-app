@@ -572,12 +572,13 @@ class WorkshopOperator extends Page implements HasSchemas
         $branch = $this->currentBranch();
 
         $query = Order::query()
+            ->withoutGlobalScopes()
             ->where('tenant_id', $branch->tenant_id);
 
         if ($branch->is_workshop) {
             return $query->where('workshop_id', $branch->getKey());
         }
 
-        return $query->where('branch_id', $branch->getKey());
+        return $query->where('branch_id', $branch->getKey())->whereNull('workshop_id');;
     }
 }
