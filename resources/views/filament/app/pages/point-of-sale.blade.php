@@ -76,9 +76,8 @@
                                 <x-filament::button
                                     type="button"
                                     color="gray"
-                                    outlined
                                     wire:click="{{ $primaryLine ? 'editCartLine(\'' . $primaryLine['line_key'] . '\')' : 'beginAddService(' . $service->id . ')' }}"
-                                    class="min-w-0 flex-1 !justify-start !whitespace-normal !rounded-none !border-0 !bg-transparent !px-0 !py-0 !shadow-none hover:!bg-transparent"
+                                    class="min-w-0 ring-0 flex-1 !justify-start !whitespace-normal !rounded-none !border-0 !bg-transparent !px-0 !py-0 !shadow-none hover:!bg-transparent"
                                 >
                                     <span class="flex min-w-0 flex-1 flex-col items-start text-left">
                                         <span class="max-w-full truncate font-semibold text-gray-950 dark:text-white">{{ $service->name }}</span>
@@ -555,7 +554,7 @@
                 </div>
                 <div class="flex flex-col-reverse justify-between gap-2 border-t border-gray-200 pt-4 sm:flex-row dark:border-gray-700">
                     <x-filament::button type="button" color="gray" outlined wire:click="backToPayment">Kembali ke Pembayaran</x-filament::button>
-                    <x-filament::button type="button" color="success" icon="heroicon-o-check" wire:click="createOrder" wire:loading.attr="disabled" wire:target="createOrder">{{ $paymentChannel === 'gateway' && $paymentMode !== 'pay_later' ? 'Buat Order & Tampilkan QRIS' : 'Konfirmasi & Simpan Order' }}</x-filament::button>
+                    <x-filament::button type="button" color="success" wire:click="createOrder" wire:loading.attr="disabled" wire:target="createOrder">{{ $paymentChannel === 'gateway' && $paymentMode !== 'pay_later' ? 'Buat Order & Tampilkan QRIS' : 'Konfirmasi & Simpan Order' }}</x-filament::button>
                 </div>
             </section>
 
