@@ -495,6 +495,42 @@ class CustomerOrderTrackingTest extends TestCase
             ->assertSee('Scan QRIS untuk membayar');
     }
 
+    public function test_other_tenant_staff_visitor_can_start_qris_from_tracking_link(): void
+    {
+        // The tracking token authorizes QRIS creation, not the visitor's
+        // session: being logged in as staff of another tenant must not make
+        // the tenant saving guard reject the new payment attempt.
+        [$order] = $this->orderWithPublicQrisEnabled();
+        $amount = (int) round((float) $order->balanceDue());
+
+        Http::fake(fn (\Illuminate\Http\Client\Request $request) => Http::response([
+            'status_code' => '201',
+            'transaction_id' => 'other-tenant-visitor-qris',
+            'order_id' => $request['transaction_details']['order_id'],
+            'gross_amount' => number_format($amount, 2, '.', ''),
+            'currency' => 'IDR',
+            'payment_type' => 'qris',
+            'transaction_status' => 'pending',
+            'qr_string' => '000201010212CUSTOMERTRACKING',
+            'acquirer' => 'gopay',
+        ], 201));
+
+        $otherTenant = Tenant::factory()->create();
+        $otherStaff = User::factory()->for($otherTenant)->withRole('cashier')->create();
+
+        $this->actingAs($otherStaff)
+            ->post(route('customer.orders.track.qris.start', ['token' => $order->tracking_token]))
+            ->assertRedirect(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertSessionMissing('qris_error');
+
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
+        $attempt = OrderGatewayPaymentAttempt::query()
+            ->withoutGlobalScope('tenant')
+            ->firstOrFail();
+        $this->assertSame($order->tenant_id, $attempt->tenant_id);
+        $this->assertSame('pending', $attempt->status);
+    }
+
     public function test_midtrans_connection_failure_does_not_return_a_server_error_to_customer(): void
     {
         [$order] = $this->orderWithPublicQrisEnabled();

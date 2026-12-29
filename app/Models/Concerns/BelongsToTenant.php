@@ -3,6 +3,7 @@
 namespace App\Models\Concerns;
 
 use App\Models\Tenant;
+use App\Support\TenantScopeBypass;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -15,6 +16,10 @@ trait BelongsToTenant
     public static function bootBelongsToTenant(): void
     {
         static::addGlobalScope('tenant', function (Builder $builder): void {
+            if (TenantScopeBypass::isActive()) {
+                return;
+            }
+
             $user = Auth::user();
 
             if ($user === null || $user->role === 'super_admin') {
@@ -34,6 +39,10 @@ trait BelongsToTenant
         });
 
         static::saving(function (Model $model): void {
+            if (TenantScopeBypass::isActive()) {
+                return;
+            }
+
             $user = Auth::user();
 
             if ($user === null || $user->role === 'super_admin') {
