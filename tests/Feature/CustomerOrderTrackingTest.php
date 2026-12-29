@@ -436,6 +436,65 @@ class CustomerOrderTrackingTest extends TestCase
         Http::assertNotSent(fn (\Illuminate\Http\Client\Request $request): bool => $request->method() === 'POST');
     }
 
+    public function test_tracking_page_keeps_public_relations_after_qris_refresh_for_other_tenant_staff(): void
+    {
+        // Regression (Codex review on PR #399): when a QRIS attempt is
+        // reconciled, $order->refresh() reloads the already-loaded branch /
+        // courierTasks / statusLogs relations through their normal tenant
+        // scopes. For a visitor logged in as staff of another tenant that
+        // dropped the public tracking details (and, once the attempt turned
+        // terminal, the null branch suppressed the QRIS retry button). The
+        // public relation constraints must be reapplied after the refresh.
+        [$order, $tenant] = $this->orderWithPublicQrisEnabled();
+        $method = TenantPaymentMethod::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', 'midtrans')
+            ->firstOrFail();
+        $branchName = Branch::query()
+            ->withoutGlobalScopes()
+            ->whereKey($order->branch_id)
+            ->value('name');
+
+        $attempt = OrderGatewayPaymentAttempt::query()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $order->branch_id,
+            'order_id' => $order->getKey(),
+            'payment_method_id' => $method->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'provider_reference' => 'pending-qris-'.\Illuminate\Support\Str::ulid(),
+            'provider_transaction_id' => 'pending-midtrans-transaction',
+            'amount' => $order->balanceDue(),
+            'currency' => 'IDR',
+            'status' => OrderGatewayPaymentAttempt::STATUS_PENDING,
+            'payment_type' => 'qris',
+            'expires_at' => now()->addMinutes(10),
+        ]);
+
+        Http::fake([
+            '*' => Http::response([
+                'order_id' => $attempt->provider_reference,
+                'transaction_id' => 'pending-midtrans-transaction',
+                'gross_amount' => number_format((float) $attempt->amount, 2, '.', ''),
+                'currency' => 'IDR',
+                'payment_type' => 'qris',
+                'transaction_status' => 'pending',
+                'expiry_time' => now()->addMinutes(10)->toIso8601String(),
+            ]),
+        ]);
+
+        $otherTenant = Tenant::factory()->create();
+        $otherStaff = User::factory()->for($otherTenant)->withRole('cashier')->create();
+
+        $this->actingAs($otherStaff)
+            ->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee($order->invoice_no)
+            ->assertSee($branchName)
+            ->assertSee('Scan QRIS untuk membayar');
+    }
+
     public function test_midtrans_connection_failure_does_not_return_a_server_error_to_customer(): void
     {
         [$order] = $this->orderWithPublicQrisEnabled();
