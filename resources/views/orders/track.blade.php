@@ -39,7 +39,7 @@
 <body>
 <main>
     <section class="card">
-        <div class="eyebrow">{{ $order->tenant->name }} · {{ $order->branch->name }}</div>
+        <div class="eyebrow">{{ $order->tenant->name }}@if ($order->branch) · {{ $order->branch->name }}@endif</div>
         <h1>Status Pesanan</h1>
         <div class="muted">Nomor nota {{ $order->invoice_no }}</div>
         <div class="status">{{ $order->status->label() }}</div>

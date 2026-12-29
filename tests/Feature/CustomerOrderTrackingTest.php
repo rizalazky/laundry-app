@@ -340,6 +340,31 @@ class CustomerOrderTrackingTest extends TestCase
             && (int) $request['transaction_details']['gross_amount'] === $amount);
     }
 
+    public function test_tracking_page_does_not_offer_qris_when_branch_is_soft_deleted(): void
+    {
+        // Regression (Codex review on PR #399): bypassing global scopes for
+        // the public tracking page must not resurrect a soft-deleted outlet
+        // as a valid QRIS location; the payment service reloads the branch
+        // with normal scopes, where it is null and payment would fail. The
+        // tracking page itself must still render.
+        [$order] = $this->orderWithPublicQrisEnabled();
+
+        Branch::query()
+            ->whereKey($order->branch_id)
+            ->update(['deleted_at' => now()]);
+
+        Http::fake();
+
+        $this->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee($order->invoice_no)
+            ->assertDontSee('Bayar dengan QRIS')
+            ->assertSee('Pembayaran QRIS belum tersedia saat ini');
+
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_tracking_page_does_not_offer_qris_for_fractional_idr_balance(): void
     {
         [$order] = $this->orderWithPublicQrisEnabled('10000.50');

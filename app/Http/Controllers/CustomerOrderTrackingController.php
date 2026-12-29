@@ -32,7 +32,12 @@ class CustomerOrderTrackingController extends Controller
             // lookup above is the authorization boundary.
             ->with([
                 'tenant',
-                'branch' => fn ($query) => $query->withoutGlobalScopes(),
+                // whereNull('deleted_at') preserves the soft-delete scope:
+                // an archived outlet must not be treated as a valid QRIS
+                // location (the payment service reloads branch with normal
+                // scopes, where a deleted branch is null). The tracking page
+                // itself still renders without the branch name.
+                'branch' => fn ($query) => $query->withoutGlobalScopes()->whereNull('deleted_at'),
                 'courierTasks' => fn ($query) => $query->withoutGlobalScopes()->orderBy('created_at')->orderBy('id'),
                 'statusLogs' => fn ($query) => $query->withoutGlobalScopes()->orderBy('created_at')->orderBy('id'),
             ])
@@ -113,6 +118,7 @@ class CustomerOrderTrackingController extends Controller
             && $qrisMethod !== null
             && $qrisMethod->processing_type === 'gateway'
             && $qrisMethod->category?->value === 'gateway'
+            && $order->branch !== null
             && $qrisMethod->isAvailableAt($order->branch)
             && $qrisConfiguration !== null
             && $qrisConfiguration->isConfigured();
