@@ -16,7 +16,10 @@ namespace App\Support;
  *
  * This exists because a public tracking visitor may happen to be logged in
  * as staff of another tenant; their session must neither hide the tracked
- * order's data nor block QRIS reconciliation for it.
+ * order's data nor block QRIS reconciliation for it. The other auth-keyed
+ * write guards honor this bypass for the same reason: TenantWriteGuard
+ * (global saving listener) and CreateJournal (journal tenant vs logged-in
+ * user) both treat an active bypass as a system request.
  */
 final class TenantScopeBypass
 {

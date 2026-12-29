@@ -6,9 +6,10 @@ use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\Journal;
 use App\Models\JournalEntry;
-use App\Models\User;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\EntitlementService;
+use App\Support\TenantScopeBypass;
 use Brick\Math\BigDecimal;
 use Brick\Math\Exception\NumberFormatException;
 use Brick\Math\Exception\RoundingNecessaryException;
@@ -59,7 +60,12 @@ class CreateJournal
 
         $authenticatedUserId = Auth::id();
 
-        if ($authenticatedUserId !== null) {
+        // System flows inside TenantScopeBypass (e.g. public tracking QRIS
+        // settlement reconciliation) are authorized by their own boundary,
+        // not by the visitor's session, so they post journals exactly like
+        // the unauthenticated webhook flow. A visitor logged in as staff of
+        // another tenant must not block the posting.
+        if ($authenticatedUserId !== null && ! TenantScopeBypass::isActive()) {
             $authenticatedUser = User::query()->find($authenticatedUserId);
 
             if (

@@ -6,6 +6,7 @@ use App\Models\AffiliateReferral;
 use App\Models\Branch;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\TenantScopeBypass;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -14,6 +15,15 @@ class TenantWriteGuard
 {
     public function assertModelWriteAllowed(Model $model): void
     {
+        // System flows authorized by something other than the visitor's
+        // session (e.g. the public tracking token) run inside
+        // TenantScopeBypass and must behave like the unauthenticated
+        // webhook flow, even when the visitor is logged in as staff of
+        // another tenant.
+        if (TenantScopeBypass::isActive()) {
+            return;
+        }
+
         $user = Auth::user();
 
         if (! $user instanceof User || $user->tenant_id === null) {
