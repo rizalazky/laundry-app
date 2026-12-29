@@ -257,17 +257,13 @@
                                         @if ($pricing['price'] === null)
                                             Tidak tersedia
                                         @elseif ((float) $pricing['price'] <= 0)
-                                            Trial gratis
+                                            Gratis
                                         @else
                                             {{ $plan->currency }} {{ \App\Support\MoneyFormatter::format($pricing['price']) }}
                                         @endif
                                     </p>
                                     <p class="mt-1 text-xs text-slate-500">
-                                        @if ($pricing['price'] !== null && (float) $pricing['price'] <= 0)
-                                            Harga paket tampil di halaman billing dashboard
-                                        @else
-                                            {{ $pricing['per'] }}
-                                        @endif
+                                        {{ $pricing['per'] }}
                                     </p>
                                 </div>
                             @endforeach
