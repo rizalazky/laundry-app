@@ -222,22 +222,9 @@
                 <p class="mx-auto mt-3 max-w-2xl text-center text-slate-600">Daftar gratis dan mulai dengan masa trial. Setelah trial, pembayaran paket dilakukan langsung dari halaman billing di dashboard owner melalui Midtrans — tanpa perlu menghubungi admin.</p>
 
                 @php
-                    // Query yang sama dengan Billing::getViewData() agar harga di landing
-                    // selalu sama dengan harga di halaman billing. Controller boleh
-                    // melewatkan $plans; jika tidak, query langsung di sini.
-                    // rescue(): landing tidak boleh 500 hanya karena tabel plans
-                    // belum termigrasi (mis. ExampleTest tanpa RefreshDatabase)
-                    // atau database sedang tidak tersedia; tampilkan fallback kosong.
-                    $plans = $plans ?? rescue(
-                        fn () => \App\Models\Plan::query()
-                            ->where('is_active', true)
-                            ->with('features')
-                            ->orderBy('sort_order')
-                            ->orderBy('name')
-                            ->get(),
-                        collect(),
-                        report: false,
-                    );
+                    // $plans dimuat di route home (routes/web.php) dengan query yang
+                    // sama seperti Billing::getViewData(); Blade tidak mengakses database.
+                    $plans = $plans ?? collect();
 
                     $hasYearlyPricing = $plans->contains(fn ($plan) => $plan->yearly_price !== null);
                 @endphp
