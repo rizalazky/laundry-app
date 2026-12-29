@@ -25,11 +25,16 @@ class CustomerOrderTrackingController extends Controller
                 $query->whereNull('tracking_expires_at')
                     ->orWhere('tracking_expires_at', '>', now());
             })
+            // Relations must ignore the authenticated user's tenant scope:
+            // the tracking link is public, and a visitor who happens to be
+            // logged in as staff of another tenant (UAT-002) must still see
+            // the page instead of a 404 / empty relations. The token hash
+            // lookup above is the authorization boundary.
             ->with([
                 'tenant',
-                'branch',
-                'courierTasks' => fn ($query) => $query->orderBy('created_at')->orderBy('id'),
-                'statusLogs' => fn ($query) => $query->orderBy('created_at')->orderBy('id'),
+                'branch' => fn ($query) => $query->withoutGlobalScopes(),
+                'courierTasks' => fn ($query) => $query->withoutGlobalScopes()->orderBy('created_at')->orderBy('id'),
+                'statusLogs' => fn ($query) => $query->withoutGlobalScopes()->orderBy('created_at')->orderBy('id'),
             ])
             ->first();
 

@@ -60,6 +60,35 @@ class CustomerOrderTrackingTest extends TestCase
 
     }
 
+
+    public function test_tracking_page_works_when_visitor_is_logged_in_as_another_tenant_staff(): void
+    {
+        // Regression (UAT-002): the public tracking page must not 404 just
+        // because the browser session belongs to staff of another tenant;
+        // relation queries were filtered by that user's tenant scope.
+        $tenant = Tenant::factory()->create(['name' => 'Laundry Bersih']);
+        $branch = Branch::factory()->for($tenant)->create(['name' => 'Cabang Pusat']);
+        $customer = Customer::factory()->for($tenant)->create();
+        $service = Service::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $order = app(CreateOrder::class)->handle(
+            branch: $branch,
+            user: $owner,
+            customerId: $customer->id,
+            items: [['service_id' => $service->id, 'quantity' => 1]],
+        );
+
+        $otherTenant = Tenant::factory()->create();
+        $otherStaff = User::factory()->for($otherTenant)->withRole('cashier')->create();
+
+        $this->actingAs($otherStaff)
+            ->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee('Laundry Bersih')
+            ->assertSee('Cabang Pusat')
+            ->assertSee($order->invoice_no);
+    }
+
     public function test_tracking_page_preserves_fractional_amounts_for_total_paid_and_balance(): void
     {
         $tenant = Tenant::factory()->create();
