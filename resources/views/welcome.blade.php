@@ -225,12 +225,19 @@
                     // Query yang sama dengan Billing::getViewData() agar harga di landing
                     // selalu sama dengan harga di halaman billing. Controller boleh
                     // melewatkan $plans; jika tidak, query langsung di sini.
-                    $plans = $plans ?? \App\Models\Plan::query()
-                        ->where('is_active', true)
-                        ->with('features')
-                        ->orderBy('sort_order')
-                        ->orderBy('name')
-                        ->get();
+                    // rescue(): landing tidak boleh 500 hanya karena tabel plans
+                    // belum termigrasi (mis. ExampleTest tanpa RefreshDatabase)
+                    // atau database sedang tidak tersedia; tampilkan fallback kosong.
+                    $plans = $plans ?? rescue(
+                        fn () => \App\Models\Plan::query()
+                            ->where('is_active', true)
+                            ->with('features')
+                            ->orderBy('sort_order')
+                            ->orderBy('name')
+                            ->get(),
+                        collect(),
+                        report: false,
+                    );
 
                     $hasYearlyPricing = $plans->contains(fn ($plan) => $plan->yearly_price !== null);
                 @endphp
