@@ -11,6 +11,7 @@ use App\Http\Controllers\OrderReceiptController;
 use App\Http\Controllers\OrderPackageLabelController;
 use App\Http\Controllers\TenantQrisCodeController;
 use App\Http\Controllers\TransferPaymentProofController;
+use App\Models\Plan;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/track/{token}/qris', StartCustomerOrderTrackingQrisController::class)
@@ -29,7 +30,23 @@ Route::get('/track/{token}', CustomerOrderTrackingController::class)
     ->name('customer.orders.track');
 
 Route::get('/', function () {
-    return view('welcome');
+    // Query yang sama dengan Billing::getViewData() agar harga di landing
+    // selalu sama dengan harga di halaman billing.
+    // rescue(): landing tidak boleh 500 hanya karena tabel plans belum
+    // termigrasi (mis. ExampleTest tanpa RefreshDatabase) atau database
+    // sedang tidak tersedia; tampilkan fallback kosong.
+    $plans = rescue(
+        fn () => Plan::query()
+            ->where('is_active', true)
+            ->with('features')
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get(),
+        collect(),
+        report: false,
+    );
+
+    return view('welcome', ['plans' => $plans]);
 })->name('home');
 
 Route::middleware(['throttle:5,1'])->group(function (): void {
