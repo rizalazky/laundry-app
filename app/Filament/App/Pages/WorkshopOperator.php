@@ -319,14 +319,15 @@ class WorkshopOperator extends Page implements HasSchemas
         $current = $item->progress?->status ?? OrderStatus::Received;
         $role = Auth::user()->role;
 
-        $allItemsReady = $item->order?->items()
+        $allItemsReady = OrderItem::query()->withoutGlobalScopes()
+            ->where('order_id', $item->order_id)
             ->with('progress')
             ->get()
             ->every(fn (OrderItem $orderItem): bool => in_array(
                 $orderItem->progress?->status ?? OrderStatus::Received,
                 [OrderStatus::Ready, OrderStatus::Completed],
                 true,
-            )) ?? false;
+            ));
 
         return array_values(array_filter(
             OrderStatus::cases(),
@@ -458,7 +459,11 @@ class WorkshopOperator extends Page implements HasSchemas
     public function queueOrders(): \Illuminate\Support\Collection
     {
         $query = $this->ordersForCurrentLocation()
-            ->with(['customer', 'items.progress', 'productionLogs'])
+            ->with([
+                'customer',
+                'items' => fn ($query) => $query->withoutGlobalScopes()->with('progress'),
+                'productionLogs',
+            ])
             ->whereIn('status', array_keys(array_filter(
                 $this->queueStatusOptions(),
                 fn (string $key): bool => $key !== 'all',
@@ -483,7 +488,11 @@ class WorkshopOperator extends Page implements HasSchemas
         }
 
         return $this->ordersForCurrentLocation()
-            ->with(['customer', 'items.progress', 'items.stageAssignments', 'productionLogs.worker'])
+            ->with([
+                'customer',
+                'items' => fn ($query) => $query->withoutGlobalScopes()->with(['progress', 'stageAssignments']),
+                'productionLogs.worker',
+            ])
             ->find($this->selectedOrderId);
     }
 

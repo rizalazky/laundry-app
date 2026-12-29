@@ -60,6 +60,35 @@ class CustomerOrderTrackingTest extends TestCase
 
     }
 
+
+    public function test_tracking_page_works_when_visitor_is_logged_in_as_another_tenant_staff(): void
+    {
+        // Regression (UAT-002): the public tracking page must not 404 just
+        // because the browser session belongs to staff of another tenant;
+        // relation queries were filtered by that user's tenant scope.
+        $tenant = Tenant::factory()->create(['name' => 'Laundry Bersih']);
+        $branch = Branch::factory()->for($tenant)->create(['name' => 'Cabang Pusat']);
+        $customer = Customer::factory()->for($tenant)->create();
+        $service = Service::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $order = app(CreateOrder::class)->handle(
+            branch: $branch,
+            user: $owner,
+            customerId: $customer->id,
+            items: [['service_id' => $service->id, 'quantity' => 1]],
+        );
+
+        $otherTenant = Tenant::factory()->create();
+        $otherStaff = User::factory()->for($otherTenant)->withRole('cashier')->create();
+
+        $this->actingAs($otherStaff)
+            ->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee('Laundry Bersih')
+            ->assertSee('Cabang Pusat')
+            ->assertSee($order->invoice_no);
+    }
+
     public function test_tracking_page_preserves_fractional_amounts_for_total_paid_and_balance(): void
     {
         $tenant = Tenant::factory()->create();
@@ -311,6 +340,31 @@ class CustomerOrderTrackingTest extends TestCase
             && (int) $request['transaction_details']['gross_amount'] === $amount);
     }
 
+    public function test_tracking_page_does_not_offer_qris_when_branch_is_soft_deleted(): void
+    {
+        // Regression (Codex review on PR #399): bypassing global scopes for
+        // the public tracking page must not resurrect a soft-deleted outlet
+        // as a valid QRIS location; the payment service reloads the branch
+        // with normal scopes, where it is null and payment would fail. The
+        // tracking page itself must still render.
+        [$order] = $this->orderWithPublicQrisEnabled();
+
+        Branch::query()
+            ->whereKey($order->branch_id)
+            ->update(['deleted_at' => now()]);
+
+        Http::fake();
+
+        $this->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee($order->invoice_no)
+            ->assertDontSee('Bayar dengan QRIS')
+            ->assertSee('Pembayaran QRIS belum tersedia saat ini');
+
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 0);
+        Http::assertNothingSent();
+    }
+
     public function test_tracking_page_does_not_offer_qris_for_fractional_idr_balance(): void
     {
         [$order] = $this->orderWithPublicQrisEnabled('10000.50');
@@ -380,6 +434,167 @@ class CustomerOrderTrackingTest extends TestCase
         $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
         Http::assertSentCount(2); // One status lookup on page load and one on the retry click.
         Http::assertNotSent(fn (\Illuminate\Http\Client\Request $request): bool => $request->method() === 'POST');
+    }
+
+    public function test_tracking_page_keeps_public_relations_after_qris_refresh_for_other_tenant_staff(): void
+    {
+        // Regression (Codex review on PR #399): when a QRIS attempt is
+        // reconciled, $order->refresh() reloads the already-loaded branch /
+        // courierTasks / statusLogs relations through their normal tenant
+        // scopes. For a visitor logged in as staff of another tenant that
+        // dropped the public tracking details (and, once the attempt turned
+        // terminal, the null branch suppressed the QRIS retry button). The
+        // public relation constraints must be reapplied after the refresh.
+        [$order, $tenant] = $this->orderWithPublicQrisEnabled();
+        $method = TenantPaymentMethod::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', 'midtrans')
+            ->firstOrFail();
+        $branchName = Branch::query()
+            ->withoutGlobalScopes()
+            ->whereKey($order->branch_id)
+            ->value('name');
+
+        $attempt = OrderGatewayPaymentAttempt::query()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $order->branch_id,
+            'order_id' => $order->getKey(),
+            'payment_method_id' => $method->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'provider_reference' => 'pending-qris-'.\Illuminate\Support\Str::ulid(),
+            'provider_transaction_id' => 'pending-midtrans-transaction',
+            'amount' => $order->balanceDue(),
+            'currency' => 'IDR',
+            'status' => OrderGatewayPaymentAttempt::STATUS_PENDING,
+            'payment_type' => 'qris',
+            'expires_at' => now()->addMinutes(10),
+        ]);
+
+        Http::fake([
+            '*' => Http::response([
+                'order_id' => $attempt->provider_reference,
+                'transaction_id' => 'pending-midtrans-transaction',
+                'gross_amount' => number_format((float) $attempt->amount, 2, '.', ''),
+                'currency' => 'IDR',
+                'payment_type' => 'qris',
+                'transaction_status' => 'pending',
+                'expiry_time' => now()->addMinutes(10)->toIso8601String(),
+            ]),
+        ]);
+
+        $otherTenant = Tenant::factory()->create();
+        $otherStaff = User::factory()->for($otherTenant)->withRole('cashier')->create();
+
+        $this->actingAs($otherStaff)
+            ->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee($order->invoice_no)
+            ->assertSee($branchName)
+            ->assertSee('Scan QRIS untuk membayar');
+    }
+
+    public function test_other_tenant_staff_visitor_can_start_qris_from_tracking_link(): void
+    {
+        // The tracking token authorizes QRIS creation, not the visitor's
+        // session: being logged in as staff of another tenant must not make
+        // the tenant saving guard reject the new payment attempt.
+        [$order] = $this->orderWithPublicQrisEnabled();
+        $amount = (int) round((float) $order->balanceDue());
+
+        Http::fake(fn (\Illuminate\Http\Client\Request $request) => Http::response([
+            'status_code' => '201',
+            'transaction_id' => 'other-tenant-visitor-qris',
+            'order_id' => $request['transaction_details']['order_id'],
+            'gross_amount' => number_format($amount, 2, '.', ''),
+            'currency' => 'IDR',
+            'payment_type' => 'qris',
+            'transaction_status' => 'pending',
+            'qr_string' => '000201010212CUSTOMERTRACKING',
+            'acquirer' => 'gopay',
+        ], 201));
+
+        $otherTenant = Tenant::factory()->create();
+        $otherStaff = User::factory()->for($otherTenant)->withRole('cashier')->create();
+
+        $this->actingAs($otherStaff)
+            ->post(route('customer.orders.track.qris.start', ['token' => $order->tracking_token]))
+            ->assertRedirect(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertSessionMissing('qris_error');
+
+        $this->assertDatabaseCount('order_gateway_payment_attempts', 1);
+        $attempt = OrderGatewayPaymentAttempt::query()
+            ->withoutGlobalScope('tenant')
+            ->firstOrFail();
+        $this->assertSame($order->tenant_id, $attempt->tenant_id);
+        $this->assertSame('pending', $attempt->status);
+    }
+
+    public function test_other_tenant_staff_visitor_can_reconcile_settled_qris_from_tracking_link(): void
+    {
+        // Regression (Codex review on PR #399): settlement reconciliation
+        // posts accounting journals via CreateJournal, which rejected the
+        // journal because the visitor was logged in as staff of another
+        // tenant, rolling the whole reconciliation back. The tracking-token
+        // flow must reconcile exactly like the unauthenticated webhook.
+        [$order, $tenant] = $this->orderWithPublicQrisEnabled();
+        $method = TenantPaymentMethod::query()
+            ->withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', 'midtrans')
+            ->firstOrFail();
+
+        $attempt = OrderGatewayPaymentAttempt::query()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $order->branch_id,
+            'order_id' => $order->getKey(),
+            'payment_method_id' => $method->getKey(),
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'provider_reference' => 'settled-qris-'.\Illuminate\Support\Str::ulid(),
+            'provider_transaction_id' => 'settled-midtrans-transaction',
+            'amount' => $order->balanceDue(),
+            'currency' => 'IDR',
+            'status' => OrderGatewayPaymentAttempt::STATUS_PENDING,
+            'payment_type' => 'qris',
+            'expires_at' => now()->addMinutes(10),
+        ]);
+
+        Http::fake([
+            '*' => Http::response([
+                'order_id' => $attempt->provider_reference,
+                'transaction_id' => 'settled-midtrans-transaction',
+                'gross_amount' => number_format((float) $attempt->amount, 2, '.', ''),
+                'currency' => 'IDR',
+                'payment_type' => 'qris',
+                'transaction_status' => 'settlement',
+                'settlement_time' => now()->toDateTimeString(),
+            ]),
+        ]);
+
+        $otherTenant = Tenant::factory()->create();
+        $otherStaff = User::factory()->for($otherTenant)->withRole('cashier')->create();
+
+        $this->actingAs($otherStaff)
+            ->get(route('customer.orders.track', ['token' => $order->tracking_token]))
+            ->assertOk()
+            ->assertSee($order->invoice_no);
+
+        $this->assertDatabaseHas('order_gateway_payment_attempts', [
+            'id' => $attempt->getKey(),
+            'status' => OrderGatewayPaymentAttempt::STATUS_SETTLED,
+        ]);
+        $this->assertDatabaseHas('payments', [
+            'tenant_id' => $tenant->id,
+            'order_id' => $order->getKey(),
+            'idempotency_key' => 'midtrans:'.$attempt->getKey(),
+        ]);
+        $this->assertSame('paid', $order->fresh()->payment_status?->value);
+        $this->assertDatabaseHas('journals', [
+            'tenant_id' => $tenant->id,
+            'reference_type' => 'payment',
+        ]);
     }
 
     public function test_midtrans_connection_failure_does_not_return_a_server_error_to_customer(): void

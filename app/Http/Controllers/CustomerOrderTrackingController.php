@@ -17,6 +17,26 @@ class CustomerOrderTrackingController extends Controller
     {
         abort_unless(preg_match('/^[A-Za-z0-9]{64}$/', $token) === 1, 404);
 
+        // Relations must ignore the authenticated user's tenant scope:
+        // the tracking link is public, and a visitor who happens to be
+        // logged in as staff of another tenant (UAT-002) must still see
+        // the page instead of a 404 / empty relations. The token hash
+        // lookup below is the authorization boundary. Kept in a variable
+        // so the same constraints can be reapplied after $order->refresh(),
+        // which reloads already-loaded relations through their normal
+        // tenant scopes.
+        $publicRelations = [
+            'tenant',
+            // whereNull('deleted_at') preserves the soft-delete scope:
+            // an archived outlet must not be treated as a valid QRIS
+            // location (the payment service reloads branch with normal
+            // scopes, where a deleted branch is null). The tracking page
+            // itself still renders without the branch name.
+            'branch' => fn ($query) => $query->withoutGlobalScopes()->whereNull('deleted_at'),
+            'courierTasks' => fn ($query) => $query->withoutGlobalScopes()->orderBy('created_at')->orderBy('id'),
+            'statusLogs' => fn ($query) => $query->withoutGlobalScopes()->orderBy('created_at')->orderBy('id'),
+        ];
+
         $order = Order::query()
             ->withoutGlobalScopes()
             ->where('tracking_token_hash', hash('sha256', $token))
@@ -25,12 +45,7 @@ class CustomerOrderTrackingController extends Controller
                 $query->whereNull('tracking_expires_at')
                     ->orWhere('tracking_expires_at', '>', now());
             })
-            ->with([
-                'tenant',
-                'branch',
-                'courierTasks' => fn ($query) => $query->orderBy('created_at')->orderBy('id'),
-                'statusLogs' => fn ($query) => $query->orderBy('created_at')->orderBy('id'),
-            ])
+            ->with($publicRelations)
             ->first();
 
         abort_unless($order !== null && $order->tenant?->is_active, 404);
@@ -63,6 +78,11 @@ class CustomerOrderTrackingController extends Controller
                     $refreshedStatus = $payments->refreshPublicStatus($candidate);
                     $candidate->refresh();
                     $order->refresh();
+                    // refresh() reloads loaded relations through their
+                    // normal tenant scopes, which would drop the public
+                    // tracking details for a visitor logged in as staff of
+                    // another tenant; reapply the public constraints.
+                    $order->load($publicRelations);
 
                     if ($refreshedStatus === OrderGatewayPaymentAttempt::STATUS_PENDING
                         && $candidate->status === OrderGatewayPaymentAttempt::STATUS_PENDING
@@ -108,6 +128,7 @@ class CustomerOrderTrackingController extends Controller
             && $qrisMethod !== null
             && $qrisMethod->processing_type === 'gateway'
             && $qrisMethod->category?->value === 'gateway'
+            && $order->branch !== null
             && $qrisMethod->isAvailableAt($order->branch)
             && $qrisConfiguration !== null
             && $qrisConfiguration->isConfigured();

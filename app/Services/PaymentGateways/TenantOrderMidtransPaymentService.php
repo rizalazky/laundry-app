@@ -16,6 +16,7 @@ use App\Models\Tenant;
 use App\Models\TenantPaymentGatewayConfiguration;
 use App\Models\TenantPaymentMethod;
 use App\Models\User;
+use App\Support\TenantScopeBypass;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Support\Carbon;
@@ -45,6 +46,15 @@ class TenantOrderMidtransPaymentService
      * @return array{attempt: OrderGatewayPaymentAttempt}
      */
     public function startForPublicTracking(Order $order): array
+    {
+        // Authorized by the tracking token, not by the visitor's session:
+        // a visitor logged in as staff of another tenant must not block
+        // QRIS creation for the tracked order (see TenantScopeBypass).
+        return TenantScopeBypass::run(fn (): array => $this->startForPublicTrackingWithinSystemContext($order));
+    }
+
+    /** @return array{attempt: OrderGatewayPaymentAttempt} */
+    private function startForPublicTrackingWithinSystemContext(Order $order): array
     {
         $method = TenantPaymentMethod::query()
             ->withoutGlobalScope('tenant')
@@ -218,6 +228,15 @@ class TenantOrderMidtransPaymentService
      * The caller must first resolve the order through its unguessable tracking token.
      */
     public function refreshPublicStatus(OrderGatewayPaymentAttempt $attempt): string
+    {
+        // Authorized by the tracking token, not by the visitor's session:
+        // reconciliation saves the attempt (and, when settled, the payment
+        // and order), which the tenant saving guard would otherwise reject
+        // for a visitor logged in as staff of another tenant.
+        return TenantScopeBypass::run(fn (): string => $this->refreshPublicStatusWithinSystemContext($attempt));
+    }
+
+    private function refreshPublicStatusWithinSystemContext(OrderGatewayPaymentAttempt $attempt): string
     {
         $isLegacyAmbiguousFailure = $attempt->status === OrderGatewayPaymentAttempt::STATUS_FAILED
             && $attempt->failure_reason === 'QRIS transaction creation failed.';
