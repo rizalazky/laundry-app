@@ -316,7 +316,7 @@
                             @endif
 
                             <a href="{{ route('register') }}" class="mt-8 inline-flex items-center justify-center rounded-lg {{ $plan->code === 'pro' ? 'bg-amber-500 text-slate-950 hover:bg-amber-400' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100' }} px-6 py-3 text-sm font-semibold transition">
-                                Mulai trial {{ $plan->name }}
+                                Mulai trial gratis
                             </a>
                         </div>
                     @empty
