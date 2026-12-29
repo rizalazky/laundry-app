@@ -365,6 +365,42 @@ class WorkshopOperatorTest extends TestCase
         ]);
     }
 
+    public function test_operator_cannot_progress_order_of_a_soft_deleted_outlet(): void
+    {
+        // Regression (Codex review on PR #399): bypassing global scopes for
+        // the workshop context must not resurrect a soft-deleted branch that
+        // still has is_active = true.
+        $tenant = Tenant::factory()->create();
+        $outlet = Branch::factory()->for($tenant)->create(['code' => 'OUT-50', 'is_workshop' => false]);
+        $workshop = Branch::factory()->for($tenant)->create(['code' => 'WSH-50', 'is_workshop' => true]);
+        $outlet->syncWorkshops([$workshop->id]);
+
+        $order = Order::factory()->for($outlet)->create([
+            'invoice_no' => 'OUT-50-0001',
+            'workshop_id' => $workshop->id,
+        ]);
+
+        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $operator->branches()->attach($workshop);
+
+        Branch::query()->whereKey($outlet->getKey())->update(['deleted_at' => now()]);
+
+        $this->actingAs($operator);
+
+        try {
+            app(ChangeOrderStatus::class)->handle(
+                order: $order,
+                to: OrderStatus::Washing,
+                user: $operator,
+                workerId: $operator->id,
+            );
+            $this->fail('An order of a soft-deleted outlet must not progress.');
+        } catch (\DomainException) {
+            $this->assertSame(OrderStatus::Received, $order->fresh()->status);
+            $this->assertDatabaseCount('production_logs', 0);
+        }
+    }
+
     private function grantWorkshopPermissions(Tenant $tenant, string $role = 'operator'): void
     {
         foreach (['workshop.queue.view', 'workshop.queue.update'] as $slug) {

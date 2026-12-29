@@ -29,8 +29,12 @@ class OrderActionAuthorization
 
         // withoutGlobalScopes(): Filament's panel tenancy scope (branch context)
         // must not hide records here; tenant/branch access is re-checked below.
+        // whereNull('deleted_at') keeps the soft-delete scope that
+        // withoutGlobalScopes() also removes: an archived branch stays invalid
+        // even while is_active is still true.
         $authorizedBranch = Branch::query()
             ->withoutGlobalScopes()
+            ->whereNull('deleted_at')
             ->whereKey($branch->getKey())
             ->where('tenant_id', $actor->tenant_id)
             ->first();
@@ -85,8 +89,11 @@ class OrderActionAuthorization
             throw new DomainException('Order tidak ditemukan.');
         }
 
+        // whereNull('deleted_at'): preserve the soft-delete scope (see
+        // authorizeBranch) so orders of an archived outlet cannot advance.
         $branch = Branch::query()
             ->withoutGlobalScopes()
+            ->whereNull('deleted_at')
             ->whereKey($lockedOrder->branch_id)
             ->first();
 
