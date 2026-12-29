@@ -27,8 +27,10 @@ class OrderActionAuthorization
             throw new DomainException('Anda tidak memiliki izin untuk melakukan tindakan ini.');
         }
 
+        // withoutGlobalScopes(): Filament's panel tenancy scope (branch context)
+        // must not hide records here; tenant/branch access is re-checked below.
         $authorizedBranch = Branch::query()
-            ->withoutGlobalScope('tenant')
+            ->withoutGlobalScopes()
             ->whereKey($branch->getKey())
             ->where('tenant_id', $actor->tenant_id)
             ->first();
@@ -70,8 +72,12 @@ class OrderActionAuthorization
     ): Order {
         $actor = $this->canonicalActor($user);
 
+        // withoutGlobalScopes(): in the workshop branch context Filament scopes
+        // Order queries to branch_id = workshop, which would hide outlet orders
+        // assigned to that workshop ("Order tidak ditemukan"). Authorization is
+        // re-checked explicitly against tenant/branch/role below.
         $lockedOrder = Order::query()
-            ->withoutGlobalScope('tenant')
+            ->withoutGlobalScopes()
             ->whereKey($order->getKey())
             ->first();
 
@@ -80,7 +86,7 @@ class OrderActionAuthorization
         }
 
         $branch = Branch::query()
-            ->withoutGlobalScope('tenant')
+            ->withoutGlobalScopes()
             ->whereKey($lockedOrder->branch_id)
             ->first();
 

@@ -62,7 +62,7 @@ class AssignOrderItemStageWorker
         }
 
         return DB::transaction(function () use ($order, $itemId, $stage, $workerId, $actor, $note): OrderItemStageAssignment {
-            $lockedOrder = Order::query()->withoutGlobalScope('tenant')
+            $lockedOrder = Order::query()->withoutGlobalScopes()
                 ->whereKey($order->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();

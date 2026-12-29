@@ -81,7 +81,7 @@ class ChangeOrderItemsStatus
         }
 
         return DB::transaction(function () use ($order, $to, $actor, $itemId, $note, $workerId, $machineCode): array {
-            $lockedOrder = Order::query()->withoutGlobalScope('tenant')
+            $lockedOrder = Order::query()->withoutGlobalScopes()
                 ->whereKey($order->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -250,7 +250,7 @@ class ChangeOrderItemsStatus
                         'order_id' => $lockedOrder->getKey(),
                         'order_item_id' => $item->getKey(),
                         'stage' => $stage,
-                        'worker_id' => null,
+                        'worker_id' => $workerId,
                         'machine_code' => $machineCode,
                         'started_at' => $transitionedAt,
                     ]);

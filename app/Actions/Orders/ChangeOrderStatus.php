@@ -51,7 +51,7 @@ class ChangeOrderStatus
         }
 
         return DB::transaction(function () use ($order, $to, $actor, $note, $workerId, $machineCode): Order {
-            $locked = Order::query()->withoutGlobalScope('tenant')
+            $locked = Order::query()->withoutGlobalScopes()
                 ->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
 
             if ($workerId !== null) {
@@ -84,7 +84,7 @@ class ChangeOrderStatus
             $productionStage = $this->productionStageFor($to);
 
             if ($productionStage !== null || $to === OrderStatus::Ready) {
-                $pickupTasks = CourierTask::query()
+                $pickupTasks = CourierTask::query()->withoutGlobalScopes()
                     ->where('tenant_id', $locked->tenant_id)
                     ->where('order_id', $locked->getKey())
                     ->where('task_type', CourierTaskType::Pickup->value)
@@ -99,7 +99,7 @@ class ChangeOrderStatus
             }
 
             if ($to === OrderStatus::Completed) {
-                $deliveryTasks = CourierTask::query()
+                $deliveryTasks = CourierTask::query()->withoutGlobalScopes()
                     ->where('tenant_id', $locked->tenant_id)
                     ->where('order_id', $locked->getKey())
                     ->where('task_type', CourierTaskType::Delivery->value)

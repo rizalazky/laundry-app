@@ -6,6 +6,8 @@ use App\Actions\Orders\ChangeOrderStatus;
 use App\Enums\OrderStatus;
 use App\Filament\App\Pages\WorkshopOperator;
 use App\Models\Branch;
+use App\Models\Customer;
+use App\Models\Service;
 use App\Models\Order;
 use App\Models\Permission;
 use App\Models\RolePermission;
@@ -309,6 +311,58 @@ class WorkshopOperatorTest extends TestCase
         Filament::setTenant($foreignWorkshop);
 
         Livewire::test(WorkshopOperator::class)->assertNotFound();
+    }
+
+
+    public function test_operator_advances_outlet_order_with_items_from_workshop_context(): void
+    {
+        // Regression (UAT-001): a real POS order belongs to the outlet branch
+        // and is assigned to the workshop. In the workshop Filament tenant
+        // context the queue showed the order with "0 layanan" and advancing
+        // the stage failed with "Order tidak ditemukan".
+        $tenant = Tenant::factory()->create();
+        $outlet = Branch::factory()->for($tenant)->create(['code' => 'OUT-40', 'is_workshop' => false]);
+        $workshop = Branch::factory()->for($tenant)->create(['code' => 'WSH-40', 'is_workshop' => true]);
+        $outlet->syncWorkshops([$workshop->id]);
+
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($outlet);
+        $customer = Customer::factory()->for($tenant)->create();
+        $service = Service::factory()->for($tenant)->create(['name' => 'Cuci Kiloan', 'price' => 7000]);
+
+        $this->actingAs($cashier);
+        $order = app(\App\Actions\Orders\CreateOrder::class)->handle(
+            branch: $outlet,
+            user: $cashier,
+            customerId: $customer->getKey(),
+            items: [['service_id' => $service->getKey(), 'quantity' => '3.5', 'notes' => null]],
+        );
+        $this->assertSame($workshop->id, $order->workshop_id);
+        $this->assertSame(1, $order->items()->count());
+
+        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $operator->branches()->attach($workshop);
+        $this->grantWorkshopPermissions($tenant);
+
+        $this->actingAs($operator);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($workshop);
+
+        Livewire::test(WorkshopOperator::class)
+            ->assertSee($order->invoice_no)
+            ->assertSee('1 layanan')
+            ->call('selectOrder', $order->id)
+            ->assertSee('Cuci Kiloan')
+            ->call('changeStage', OrderStatus::Washing->value)
+            ->assertHasNoErrors();
+
+        $this->assertSame(OrderStatus::Washing, $order->fresh()->status);
+        $this->assertDatabaseHas('production_logs', [
+            'order_id' => $order->id,
+            'stage' => 'washer',
+            'worker_id' => $operator->id,
+            'finished_at' => null,
+        ]);
     }
 
     private function grantWorkshopPermissions(Tenant $tenant, string $role = 'operator'): void
