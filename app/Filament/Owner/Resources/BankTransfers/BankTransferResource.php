@@ -136,7 +136,7 @@ class BankTransferResource extends Resource
                                 .MoneyFormatter::format(abs($resulting))
                                 .'. Transfer tetap dapat disimpan bila pencatatan memang belum lengkap (mis. saldo awal belum dimasukkan).';
                         })
-                        ->visible(fn (Get $get): bool => filled($get('source_bank_id')) && filled($get('amount')))
+                        ->visible(fn (Get $get): bool => filled($get('source_bank_id')) && (self::parseAmount($get('amount')) ?? 0) > 0)
                         ->columnSpanFull(),
                     TextInput::make('reference_number')
                         ->label('Nomor Referensi / Bukti Transfer')
