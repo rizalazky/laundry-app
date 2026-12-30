@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ServiceUnit;
 use App\Filament\App\Pages\PointOfSale;
 use App\Filament\App\Resources\Customers\Pages\CreateCustomer;
 use App\Filament\App\Resources\Customers\Pages\EditCustomer;
@@ -10,6 +11,7 @@ use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Permission;
 use App\Models\RolePermission;
+use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -175,5 +177,38 @@ class CustomerPhoneRequiredTest extends TestCase
 
         $this->assertDatabaseMissing('customers', ['name' => 'Walk In Tanpa Nomor']);
         $this->assertDatabaseMissing('customers', ['name' => 'Walk In Nomor Sampah']);
+    }
+
+    public function test_pos_order_is_blocked_until_a_legacy_customer_phone_is_completed(): void
+    {
+        $legacy = Customer::factory()->for($this->tenant)->create([
+            'name' => 'Pelanggan Lama POS',
+            'phone' => null,
+        ]);
+        $service = Service::factory()->for($this->tenant)->create([
+            'name' => 'Cuci Kiloan',
+            'unit' => ServiceUnit::Kilogram,
+            'price' => 7000,
+        ]);
+
+        $this->actAsCashier();
+
+        $page = Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $legacy->id)
+            ->assertSee('Nomor HP belum diisi')
+            ->call('addToCart', $service->id)
+            ->call('createOrder')
+            ->assertHasErrors(['customerPhone']);
+
+        $this->assertDatabaseCount('orders', 0);
+
+        $page->set('customerPhone', '0812-3456-7890')
+            ->call('saveCustomerPhone')
+            ->assertHasNoErrors()
+            ->call('createOrder')
+            ->assertHasNoErrors();
+
+        $this->assertSame('6281234567890', $legacy->fresh()->phone);
+        $this->assertDatabaseCount('orders', 1);
     }
 }

@@ -1522,7 +1522,7 @@ class PointOfSaleTest extends TestCase
         );
     }
 
-    public function test_pos_result_shows_default_production_package_when_customer_whatsapp_number_is_missing(): void
+    public function test_pos_result_shows_default_production_package_after_completing_missing_customer_whatsapp_number(): void
     {
         $this->customer->update(['phone' => null]);
         $this->actAsCashier();
@@ -1531,12 +1531,16 @@ class PointOfSaleTest extends TestCase
             ->call('selectCustomer', $this->customer->id)
             ->call('addToCart', $this->service->id)
             ->call('createOrder')
+            ->assertHasErrors(['customerPhone'])
+            ->set('customerPhone', '081234567890')
+            ->call('saveCustomerPhone')
+            ->assertHasNoErrors()
+            ->call('createOrder')
             ->assertHasNoErrors()
             ->assertSee('PKG-01')
             ->assertSee('Paket Utama')
             ->assertDontSee('Belum ada paket produksi untuk order ini.')
-            ->assertSee('Nomor WhatsApp pelanggan belum tersedia.')
-            ->assertDontSee('wa.me');
+            ->assertSee('wa.me');
     }
 
 

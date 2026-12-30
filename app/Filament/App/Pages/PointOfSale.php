@@ -75,6 +75,8 @@ class PointOfSale extends Page implements HasForms
 
     public string $customerSearch = '';
 
+    public string $customerPhone = '';
+
     public array $cart = [];
 
     public bool $packageGroupingEnabled = false;
@@ -450,6 +452,35 @@ class PointOfSale extends Page implements HasForms
         $this->lastCreatedOrderId = null;
 
         return (int) $customer->getKey();
+    }
+
+    /**
+     * Legacy customers may not have a phone number yet. The cashier
+     * completes it here so the invoice can be sent over WhatsApp;
+     * creating an order is blocked until the number is valid.
+     */
+    public function saveCustomerPhone(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $customer = $this->selectedCustomer();
+
+        if ($customer === null) {
+            throw ValidationException::withMessages(['customerId' => 'Pilih pelanggan terlebih dahulu.']);
+        }
+
+        $data = validator(
+            ['customerPhone' => $this->customerPhone],
+            ['customerPhone' => [
+                'required', 'string', 'max:25',
+                new IndonesianMobilePhone,
+                new UniqueCustomerPhone((int) $this->currentBranch()->tenant_id, (int) $customer->getKey()),
+            ]],
+        )->validate();
+
+        $customer->update(['phone' => $data['customerPhone']]);
+        $this->customerPhone = '';
+        $this->resetErrorBag('customerPhone');
     }
 
     private function ensureCustomerSelected(): void
@@ -1584,6 +1615,12 @@ class PointOfSale extends Page implements HasForms
 
         if ($customer === null) {
             throw ValidationException::withMessages(['customerId' => 'Pilih pelanggan terlebih dahulu.']);
+        }
+
+        if (! $customer->hasValidPhone()) {
+            throw ValidationException::withMessages([
+                'customerPhone' => 'Nomor HP pelanggan wajib dilengkapi sebelum membuat pesanan, agar invoice dapat dikirim via WhatsApp.',
+            ]);
         }
 
         $lines = $this->cartLines();
