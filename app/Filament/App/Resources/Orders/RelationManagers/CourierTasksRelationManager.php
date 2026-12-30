@@ -14,6 +14,11 @@ class CourierTasksRelationManager extends RelationManager
 
     protected static ?string $title = 'Tugas Pickup & Delivery';
 
+    // Render with the order detail page instead of a second lazy Livewire
+    // request: on staging that request could stall and leave the tab stuck
+    // on the "Loading..." placeholder once a courier task existed.
+    protected static ?bool $isLazyLoaded = false;
+
     public function isReadOnly(): bool
     {
         return true;
