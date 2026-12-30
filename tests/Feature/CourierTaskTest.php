@@ -117,12 +117,8 @@ class CourierTaskTest extends TestCase
             'status' => CourierTaskStatus::Assigned,
         ]);
 
-        $permission = Permission::query()->create([
-            'name' => 'Perbarui Status Tugas Kurir',
-            'slug' => 'courier_tasks.update',
-            'group' => 'Operasional',
-        ]);
-        RolePermission::query()->create([
+        $permission = Permission::query()->firstOrCreate(['slug' => 'courier_tasks.update'], ['name' => 'Perbarui Status Tugas Kurir', 'group' => 'Operasional']);
+        RolePermission::query()->firstOrCreate([
             'tenant_id' => $order->tenant_id,
             'role' => 'courier',
             'permission_id' => $permission->id,
@@ -325,12 +321,8 @@ class CourierTaskTest extends TestCase
             'status' => CourierTaskStatus::Assigned,
         ]);
 
-        $permission = Permission::query()->create([
-            'name' => 'Perbarui Status Tugas Kurir',
-            'slug' => 'courier_tasks.update',
-            'group' => 'Operasional',
-        ]);
-        RolePermission::query()->create([
+        $permission = Permission::query()->firstOrCreate(['slug' => 'courier_tasks.update'], ['name' => 'Perbarui Status Tugas Kurir', 'group' => 'Operasional']);
+        RolePermission::query()->firstOrCreate([
             'tenant_id' => $order->tenant_id,
             'role' => 'cashier',
             'permission_id' => $permission->id,
