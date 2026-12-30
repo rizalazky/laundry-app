@@ -1082,6 +1082,35 @@ class PointOfSaleTest extends TestCase
         $this->assertSame(0, Order::query()->count());
     }
 
+    public function test_empty_partial_payment_amount_shows_indonesian_message(): void
+    {
+        // UAT-048: an empty DP amount must not leak the raw English
+        // "paymentLines.0.amount field is required_if" validation message.
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->set('paymentMode', 'partial')
+            ->set('paymentLines', [
+                ['amount' => '', 'method' => (string) $this->paymentMethod('cash')->getKey(), 'reference' => ''],
+            ])
+            ->call('continueToConfirmation')
+            ->assertHasErrors(['paymentLines.0.amount' => 'Nominal pembayaran wajib diisi.']);
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->set('paymentMode', 'partial')
+            ->set('paymentLines', [
+                ['amount' => '', 'method' => (string) $this->paymentMethod('cash')->getKey(), 'reference' => ''],
+            ])
+            ->call('createOrder')
+            ->assertHasErrors(['paymentLines.0.amount' => 'Nominal pembayaran wajib diisi.']);
+
+        $this->assertSame(0, Order::query()->count());
+    }
+
     public function test_zero_payment_line_editor_amount_shows_indonesian_message(): void
     {
         $this->actAsCashier();
