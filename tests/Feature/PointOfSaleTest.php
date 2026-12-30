@@ -1082,6 +1082,20 @@ class PointOfSaleTest extends TestCase
         $this->assertSame(0, Order::query()->count());
     }
 
+    public function test_zero_payment_line_editor_amount_shows_indonesian_message(): void
+    {
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('openPaymentModal')
+            ->call('openPaymentLineEditor', 0)
+            ->set('paymentLineEditorData.amount', '0')
+            ->call('savePaymentLineEditor')
+            ->assertHasErrors(['paymentLineEditorData.amount' => 'Nominal pembayaran harus lebih dari Rp 0.']);
+    }
+
     public function test_partial_payment_choice_is_not_rendered_when_disabled_for_the_tenant(): void
     {
         $this->tenant->updateGeneralSettings(['allow_partial_payment' => false]);
