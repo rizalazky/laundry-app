@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Filament\App\Resources\Orders\OrderResource;
 use App\Models\Branch;
 use App\Models\Order;
+use App\Models\Permission;
+use App\Models\RolePermission;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -77,6 +79,46 @@ class OrderResourceBranchIsolationTest extends TestCase
             ->all();
 
         $this->assertSame([$workshopOrder->id], $visibleOrderIds);
+    }
+
+    public function test_operator_cannot_access_order_pages_but_cashier_can(): void
+    {
+        // Serasi's decision (UAT session 2): the Order pages belong to the
+        // cashier; production operators work from the workshop queue and
+        // must not see the Order menu or open its pages directly, even
+        // though their role matrix grants orders.view.
+        $tenant = Tenant::factory()->create();
+        $outlet = Branch::factory()->for($tenant)->create(['code' => 'OUT-80', 'is_workshop' => false]);
+        $workshop = Branch::factory()->for($tenant)->create(['code' => 'WSH-80', 'is_workshop' => true]);
+        $order = Order::factory()->for($outlet)->create(['workshop_id' => $workshop->id]);
+
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'orders.view'],
+            ['name' => 'orders.view', 'group' => 'Pesanan'],
+        );
+
+        foreach (['operator', 'cashier'] as $role) {
+            RolePermission::query()->firstOrCreate([
+                'tenant_id' => $tenant->id,
+                'role' => $role,
+                'permission_id' => $permission->id,
+            ]);
+        }
+
+        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $operator->branches()->attach($workshop);
+
+        $this->actingAs($operator);
+        $this->assertFalse(OrderResource::canAccess());
+        $this->get('/app/WSH-80/orders')->assertForbidden();
+        $this->get('/app/WSH-80/orders/'.$order->id)->assertForbidden();
+
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($outlet);
+
+        $this->actingAs($cashier);
+        $this->assertTrue(OrderResource::canAccess());
+        $this->get('/app/OUT-80/orders')->assertOk();
     }
 
     public function test_tenant_owner_can_see_all_orders_in_own_tenant_only(): void
