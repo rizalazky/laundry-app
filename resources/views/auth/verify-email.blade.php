@@ -35,6 +35,17 @@
                     Kirim ulang email verifikasi
                 </x-filament::button>
             </form>
+
+            <form method="POST" action="{{ route('logout') }}" class="mt-4">
+                @csrf
+                <x-filament::button type="submit" color="gray" class="w-full">
+                    Keluar
+                </x-filament::button>
+            </form>
+
+            <p class="mt-3 text-xs leading-5 text-gray-500 dark:text-gray-400">
+                Salah akun atau email tidak kunjung masuk? Keluar dulu, lalu masuk atau daftar dengan email yang benar.
+            </p>
         </div>
     </main>
     @filamentScripts

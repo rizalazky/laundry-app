@@ -164,6 +164,56 @@ class EmailVerificationFlowTest extends TestCase
         ]);
     }
 
+    public function test_unverified_owner_can_log_out_from_verification_notice(): void
+    {
+        $owner = $this->makeUnverifiedOwner();
+
+        $this->actingAs($owner)
+            ->get(route('verification.notice'))
+            ->assertOk()
+            ->assertSee(route('logout'), false)
+            ->assertSee('Keluar');
+
+        $this->actingAs($owner)
+            ->post(route('logout'))
+            ->assertRedirect('/login');
+
+        $this->assertGuest();
+    }
+
+    public function test_logout_is_not_available_over_get(): void
+    {
+        $owner = $this->makeUnverifiedOwner();
+
+        $this->actingAs($owner)
+            ->get('/logout')
+            ->assertMethodNotAllowed();
+
+        $this->assertAuthenticatedAs($owner);
+    }
+
+    public function test_read_only_tenant_user_with_remember_token_can_log_out(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()
+            ->for($tenant)
+            ->withRole('tenant_owner')
+            ->create([
+                'remember_token' => 'remember-token-before-logout',
+            ]);
+        $tenant->forceFill(['subscription_ends_at' => now()->subDay()])->save();
+
+        $this->actingAs($owner)
+            ->post(route('logout'))
+            ->assertRedirect('/login');
+
+        $this->assertGuest();
+        $this->assertNotSame(
+            'remember-token-before-logout',
+            $owner->fresh()->remember_token,
+        );
+    }
+
     private function makeUnverifiedOwner(): User
     {
         $tenant = Tenant::factory()->create();
