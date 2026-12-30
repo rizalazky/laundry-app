@@ -9,7 +9,10 @@ use App\Models\Branch;
 use BackedEnum;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
+use App\Support\MoneyFormatter;
+use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -67,7 +70,7 @@ class BankTransferResource extends Resource
                             ->orderBy('bank_name')
                             ->get()
                             ->mapWithKeys(fn (BankAccount $bank): array => [
-                                $bank->getKey() => $bank->bank_name.' — '.$bank->account_number,
+                                $bank->getKey() => $bank->bank_name.' — '.$bank->account_number.' (Saldo tercatat Rp '.MoneyFormatter::format($bank->ledgerBalance()).')',
                             ])->all())
                         ->searchable()
                         ->required()
@@ -80,7 +83,7 @@ class BankTransferResource extends Resource
                             ->orderBy('bank_name')
                             ->get()
                             ->mapWithKeys(fn (BankAccount $bank): array => [
-                                $bank->getKey() => $bank->bank_name.' — '.$bank->account_number,
+                                $bank->getKey() => $bank->bank_name.' — '.$bank->account_number.' (Saldo tercatat Rp '.MoneyFormatter::format($bank->ledgerBalance()).')',
                             ])->all())
                         ->searchable()
                         ->different('source_bank_id')
@@ -102,7 +105,39 @@ class BankTransferResource extends Resource
                         ->minValue(0.01)
                         ->step('0.01')
                         ->prefix('Rp')
+                        ->live(onBlur: true)
                         ->required(),
+                    Placeholder::make('negative_balance_warning')
+                        ->label('Peringatan Saldo')
+                        ->content(function (Get $get): ?string {
+                            $sourceId = $get('source_bank_id');
+                            $amount = self::parseAmount($get('amount'));
+
+                            if (! $sourceId || $amount === null || $amount <= 0) {
+                                return null;
+                            }
+
+                            $source = BankAccount::query()->find($sourceId);
+
+                            if ($source === null) {
+                                return null;
+                            }
+
+                            $balance = (float) $source->ledgerBalance();
+                            $resulting = $balance - $amount;
+
+                            if ($resulting >= 0) {
+                                return 'Saldo tercatat rekening sumber: Rp '.MoneyFormatter::format($balance)
+                                    .'. Setelah transfer: Rp '.MoneyFormatter::format($resulting).'.';
+                            }
+
+                            return 'Peringatan: nominal melebihi saldo tercatat rekening sumber (Rp '
+                                .MoneyFormatter::format($balance).'), saldo tercatat akan menjadi negatif: -Rp '
+                                .MoneyFormatter::format(abs($resulting))
+                                .'. Transfer tetap dapat disimpan bila pencatatan memang belum lengkap (mis. saldo awal belum dimasukkan).';
+                        })
+                        ->visible(fn (Get $get): bool => filled($get('source_bank_id')) && filled($get('amount')))
+                        ->columnSpanFull(),
                     TextInput::make('reference_number')
                         ->label('Nomor Referensi / Bukti Transfer')
                         ->helperText('Wajib diisi untuk mencegah pencatatan transfer ganda.')
@@ -114,6 +149,27 @@ class BankTransferResource extends Resource
                         ->required(),
                 ]),
         ]);
+    }
+
+    private static function parseAmount(mixed $amount): ?float
+    {
+        if (is_numeric($amount)) {
+            return (float) $amount;
+        }
+
+        if (! is_string($amount) || trim($amount) === '') {
+            return null;
+        }
+
+        $value = trim($amount);
+
+        if (str_contains($value, ',')) {
+            $value = str_replace(',', '.', str_replace('.', '', $value));
+        } elseif (preg_match('/^\d{1,3}(?:\.\d{3})+$/', $value) === 1) {
+            $value = str_replace('.', '', $value);
+        }
+
+        return is_numeric($value) ? (float) $value : null;
     }
 
     public static function table(Table $table): Table

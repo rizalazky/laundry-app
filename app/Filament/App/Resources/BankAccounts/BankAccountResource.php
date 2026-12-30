@@ -96,6 +96,11 @@ class BankAccountResource extends Resource
                 TextColumn::make('holder_name')->label('Atas Nama')->searchable(),
                 TextColumn::make('account.code')->label('Kode COA'),
                 TextColumn::make('account.name')->label('Akun COA'),
+                TextColumn::make('ledger_balance')
+                    ->label('Saldo Tercatat')
+                    ->state(fn (BankAccount $record): string => $record->ledgerBalance())
+                    ->money('IDR', locale: 'id', decimalPlaces: 2)
+                    ->color(fn (BankAccount $record): ?string => (float) $record->ledgerBalance() < 0 ? 'danger' : null),
                 TextColumn::make('is_active')->label('Status')->badge()
                     ->formatStateUsing(fn (bool $state): string => $state ? 'Aktif' : 'Nonaktif')
                     ->color(fn (bool $state): string => $state ? 'success' : 'gray'),
