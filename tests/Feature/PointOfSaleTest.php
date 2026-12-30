@@ -1125,6 +1125,22 @@ class PointOfSaleTest extends TestCase
             ->assertHasErrors(['paymentLineEditorData.amount' => 'Nominal pembayaran harus lebih dari Rp 0.']);
     }
 
+    public function test_empty_payment_line_editor_amount_shows_indonesian_message(): void
+    {
+        // UAT-048: saving the payment line editor with an empty amount must
+        // show the Indonesian message, not the raw English required text.
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('openPaymentModal')
+            ->call('openPaymentLineEditor', 0)
+            ->set('paymentLineEditorData.amount', '')
+            ->call('savePaymentLineEditor')
+            ->assertHasErrors(['paymentLineEditorData.amount' => 'Nominal pembayaran wajib diisi.']);
+    }
+
     public function test_partial_payment_choice_is_not_rendered_when_disabled_for_the_tenant(): void
     {
         $this->tenant->updateGeneralSettings(['allow_partial_payment' => false]);
