@@ -117,6 +117,12 @@ class CourierTaskResource extends Resource
                     ->color(fn (CourierTaskStatus $state): string => $state->color())
                     ->formatStateUsing(fn (CourierTaskStatus $state): string => $state->label()),
 
+                TextColumn::make('notes')
+                    ->label('Catatan')
+                    ->limit(45)
+                    ->tooltip(fn (CourierTask $record): ?string => $record->notes)
+                    ->placeholder('—'),
+
                 TextColumn::make('scheduled_at')
                     ->label('Jadwal')
                     ->dateTime('d M Y H:i')

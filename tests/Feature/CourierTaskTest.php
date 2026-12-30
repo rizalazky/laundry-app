@@ -386,6 +386,26 @@ class CourierTaskTest extends TestCase
         }
     }
 
+    public function test_cashier_can_cancel_a_courier_task_in_their_branch(): void
+    {
+        $this->seed(PermissionSeeder::class);
+        [$tenant, $branch, , $order, $owner, $courier] = $this->business();
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($branch);
+
+        $task = app(CreateCourierTask::class)->handle(
+            order: $order,
+            type: CourierTaskType::Pickup,
+            address: 'Jl. Mawar No. 10',
+            courierId: (int) $courier->id,
+            user: $owner,
+        );
+
+        $cancelled = app(UpdateCourierTaskStatus::class)->handle($task, CourierTaskStatus::Cancelled, $cashier);
+
+        $this->assertSame(CourierTaskStatus::Cancelled, $cancelled->status);
+    }
+
     private function business(): array
     {
         $tenant = Tenant::factory()->create();
