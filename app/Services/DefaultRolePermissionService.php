@@ -38,6 +38,8 @@ class DefaultRolePermissionService
             'courier_tasks.manage',
             'courier_tasks.update',
             'attendance.view',
+            'staff.view',
+            'staff.manage',
             'branches.view',
             'reports.view',
             'cash_drawer_requests.create',

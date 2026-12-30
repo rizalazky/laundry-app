@@ -244,6 +244,12 @@ class EmployeeLoanTest extends TestCase
         $outsideEmployee->branches()->attach($otherBranch);
 
         $this->grantPermission($tenant, 'branch_manager', 'staff.view');
+        // Managers receive staff.manage by default; an owner can revoke it.
+        RolePermission::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('role', 'branch_manager')
+            ->whereHas('permission', fn ($query) => $query->where('slug', 'staff.manage'))
+            ->delete();
         $this->actingAs($manager);
 
         $this->assertTrue(EmployeeLoanResource::canAccess());

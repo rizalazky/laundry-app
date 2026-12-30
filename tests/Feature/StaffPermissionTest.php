@@ -26,6 +26,9 @@ class StaffPermissionTest extends TestCase
         $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
         $manager->branches()->attach($branch);
 
+        // Managers receive staff.view by default; an owner can revoke it.
+        $this->revokePermission($tenant, 'branch_manager', 'staff.view');
+
         $this->actingAs($manager);
 
         $this->assertFalse(UserResource::canAccess());
@@ -47,6 +50,8 @@ class StaffPermissionTest extends TestCase
         $staff->branches()->attach($branch);
 
         $this->grantPermission($tenant, 'branch_manager', 'staff.view');
+        // Managers receive staff.manage by default; an owner can revoke it.
+        $this->revokePermission($tenant, 'branch_manager', 'staff.manage');
 
         $this->assertTrue($manager->can('view', $staff));
         $this->assertFalse($manager->can('create', User::class));
@@ -86,6 +91,7 @@ class StaffPermissionTest extends TestCase
         $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
         $manager->branches()->attach($branch);
 
+        $this->revokePermission($tenant, 'branch_manager', 'staff.view');
         $this->grantPermission($otherTenant, 'branch_manager', 'staff.view');
         $this->actingAs($manager);
 
@@ -185,5 +191,14 @@ class StaffPermissionTest extends TestCase
             'role' => $role,
             'permission_id' => $permission->id,
         ]);
+    }
+
+    private function revokePermission(Tenant $tenant, string $role, string $slug): void
+    {
+        RolePermission::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('role', $role)
+            ->whereHas('permission', fn ($query) => $query->where('slug', $slug))
+            ->delete();
     }
 }
