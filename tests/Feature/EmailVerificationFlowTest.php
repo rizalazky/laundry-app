@@ -192,6 +192,28 @@ class EmailVerificationFlowTest extends TestCase
         $this->assertAuthenticatedAs($owner);
     }
 
+    public function test_read_only_tenant_user_with_remember_token_can_log_out(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()
+            ->for($tenant)
+            ->withRole('tenant_owner')
+            ->create([
+                'remember_token' => 'remember-token-before-logout',
+            ]);
+        $tenant->forceFill(['subscription_ends_at' => now()->subDay()])->save();
+
+        $this->actingAs($owner)
+            ->post(route('logout'))
+            ->assertRedirect('/login');
+
+        $this->assertGuest();
+        $this->assertNotSame(
+            'remember-token-before-logout',
+            $owner->fresh()->remember_token,
+        );
+    }
+
     private function makeUnverifiedOwner(): User
     {
         $tenant = Tenant::factory()->create();

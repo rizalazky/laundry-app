@@ -16,7 +16,7 @@ class UnifiedTenantLoginController extends Controller
 {
     public function logout(Request $request): RedirectResponse
     {
-        Auth::logout();
+        User::withoutEvents(fn () => Auth::logout());
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
