@@ -207,6 +207,41 @@ class DashboardPermissionTest extends TestCase
         $this->assertTrue(AttendanceResource::canAccess());
     }
 
+    public function test_courier_dashboard_only_counts_tasks_in_accessible_branches(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $otherBranch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+        $order = Order::factory()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $otherBranch->id,
+            'customer_id' => $customer->id,
+        ]);
+        $courier = User::factory()->for($tenant)->withRole('courier')->create();
+        $courier->branches()->attach($branch);
+
+        CourierTask::query()->create([
+            'tenant_id' => $tenant->id,
+            'order_id' => $order->id,
+            'courier_id' => $courier->id,
+            'created_by' => $courier->id,
+            'task_type' => CourierTaskType::Pickup,
+            'address' => 'Jl. Mawar No. 10',
+            'status' => CourierTaskStatus::Assigned,
+        ]);
+
+        $this->actingAs($courier);
+        $widget = new StaffDashboardOverview;
+        $method = new \ReflectionMethod($widget, 'getStats');
+        $stats = collect($method->invoke($widget))
+            ->map(fn ($stat): string => $stat->getLabel().'='.$stat->getValue())
+            ->all();
+
+        $this->assertContains('Tugas Aktif=0', $stats);
+        $this->assertContains('Tugas Berikutnya=—', $stats);
+    }
+
     public function test_manager_low_stock_only_counts_accessible_branches(): void
     {
         $tenant = Tenant::factory()->create();

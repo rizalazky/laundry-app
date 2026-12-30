@@ -58,9 +58,15 @@ class StaffDashboardOverview extends StatsOverviewWidget
     /** @return array<int, Stat> */
     private function courierStats(User $user): array
     {
+        $branchIds = $user->branches()
+            ->where('branches.tenant_id', $user->tenant_id)
+            ->where('branches.is_active', true)
+            ->pluck('branches.id');
+
         $tasks = CourierTask::query()
             ->where('tenant_id', $user->tenant_id)
-            ->where('courier_id', $user->getKey());
+            ->where('courier_id', $user->getKey())
+            ->whereHas('order', fn ($orders) => $orders->whereIn('branch_id', $branchIds));
 
         $active = (clone $tasks)
             ->whereIn('status', [CourierTaskStatus::Assigned->value, CourierTaskStatus::InProgress->value])
