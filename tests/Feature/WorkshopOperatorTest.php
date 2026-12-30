@@ -3,14 +3,15 @@
 namespace Tests\Feature;
 
 use App\Actions\Orders\ChangeOrderStatus;
+use App\Actions\Orders\CreateOrder;
 use App\Enums\OrderStatus;
 use App\Filament\App\Pages\WorkshopOperator;
 use App\Models\Branch;
 use App\Models\Customer;
-use App\Models\Service;
 use App\Models\Order;
 use App\Models\Permission;
 use App\Models\RolePermission;
+use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
@@ -91,7 +92,6 @@ class WorkshopOperatorTest extends TestCase
 
         $component->call('queueOrders')->assertForbidden();
     }
-
 
     public function test_workshop_queue_is_denied_after_authenticated_operator_is_deactivated(): void
     {
@@ -294,7 +294,6 @@ class WorkshopOperatorTest extends TestCase
         }
     }
 
-
     public function test_workshop_order_page_rejects_a_branch_outside_the_users_tenant_access(): void
     {
         $tenant = Tenant::factory()->create();
@@ -313,7 +312,6 @@ class WorkshopOperatorTest extends TestCase
         Livewire::test(WorkshopOperator::class)->assertNotFound();
     }
 
-
     public function test_operator_advances_outlet_order_with_items_from_workshop_context(): void
     {
         // Regression (UAT-001): a real POS order belongs to the outlet branch
@@ -331,7 +329,7 @@ class WorkshopOperatorTest extends TestCase
         $service = Service::factory()->for($tenant)->create(['name' => 'Cuci Kiloan', 'price' => 7000]);
 
         $this->actingAs($cashier);
-        $order = app(\App\Actions\Orders\CreateOrder::class)->handle(
+        $order = app(CreateOrder::class)->handle(
             branch: $outlet,
             user: $cashier,
             customerId: $customer->getKey(),
@@ -399,6 +397,68 @@ class WorkshopOperatorTest extends TestCase
             $this->assertSame(OrderStatus::Received, $order->fresh()->status);
             $this->assertDatabaseCount('production_logs', 0);
         }
+    }
+
+    public function test_operator_advances_order_when_filament_tenancy_scope_is_registered(): void
+    {
+        // Regression (UAT session 2): in a real Filament request the panel
+        // registers its tenancy global scope on Order (branch_id = current
+        // branch). Livewire::test + Filament::setTenant() alone does not
+        // register that scope, which is why the earlier regression test
+        // passed while staging still failed with Livewire's generic
+        // "Error while loading the page" and the status never moved.
+        // Register an equivalent scope here, gated to this test's workshop
+        // code so it cannot leak into other tests in the same process.
+        Order::addGlobalScope('app_tenancy', function ($query): void {
+            $tenant = Filament::getTenant();
+
+            if ($tenant instanceof Branch && $tenant->code === 'WSH-60') {
+                $query->where('branch_id', $tenant->getKey());
+            }
+        });
+
+        $tenant = Tenant::factory()->create();
+        $outlet = Branch::factory()->for($tenant)->create(['code' => 'OUT-60', 'is_workshop' => false]);
+        $workshop = Branch::factory()->for($tenant)->create(['code' => 'WSH-60', 'is_workshop' => true]);
+        $outlet->syncWorkshops([$workshop->id]);
+
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($outlet);
+        $customer = Customer::factory()->for($tenant)->create();
+        $service = Service::factory()->for($tenant)->create(['name' => 'Cuci Kiloan', 'price' => 7000]);
+
+        $this->actingAs($cashier);
+        $order = app(CreateOrder::class)->handle(
+            branch: $outlet,
+            user: $cashier,
+            customerId: $customer->getKey(),
+            items: [['service_id' => $service->getKey(), 'quantity' => '3.5', 'notes' => null]],
+        );
+        $this->assertSame($workshop->id, $order->workshop_id);
+
+        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $operator->branches()->attach($workshop);
+        $this->grantWorkshopPermissions($tenant);
+
+        $this->actingAs($operator);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($workshop);
+
+        Livewire::test(WorkshopOperator::class)
+            ->assertSee($order->invoice_no)
+            ->assertSee('1 layanan')
+            ->call('selectOrder', $order->id)
+            ->call('changeStage', OrderStatus::Washing->value)
+            ->assertHasNoErrors();
+
+        $persisted = Order::query()->withoutGlobalScopes()->findOrFail($order->id);
+        $this->assertSame(OrderStatus::Washing, $persisted->status);
+        $this->assertDatabaseHas('production_logs', [
+            'order_id' => $order->id,
+            'stage' => 'washer',
+            'worker_id' => $operator->id,
+            'finished_at' => null,
+        ]);
     }
 
     private function grantWorkshopPermissions(Tenant $tenant, string $role = 'operator'): void
