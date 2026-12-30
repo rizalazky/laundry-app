@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\CourierTasks;
 
+use App\Actions\CourierTasks\UpdateCourierTaskStatus;
 use App\Enums\CourierTaskStatus;
 use App\Filament\App\Resources\CourierTasks\Pages\ListCourierTasks;
 use App\Models\CourierTask;
@@ -19,12 +20,19 @@ use UnitEnum;
 class CourierTaskResource extends Resource
 {
     protected static ?string $model = CourierTask::class;
+
     protected static bool $isScopedToTenant = false;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-truck';
+
     protected static string|UnitEnum|null $navigationGroup = 'Operasional';
+
     protected static ?int $navigationSort = 30;
+
     protected static ?string $navigationLabel = 'Tugas Kurir';
+
     protected static ?string $modelLabel = 'Tugas Kurir';
+
     protected static ?string $pluralModelLabel = 'Tugas Kurir';
 
     public static function canAccess(): bool
@@ -34,7 +42,7 @@ class CourierTaskResource extends Resource
         return $user !== null
             && $user->is_active
             && $user->tenant_id !== null
-            && in_array($user->role, ['tenant_owner', 'branch_manager', 'courier'], true)
+            && in_array($user->role, ['tenant_owner', 'branch_manager', 'cashier', 'courier'], true)
             && $user->hasPermissionTo('courier_tasks.view');
     }
 
@@ -49,7 +57,7 @@ class CourierTaskResource extends Resource
             return $query;
         }
 
-        if ($user?->role === 'branch_manager') {
+        if (in_array($user?->role, ['branch_manager', 'cashier'], true)) {
             $branchIds = $user->branches()
                 ->where('branches.tenant_id', $user->tenant_id)
                 ->where('branches.is_active', true)
@@ -109,6 +117,12 @@ class CourierTaskResource extends Resource
                     ->color(fn (CourierTaskStatus $state): string => $state->color())
                     ->formatStateUsing(fn (CourierTaskStatus $state): string => $state->label()),
 
+                TextColumn::make('scheduled_at')
+                    ->label('Jadwal')
+                    ->dateTime('d M Y H:i')
+                    ->sortable()
+                    ->placeholder('—'),
+
                 TextColumn::make('created_at')
                     ->label('Dibuat')
                     ->dateTime('d M Y H:i')
@@ -157,7 +171,7 @@ class CourierTaskResource extends Resource
                     ->icon('heroicon-o-x-circle')
                     ->color('danger')
                     ->requiresConfirmation()
-                    ->visible(fn (CourierTask $record): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager'], true)
+                    ->visible(fn (CourierTask $record): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager', 'cashier'], true)
                         && Auth::user()?->hasPermissionTo('courier_tasks.manage') === true
                         && ! in_array($record->status, [CourierTaskStatus::Completed, CourierTaskStatus::Cancelled], true))
                     ->action(fn (CourierTask $record) => self::updateStatus($record, CourierTaskStatus::Cancelled)),
@@ -167,7 +181,7 @@ class CourierTaskResource extends Resource
     private static function updateStatus(CourierTask $record, CourierTaskStatus $status): void
     {
         try {
-            app(\App\Actions\CourierTasks\UpdateCourierTaskStatus::class)
+            app(UpdateCourierTaskStatus::class)
                 ->handle($record, $status, Auth::user());
             Notification::make()->title('Status tugas kurir diperbarui.')->success()->send();
         } catch (\DomainException $exception) {

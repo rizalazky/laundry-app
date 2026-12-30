@@ -14,6 +14,13 @@ class ViewOrder extends AppViewOrder
     {
         return [
             ActionGroup::make([
+                $this->assignCourierTaskAction(),
+            ])
+                ->label('Produksi & Kurir')
+                ->icon('heroicon-o-ellipsis-horizontal')
+                ->button(),
+
+            ActionGroup::make([
                 $this->approveCancellationAction(),
                 $this->rejectCancellationAction(),
                 $this->approveAdjustmentAction(),

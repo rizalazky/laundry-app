@@ -22,6 +22,8 @@ class CreateCourierTask
         string $address,
         int $courierId,
         User $user,
+        ?\DateTimeInterface $scheduledAt = null,
+        ?string $notes = null,
     ): CourierTask {
         $actor = User::query()->find($user->getKey());
 
@@ -45,7 +47,7 @@ class CreateCourierTask
             throw new DomainException('Alamat tugas wajib diisi dan maksimal 2.000 karakter.');
         }
 
-        return DB::transaction(function () use ($order, $type, $address, $courierId, $actor): CourierTask {
+        return DB::transaction(function () use ($order, $type, $address, $courierId, $actor, $scheduledAt, $notes): CourierTask {
             $lockedOrder = Order::query()->withoutGlobalScope('tenant')
                 ->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
 
@@ -94,6 +96,8 @@ class CreateCourierTask
                 'created_by' => $actor->getKey(),
                 'task_type' => $type,
                 'address' => $address,
+                'scheduled_at' => $scheduledAt,
+                'notes' => $notes !== null && trim($notes) !== '' ? trim($notes) : null,
                 'status' => CourierTaskStatus::Assigned,
             ]);
         });

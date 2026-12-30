@@ -17,8 +17,10 @@ use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Tenant;
 use App\Models\User;
+use Database\Seeders\PermissionSeeder;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class CourierTaskTest extends TestCase
@@ -61,7 +63,6 @@ class CourierTaskTest extends TestCase
             $this->assertSame('Tugas delivery hanya dapat dibuat setelah order siap diambil.', $exception->getMessage());
         }
     }
-
 
     public function test_delivery_can_be_assigned_when_order_is_ready(): void
     {
@@ -192,7 +193,6 @@ class CourierTaskTest extends TestCase
         );
     }
 
-
     public function test_order_cannot_enter_production_until_an_existing_pickup_task_is_completed(): void
     {
         [, , , $order, $owner, $courier] = $this->business();
@@ -272,7 +272,7 @@ class CourierTaskTest extends TestCase
 
         // Simulate a caller supplying the foreign record ID with a forged
         // tenant_id that passes the action's initial in-memory check.
-        $forgedTask = new CourierTask();
+        $forgedTask = new CourierTask;
         $forgedTask->setRawAttributes([
             'id' => $foreignTask->getKey(),
             'tenant_id' => $tenant->getKey(),
@@ -295,7 +295,6 @@ class CourierTaskTest extends TestCase
     /**
      * @return array{Tenant, Branch, Customer, Order, User, User}
      */
-
     public function test_courier_task_status_action_rejects_a_forged_owner_actor_when_authenticated_as_courier(): void
     {
         [, , , $order, $owner, $courier] = $this->business();
@@ -312,7 +311,6 @@ class CourierTaskTest extends TestCase
         $this->expectException(DomainException::class);
         app(UpdateCourierTaskStatus::class)->handle($task, CourierTaskStatus::Cancelled, $owner);
     }
-
 
     public function test_user_cannot_update_an_assigned_task_after_their_role_changes_from_courier(): void
     {
@@ -358,6 +356,34 @@ class CourierTaskTest extends TestCase
 
         $this->assertSame(CourierTaskStatus::Assigned, $task->fresh()->status);
         $this->assertNull($task->fresh()->started_at);
+    }
+
+    public function test_cashier_and_manager_can_schedule_courier_tasks_with_default_permissions(): void
+    {
+        $this->seed(PermissionSeeder::class);
+        [$tenant, $branch, , $order, , $courier] = $this->business();
+
+        foreach (['cashier', 'branch_manager'] as $role) {
+            $actor = User::factory()->for($tenant)->withRole($role)->create();
+            $actor->branches()->attach($branch);
+
+            $this->assertTrue($actor->hasPermissionTo('courier_tasks.view'), $role);
+            $this->assertTrue($actor->hasPermissionTo('courier_tasks.manage'), $role);
+
+            $task = app(CreateCourierTask::class)->handle(
+                order: $order,
+                type: CourierTaskType::Pickup,
+                address: 'Jl. Mawar No. 10',
+                courierId: (int) $courier->id,
+                user: $actor,
+                scheduledAt: Carbon::parse('2026-12-31 09:00:00'),
+                notes: 'Telepon pelanggan dulu',
+            );
+
+            $this->assertSame('2026-12-31 09:00:00', $task->scheduled_at->format('Y-m-d H:i:s'));
+            $this->assertSame('Telepon pelanggan dulu', $task->notes);
+            $task->delete();
+        }
     }
 
     private function business(): array

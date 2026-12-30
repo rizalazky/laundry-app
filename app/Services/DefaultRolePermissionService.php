@@ -55,6 +55,8 @@ class DefaultRolePermissionService
             'promotions.view',
             'loyalty.view',
             'services.view',
+            'courier_tasks.view',
+            'courier_tasks.manage',
             'cash_drawer_requests.create',
             'expenses.create',
             'cash_settlements.request',
@@ -70,6 +72,7 @@ class DefaultRolePermissionService
             'dashboard.view',
             'courier_tasks.view',
             'courier_tasks.update',
+            'attendance.view',
         ],
     ];
 
