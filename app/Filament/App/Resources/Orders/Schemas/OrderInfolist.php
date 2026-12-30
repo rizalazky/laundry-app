@@ -29,6 +29,34 @@ class OrderInfolist
                             ->badge()
                             ->formatStateUsing(fn (OrderStatus $state): string => $state->label())
                             ->color(fn (OrderStatus $state): string => $state->color()),
+                        TextEntry::make('delivery_confirmation')
+                            ->label('Pengantaran')
+                            ->state(fn (Order $record): ?string => $record->isDeliveredAwaitingConfirmation()
+                                ? 'Diantar — menunggu konfirmasi kasir'
+                                : null)
+                            ->badge()
+                            ->color('info')
+                            ->placeholder('—')
+                            ->visible(fn (Order $record): bool => $record->isDeliveredAwaitingConfirmation()),
+                        TextEntry::make('delivery_recipient')
+                            ->label('Diterima Oleh')
+                            ->state(fn (Order $record): ?string => $record->completedDeliveryTask()?->recipient_name)
+                            ->placeholder('—')
+                            ->visible(fn (Order $record): bool => $record->isDeliveredAwaitingConfirmation()),
+                        TextEntry::make('delivery_completed_at')
+                            ->label('Waktu Diantar')
+                            ->state(fn (Order $record): ?string => $record->completedDeliveryTask()?->completed_at?->format('d M Y H:i'))
+                            ->placeholder('—')
+                            ->visible(fn (Order $record): bool => $record->isDeliveredAwaitingConfirmation()),
+                        TextEntry::make('delivery_proof')
+                            ->label('Foto Bukti Serah Terima')
+                            ->state(fn (Order $record): ?string => $record->completedDeliveryTask()?->proof_photo_path !== null ? 'Lihat foto bukti' : null)
+                            ->url(fn (Order $record): ?string => ($task = $record->completedDeliveryTask()) !== null && $task->proof_photo_path !== null
+                                ? route('courier-tasks.proof.show', $task)
+                                : null)
+                            ->openUrlInNewTab()
+                            ->placeholder('—')
+                            ->visible(fn (Order $record): bool => $record->isDeliveredAwaitingConfirmation()),
                         TextEntry::make('order_date')->label('Tanggal Order')->dateTime('d M Y H:i'),
                         TextEntry::make('due_at')->label('Estimasi Selesai')->dateTime('d M Y H:i')->placeholder('—'),
                         TextEntry::make('notes')->label('Catatan')->placeholder('—')->columnSpanFull(),

@@ -967,7 +967,9 @@ class ViewOrder extends ViewRecord
                 : $record->status === OrderStatus::Ready)
             ->requiresConfirmation()
             ->modalHeading('Konfirmasi Penyerahan Paket')
-            ->modalDescription('Paket hanya dapat diserahkan jika seluruh item di dalamnya sudah siap. Pembayaran order harus lunas dan tugas delivery harus selesai.')
+            ->modalDescription(fn (Order $record): string => $record->isDeliveredAwaitingConfirmation()
+                ? 'Kurir sudah mengantar paket ini (diterima oleh '.($record->completedDeliveryTask()?->recipient_name ?? '—').'). Periksa bukti serah terima di detail order, lalu konfirmasi untuk menutup order. Pembayaran harus lunas.'
+                : 'Paket hanya dapat diserahkan jika seluruh item di dalamnya sudah siap. Pembayaran order harus lunas dan tugas delivery harus selesai.')
             ->schema(fn (Order $record): array => $record->packages()->exists() ? [
                 Select::make('package_id')
                     ->label('Paket Siap Diambil')

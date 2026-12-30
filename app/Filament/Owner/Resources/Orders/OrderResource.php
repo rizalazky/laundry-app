@@ -2,6 +2,8 @@
 
 namespace App\Filament\Owner\Resources\Orders;
 
+use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Filament\App\Resources\Orders\RelationManagers\PaymentsRelationManager;
 use App\Filament\App\Resources\Orders\RelationManagers\TransferPaymentSubmissionsRelationManager;
 use App\Filament\App\Resources\Orders\Schemas\OrderInfolist;
@@ -123,6 +125,14 @@ class OrderResource extends Resource
                     ->badge()
                     ->formatStateUsing(fn ($state): string => $state?->label() ?? '—')
                     ->color(fn ($state): string => $state?->color() ?? 'gray'),
+                TextColumn::make('delivery_confirmation')
+                    ->label('Pengantaran')
+                    ->state(fn ($record): ?string => $record->isDeliveredAwaitingConfirmation()
+                        ? 'Diantar — menunggu konfirmasi'
+                        : null)
+                    ->badge()
+                    ->color('info')
+                    ->placeholder('—'),
                 TextColumn::make('payment_status')
                     ->label('Pembayaran')
                     ->badge()
@@ -158,11 +168,11 @@ class OrderResource extends Resource
                         ->all()),
                 SelectFilter::make('status')
                     ->label('Status')
-                    ->options(\App\Enums\OrderStatus::options())
+                    ->options(OrderStatus::options())
                     ->multiple(),
                 SelectFilter::make('payment_status')
                     ->label('Pembayaran')
-                    ->options(\App\Enums\PaymentStatus::options()),
+                    ->options(PaymentStatus::options()),
             ])
             ->recordActions([
                 ViewAction::make(),

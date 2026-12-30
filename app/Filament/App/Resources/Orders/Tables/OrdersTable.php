@@ -50,6 +50,15 @@ class OrdersTable
                     ->formatStateUsing(fn (OrderStatus $state): string => $state->label())
                     ->color(fn (OrderStatus $state): string => $state->color()),
 
+                TextColumn::make('delivery_confirmation')
+                    ->label('Pengantaran')
+                    ->state(fn (Order $record): ?string => $record->isDeliveredAwaitingConfirmation()
+                        ? 'Diantar — menunggu konfirmasi'
+                        : null)
+                    ->badge()
+                    ->color('info')
+                    ->placeholder('—'),
+
                 TextColumn::make('deadline_status')
                     ->label('Tenggat')
                     ->state(fn (Order $record): string => match (true) {

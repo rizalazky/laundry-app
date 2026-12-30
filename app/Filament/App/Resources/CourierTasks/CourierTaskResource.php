@@ -8,12 +8,15 @@ use App\Filament\App\Resources\CourierTasks\Pages\ListCourierTasks;
 use App\Models\CourierTask;
 use BackedEnum;
 use Filament\Actions\Action;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use UnitEnum;
 
@@ -123,6 +126,19 @@ class CourierTaskResource extends Resource
                     ->tooltip(fn (CourierTask $record): ?string => $record->notes)
                     ->placeholder('—'),
 
+                TextColumn::make('recipient_name')
+                    ->label('Penerima/Pemberi')
+                    ->placeholder('—'),
+
+                TextColumn::make('proof_photo_path')
+                    ->label('Foto Bukti')
+                    ->state(fn (CourierTask $record): ?string => $record->proof_photo_path !== null ? 'Lihat foto' : null)
+                    ->url(fn (CourierTask $record): ?string => $record->proof_photo_path !== null
+                        ? route('courier-tasks.proof.show', $record)
+                        : null)
+                    ->openUrlInNewTab()
+                    ->placeholder('—'),
+
                 TextColumn::make('scheduled_at')
                     ->label('Jadwal')
                     ->dateTime('d M Y H:i')
@@ -166,11 +182,30 @@ class CourierTaskResource extends Resource
                     ->label('Selesaikan')
                     ->icon('heroicon-o-check-circle')
                     ->color('success')
-                    ->requiresConfirmation()
+                    ->modalHeading('Selesaikan Tugas Kurir')
+                    ->modalDescription('Isi nama penerima/pemberi sebagai bukti serah terima. Foto bukti opsional, tapi sangat dianjurkan.')
+                    ->schema(fn (CourierTask $record): array => [
+                        TextInput::make('recipient_name')
+                            ->label($record->task_type->value === 'delivery' ? 'Nama Penerima' : 'Nama Pemberi')
+                            ->required()
+                            ->maxLength(100),
+                        FileUpload::make('proof_photo')
+                            ->label('Foto Bukti Serah Terima')
+                            ->helperText('Opsional, sangat dianjurkan. JPEG, PNG, atau WebP; maksimal 5 MB.')
+                            ->image()
+                            ->maxSize(5120)
+                            ->acceptedFileTypes(['image/jpeg', 'image/png', 'image/webp'])
+                            ->storeFiles(false),
+                    ])
                     ->visible(fn (CourierTask $record): bool => $record->status === CourierTaskStatus::InProgress
                         && (int) $record->courier_id === (int) Auth::id()
                         && Auth::user()?->hasPermissionTo('courier_tasks.update') === true)
-                    ->action(fn (CourierTask $record) => self::updateStatus($record, CourierTaskStatus::Completed)),
+                    ->action(fn (CourierTask $record, array $data) => self::updateStatus(
+                        $record,
+                        CourierTaskStatus::Completed,
+                        $data['recipient_name'] ?? null,
+                        $data['proof_photo'] ?? null,
+                    )),
 
                 Action::make('cancel')
                     ->label('Batalkan')
@@ -184,11 +219,11 @@ class CourierTaskResource extends Resource
             ]);
     }
 
-    private static function updateStatus(CourierTask $record, CourierTaskStatus $status): void
+    private static function updateStatus(CourierTask $record, CourierTaskStatus $status, ?string $recipientName = null, mixed $proofPhoto = null): void
     {
         try {
             app(UpdateCourierTaskStatus::class)
-                ->handle($record, $status, Auth::user());
+                ->handle($record, $status, Auth::user(), $recipientName, $proofPhoto instanceof UploadedFile ? $proofPhoto : null);
             Notification::make()->title('Status tugas kurir diperbarui.')->success()->send();
         } catch (\DomainException $exception) {
             Notification::make()->title('Gagal memperbarui tugas.')->body($exception->getMessage())->danger()->send();

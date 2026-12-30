@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\CourierTaskStatus;
+use App\Enums\CourierTaskType;
 use App\Enums\OrderSource;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
@@ -171,6 +173,37 @@ class Order extends Model
     public function courierTasks(): HasMany
     {
         return $this->hasMany(CourierTask::class);
+    }
+
+    /**
+     * Latest completed delivery task, when the parcel is with the customer
+     * but the cashier has not closed the order via handover yet. Derived
+     * state only: the order itself stays Ready until handover.
+     */
+    public function completedDeliveryTask(): ?CourierTask
+    {
+        if ($this->status !== OrderStatus::Ready) {
+            return null;
+        }
+
+        if ($this->relationLoaded('courierTasks')) {
+            return $this->courierTasks
+                ->filter(fn (CourierTask $task): bool => $task->task_type === CourierTaskType::Delivery
+                    && $task->status === CourierTaskStatus::Completed)
+                ->sortByDesc('completed_at')
+                ->first();
+        }
+
+        return $this->courierTasks()
+            ->where('task_type', CourierTaskType::Delivery->value)
+            ->where('status', CourierTaskStatus::Completed->value)
+            ->latest('completed_at')
+            ->first();
+    }
+
+    public function isDeliveredAwaitingConfirmation(): bool
+    {
+        return $this->completedDeliveryTask() !== null;
     }
 
     public function revokeTracking(): void
