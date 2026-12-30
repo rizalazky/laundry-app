@@ -11,6 +11,7 @@ use App\Models\StockMovement;
 use App\Models\StockTransfer;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Filament\Owner\Resources\StockTransfers\Pages\CreateStockTransfer;
 use App\Filament\Owner\Resources\StockTransfers\Pages\ListStockTransfers;
 use App\Models\Permission;
 use App\Models\RolePermission;
@@ -265,6 +266,38 @@ class StockTransferTest extends TestCase
             $this->assertStringContainsString('tidak mencukupi', $message);
             $this->assertStringContainsString('3', $message);
         }
+
+        $this->assertDatabaseCount('stock_transfers', 0);
+    }
+
+    public function test_create_page_shows_available_stock_error_on_items_field(): void
+    {
+        // UAT-064: the over-stock rejection must surface on the create form's
+        // items field, not fail silently with an unmapped error key.
+        [$tenant, $source, $destination, $owner, $item] = $this->context();
+        LocationStock::query()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $source->id,
+            'inventory_item_id' => $item->id,
+            'quantity' => '3.0000',
+        ]);
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel(Filament::getPanel('owner'));
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreateStockTransfer::class)
+            ->fillForm([
+                'transfer_type' => 'distribution',
+                'source_branch_id' => $source->id,
+                'destination_branch_id' => $destination->id,
+                'items' => [
+                    ['inventory_item_id' => $item->id, 'quantity' => '1010', 'unit_cost' => '0'],
+                ],
+            ])
+            ->call('create')
+            ->assertHasErrors(['data.items'])
+            ->assertSee('Stok Detergen di lokasi asal tidak mencukupi. Tersedia: 3.');
 
         $this->assertDatabaseCount('stock_transfers', 0);
     }
