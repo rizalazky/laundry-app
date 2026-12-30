@@ -105,6 +105,19 @@ class OrderWhatsAppReadyPickupTest extends TestCase
         $this->assertStringContainsString('Sisa tagihan : Rp 0', $message);
     }
 
+    public function test_whatsapp_message_says_paid_when_balance_is_zero_even_if_cached_status_is_stale(): void
+    {
+        // UAT-047: a settled order (balance Rp0) must never say "Belum lunas",
+        // even when the cached payment_status column lags behind paid_amount.
+        $order = $this->makeOrder(['paid_amount' => 24500, 'payment_status' => PaymentStatus::Partial]);
+
+        $message = rawurldecode(substr(strstr((string) OrderWhatsAppLink::readyForPickupUrl($order), '?text='), 6));
+
+        $this->assertStringContainsString('Sisa tagihan : Rp 0', $message);
+        $this->assertStringContainsString('Status: Lunas', $message);
+        $this->assertStringNotContainsString('Belum lunas', $message);
+    }
+
     public function test_ready_pickup_whatsapp_url_hidden_for_other_statuses_and_invalid_phone(): void
     {
         $this->assertNull(OrderWhatsAppLink::readyForPickupUrl(
