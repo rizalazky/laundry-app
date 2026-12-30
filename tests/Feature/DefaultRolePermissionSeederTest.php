@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\App\Pages\PointOfSale;
+use App\Filament\App\Resources\CourierTasks\CourierTaskResource;
 use App\Models\Branch;
 use App\Models\Permission;
 use App\Models\RolePermission;
@@ -101,5 +102,33 @@ class DefaultRolePermissionSeederTest extends TestCase
                 ->pluck('permission_id')
                 ->all(),
         );
+    }
+
+    public function test_courier_defaults_are_least_privilege_and_cashier_can_manage_courier_tasks(): void
+    {
+        $this->seed(PermissionSeeder::class);
+
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $courier = User::factory()->for($tenant)->withRole('courier')->create();
+        $courier->branches()->attach($branch);
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($branch);
+
+        foreach (['orders.create', 'orders.view', 'customers.manage', 'services.manage', 'expenses.create', 'cash_drawer_requests.create', 'courier_tasks.manage'] as $slug) {
+            $this->assertFalse($courier->hasPermissionTo($slug), $slug);
+        }
+
+        $this->assertTrue($courier->hasPermissionTo('courier_tasks.view'));
+        $this->assertTrue($courier->hasPermissionTo('courier_tasks.update'));
+        $this->assertTrue($courier->hasPermissionTo('attendance.view'));
+        $this->assertTrue($cashier->hasPermissionTo('courier_tasks.manage'));
+
+        $this->actingAs($courier);
+        $this->assertFalse(PointOfSale::canAccess());
+        $this->assertTrue(CourierTaskResource::canAccess());
+
+        $this->actingAs($cashier);
+        $this->assertTrue(CourierTaskResource::canAccess());
     }
 }
