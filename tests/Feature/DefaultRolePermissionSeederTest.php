@@ -51,6 +51,14 @@ class DefaultRolePermissionSeederTest extends TestCase
             'role' => 'courier',
             'permission_id' => Permission::query()->where('slug', 'courier_tasks.update')->value('id'),
         ]);
+
+        foreach (['staff.view', 'staff.manage'] as $slug) {
+            $this->assertDatabaseHas('role_permissions', [
+                'tenant_id' => $tenant->getKey(),
+                'role' => 'branch_manager',
+                'permission_id' => Permission::query()->where('slug', $slug)->value('id'),
+            ]);
+        }
     }
 
     public function test_seeder_backfills_existing_tenants_without_overwriting_customized_role_permissions(): void
