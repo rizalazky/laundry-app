@@ -38,6 +38,9 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
 
     protected $hidden = ['password', 'remember_token'];
 
+    /** @var array<int, string>|null Permission slugs for this user's role, loaded once per instance. */
+    private ?array $permissionSlugs = null;
+
     protected function casts(): array
     {
         return [
@@ -75,11 +78,16 @@ class User extends Authenticatable implements FilamentUser, HasDefaultTenant, Ha
             return false;
         }
 
-        return RolePermission::query()
+        // Navigation and page rendering check dozens of permissions per
+        // request; load the role's slugs once instead of querying per check.
+        $this->permissionSlugs ??= RolePermission::query()
             ->where('tenant_id', $this->tenant_id)
             ->where('role', $this->role)
-            ->whereHas('permission', fn ($query) => $query->where('slug', $permission))
-            ->exists();
+            ->join('permissions', 'permissions.id', '=', 'role_permissions.permission_id')
+            ->pluck('permissions.slug')
+            ->all();
+
+        return in_array($permission, $this->permissionSlugs, true);
     }
 
     public function canAccessPanel(Panel $panel): bool

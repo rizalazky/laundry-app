@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\RolePermissionService;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -169,6 +170,36 @@ class RolePermissionServiceTest extends TestCase
 
         $this->assertTrue($user->hasPermissionTo('orders.view'));
         $this->assertFalse($user->hasPermissionTo('orders.cancel'));
+    }
+
+    public function test_repeated_permission_checks_only_query_once_per_user_instance(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $user = User::factory()->for($tenant)->withRole('cashier')->create();
+
+        foreach (['orders.view', 'courier_tasks.view'] as $slug) {
+            $permission = Permission::query()->firstOrCreate(['slug' => $slug], ['name' => $slug, 'group' => 'Operasional']);
+            RolePermission::query()->firstOrCreate([
+                'tenant_id' => $tenant->id,
+                'role' => 'cashier',
+                'permission_id' => $permission->id,
+            ]);
+        }
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+
+        $this->assertTrue($user->hasPermissionTo('orders.view'));
+        $this->assertTrue($user->hasPermissionTo('courier_tasks.view'));
+        $this->assertFalse($user->hasPermissionTo('orders.cancel'));
+
+        $permissionQueries = collect(DB::getQueryLog())
+            ->filter(fn (array $query): bool => str_contains($query['query'], 'role_permissions'))
+            ->count();
+
+        DB::disableQueryLog();
+
+        $this->assertSame(1, $permissionQueries);
     }
 
     public function test_inactive_users_never_have_permissions(): void
