@@ -37,7 +37,7 @@ class RolePermissionServiceTest extends TestCase
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
         $this->actingAs($owner);
 
-        $service = new RolePermissionService();
+        $service = new RolePermissionService;
 
         $service->sync($tenant, 'cashier', [$viewOrders->id, $createOrders->id]);
         $service->sync($tenant, 'cashier', [$viewOrders->id]);
@@ -58,7 +58,7 @@ class RolePermissionServiceTest extends TestCase
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
         $this->actingAs($owner);
 
-        $service = new RolePermissionService();
+        $service = new RolePermissionService;
         $service->sync($tenant, 'cashier', [$permission->id]);
 
         try {
@@ -77,7 +77,7 @@ class RolePermissionServiceTest extends TestCase
     {
         $tenant = Tenant::factory()->create();
         RolePermission::withoutGlobalScopes()->where('tenant_id', $tenant->id)->delete();
-        $service = new RolePermissionService();
+        $service = new RolePermissionService;
 
         try {
             $service->sync($tenant, 'cashier', []);
@@ -133,15 +133,11 @@ class RolePermissionServiceTest extends TestCase
     public function test_courier_is_a_configurable_role(): void
     {
         $tenant = Tenant::factory()->create();
-        $permission = Permission::query()->create([
-            'name' => 'Lihat Tugas Kurir',
-            'slug' => 'courier_tasks.view',
-            'group' => 'Operasional',
-        ]);
+        $permission = Permission::query()->firstOrCreate(['slug' => 'courier_tasks.view'], ['name' => 'Lihat Tugas Kurir', 'group' => 'Operasional']);
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
         $this->actingAs($owner);
 
-        $service = new RolePermissionService();
+        $service = new RolePermissionService;
         $service->sync($tenant, 'courier', [$permission->id]);
 
         $this->assertSame([$permission->id], $service->permissionIdsFor($tenant, 'courier'));

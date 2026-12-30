@@ -50,11 +50,7 @@ class CourierTaskContactDetailsTest extends TestCase
             'status' => CourierTaskStatus::Assigned,
         ]);
 
-        $permission = Permission::query()->create([
-            'name' => 'Lihat Tugas Kurir',
-            'slug' => 'courier_tasks.view',
-            'group' => 'Operasional',
-        ]);
+        $permission = Permission::query()->firstOrCreate(['slug' => 'courier_tasks.view'], ['name' => 'Lihat Tugas Kurir', 'group' => 'Operasional']);
         RolePermission::query()->create([
             'tenant_id' => $tenant->id,
             'role' => 'tenant_owner',

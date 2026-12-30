@@ -16,13 +16,21 @@ use UnitEnum;
 class AttendanceResource extends Resource
 {
     protected static ?string $model = Attendance::class;
+
     protected static bool $isScopedToTenant = false;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-clock';
+
     protected static string|UnitEnum|null $navigationGroup = 'Karyawan & SDM';
+
     protected static ?int $navigationSort = 20;
+
     protected static ?string $recordTitleAttribute = 'id';
+
     protected static ?string $navigationLabel = 'Presensi';
+
     protected static ?string $modelLabel = 'Presensi';
+
     protected static ?string $pluralModelLabel = 'Presensi';
 
     public static function canAccess(): bool
@@ -33,11 +41,19 @@ class AttendanceResource extends Resource
             return false;
         }
 
-        if (in_array($user->role, ['tenant_owner', 'branch_manager'], true)) {
-            return $user->hasPermissionTo('staff.view');
+        if ($user->role === 'tenant_owner') {
+            return true;
         }
 
-        return in_array($user->role, ['cashier', 'operator'], true);
+        if ($user->role === 'branch_manager') {
+            return $user->hasPermissionTo('staff.view')
+                || $user->hasPermissionTo('attendance.view');
+        }
+
+        // Staff access is governed by the permission matrix so owners can
+        // revoke attendance access per role.
+        return in_array($user->role, ['cashier', 'operator', 'courier'], true)
+            && $user->hasPermissionTo('attendance.view');
     }
 
     public static function getEloquentQuery(): Builder

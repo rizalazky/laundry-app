@@ -55,6 +55,9 @@ class DefaultRolePermissionService
             'promotions.view',
             'loyalty.view',
             'services.view',
+            'courier_tasks.view',
+            'courier_tasks.manage',
+            'attendance.view',
             'cash_drawer_requests.create',
             'expenses.create',
             'cash_settlements.request',
@@ -65,11 +68,13 @@ class DefaultRolePermissionService
             'services.view',
             'workshop.queue.view',
             'workshop.queue.update',
+            'attendance.view',
         ],
         'courier' => [
             'dashboard.view',
             'courier_tasks.view',
             'courier_tasks.update',
+            'attendance.view',
         ],
     ];
 

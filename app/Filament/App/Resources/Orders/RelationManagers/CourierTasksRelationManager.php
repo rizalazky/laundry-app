@@ -6,6 +6,7 @@ use App\Enums\CourierTaskStatus;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class CourierTasksRelationManager extends RelationManager
 {
@@ -21,6 +22,9 @@ class CourierTasksRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('courier'))
+            ->emptyStateHeading('Belum ada tugas kurir')
+            ->emptyStateDescription('Gunakan menu Produksi & Kurir untuk menugaskan kurir antar atau jemput.')
             ->recordTitleAttribute('task_type')
             ->defaultSort('created_at', 'desc')
             ->columns([
@@ -42,6 +46,17 @@ class CourierTasksRelationManager extends RelationManager
                     ->badge()
                     ->color(fn (CourierTaskStatus $state): string => $state->color())
                     ->formatStateUsing(fn (CourierTaskStatus $state): string => $state->label()),
+
+                TextColumn::make('notes')
+                    ->label('Catatan')
+                    ->limit(50)
+                    ->tooltip(fn ($record): ?string => $record->notes)
+                    ->placeholder('—'),
+
+                TextColumn::make('scheduled_at')
+                    ->label('Jadwal')
+                    ->dateTime('d M Y H:i')
+                    ->placeholder('—'),
 
                 TextColumn::make('started_at')
                     ->label('Mulai')

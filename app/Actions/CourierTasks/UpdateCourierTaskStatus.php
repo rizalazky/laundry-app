@@ -47,6 +47,7 @@ class UpdateCourierTaskStatus
             $isAssignedCourier = $actor->role === 'courier'
                 && (int) $locked->courier_id === (int) $actor->getKey();
             $isManager = in_array($actor->role, ['tenant_owner', 'branch_manager'], true);
+            $canManage = $isManager || $actor->role === 'cashier';
 
             if ($isAssignedCourier) {
                 $hasCurrentBranchAccess = $locked->order()
@@ -61,7 +62,7 @@ class UpdateCourierTaskStatus
                 }
             }
 
-            if (! $isAssignedCourier && ! $isManager) {
+            if (! $isAssignedCourier && ! $isManager && ! ($canManage && $to === CourierTaskStatus::Cancelled)) {
                 throw new DomainException('Hanya kurir yang ditugaskan atau pengelola cabang yang dapat memperbarui tugas ini.');
             }
 
@@ -69,7 +70,7 @@ class UpdateCourierTaskStatus
                 throw new DomainException('Hanya kurir yang ditugaskan yang dapat memulai atau menyelesaikan tugas ini.');
             }
 
-            if ($isManager && ! $isAssignedCourier && $actor->role !== 'tenant_owner') {
+            if ($canManage && ! $isAssignedCourier && $actor->role !== 'tenant_owner') {
                 $hasBranchAccess = $actor->branches()
                     ->whereKey($locked->order()->value('branch_id'))
                     ->where('branches.tenant_id', $locked->tenant_id)
@@ -98,7 +99,7 @@ class UpdateCourierTaskStatus
             }
 
             if ($to === CourierTaskStatus::Cancelled) {
-                if (! $isManager || in_array($locked->status, [CourierTaskStatus::Completed, CourierTaskStatus::Cancelled], true)) {
+                if (! $canManage || in_array($locked->status, [CourierTaskStatus::Completed, CourierTaskStatus::Cancelled], true)) {
                     throw new DomainException('Tugas ini tidak dapat dibatalkan.');
                 }
             }

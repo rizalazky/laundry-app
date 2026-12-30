@@ -20,6 +20,8 @@ class CourierTask extends Model
         'created_by',
         'task_type',
         'address',
+        'scheduled_at',
+        'notes',
         'status',
         'started_at',
         'completed_at',
@@ -30,6 +32,7 @@ class CourierTask extends Model
         return [
             'task_type' => CourierTaskType::class,
             'status' => CourierTaskStatus::class,
+            'scheduled_at' => 'datetime',
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
         ];

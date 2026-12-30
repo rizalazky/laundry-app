@@ -2,17 +2,26 @@
 
 namespace Tests\Feature;
 
+use App\Enums\CourierTaskStatus;
+use App\Enums\CourierTaskType;
+use App\Enums\OrderStatus;
 use App\Filament\App\Pages\BranchManagerDashboard;
 use App\Filament\App\Pages\CashierDashboard;
 use App\Filament\App\Pages\CourierDashboard;
 use App\Filament\App\Pages\Dashboard;
 use App\Filament\App\Pages\ProductionDashboard;
+use App\Filament\App\Resources\Attendances\AttendanceResource;
 use App\Filament\App\Widgets\CashierDashboardOverview;
 use App\Filament\App\Widgets\CompanyFinancialSummary;
 use App\Filament\App\Widgets\RecentOrderActivity;
 use App\Filament\App\Widgets\StaffDashboardOverview;
 use App\Filament\App\Widgets\TodayAttendanceSummary;
 use App\Models\Branch;
+use App\Models\CourierTask;
+use App\Models\Customer;
+use App\Models\InventoryItem;
+use App\Models\LocationStock;
+use App\Models\Order;
 use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Tenant;
@@ -81,7 +90,6 @@ class DashboardPermissionTest extends TestCase
         $this->assertTrue(Dashboard::canAccess());
     }
 
-
     public function test_dashboard_access_is_denied_after_authenticated_user_is_deactivated(): void
     {
         $tenant = Tenant::factory()->create();
@@ -94,7 +102,6 @@ class DashboardPermissionTest extends TestCase
 
         $this->assertFalse(Dashboard::canAccess());
     }
-
 
     public function test_dashboard_widgets_reject_a_stale_actor_after_deactivation(): void
     {
@@ -110,7 +117,6 @@ class DashboardPermissionTest extends TestCase
         $this->assertFalse(TodayAttendanceSummary::canView());
     }
 
-
     private function grantPermission(Tenant $tenant, string $role, string $slug): void
     {
         $permission = Permission::query()->firstOrCreate(
@@ -124,6 +130,7 @@ class DashboardPermissionTest extends TestCase
             'permission_id' => $permission->id,
         ]);
     }
+
     public function test_staff_dashboard_does_not_render_owner_financial_or_company_widgets(): void
     {
         $tenant = Tenant::factory()->create();
@@ -137,7 +144,6 @@ class DashboardPermissionTest extends TestCase
         $this->assertFalse(TodayAttendanceSummary::canView());
     }
 
-
     public function test_cashier_dashboard_widget_is_exclusive_to_cashier_role(): void
     {
         $tenant = Tenant::factory()->create();
@@ -149,5 +155,195 @@ class DashboardPermissionTest extends TestCase
 
         $this->actingAs($manager);
         $this->assertFalse(CashierDashboardOverview::canView());
+    }
+
+    public function test_courier_and_manager_dashboards_show_real_stats_instead_of_a_blank_panel(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+        $order = Order::factory()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'customer_id' => $customer->id,
+        ]);
+        $courier = User::factory()->for($tenant)->withRole('courier')->create();
+        $courier->branches()->attach($branch);
+        $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($branch);
+
+        CourierTask::query()->create([
+            'tenant_id' => $tenant->id,
+            'order_id' => $order->id,
+            'courier_id' => $courier->id,
+            'created_by' => $manager->id,
+            'task_type' => CourierTaskType::Pickup,
+            'address' => 'Jl. Mawar No. 10',
+            'status' => CourierTaskStatus::Assigned,
+        ]);
+
+        $stats = function (User $user): array {
+            $this->actingAs($user);
+            $widget = new StaffDashboardOverview;
+            $method = new \ReflectionMethod($widget, 'getStats');
+
+            return collect($method->invoke($widget))
+                ->map(fn ($stat): string => $stat->getLabel().'='.$stat->getValue())
+                ->all();
+        };
+
+        $this->assertContains('Tugas Aktif=1', $stats($courier));
+        $this->assertContains('Selesai Hari Ini=0', $stats($courier));
+        $this->assertContains('Order Hari Ini=1', $stats($manager));
+        $this->assertContains('Siap Diambil=0', $stats($manager));
+    }
+
+    public function test_courier_can_access_attendance_from_dashboard_shortcut(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $courier = User::factory()->for($tenant)->withRole('courier')->create();
+        $this->grantPermission($tenant, 'courier', 'attendance.view');
+
+        $this->actingAs($courier);
+
+        $this->assertTrue(AttendanceResource::canAccess());
+    }
+
+    public function test_staff_loses_attendance_access_when_attendance_view_is_revoked(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $courier = User::factory()->for($tenant)->withRole('courier')->create();
+        $this->grantPermission($tenant, 'courier', 'attendance.view');
+
+        $this->actingAs($courier);
+        $this->assertTrue(AttendanceResource::canAccess());
+
+        RolePermission::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('role', 'courier')
+            ->whereHas('permission', fn ($query) => $query->where('slug', 'attendance.view'))
+            ->delete();
+
+        $this->assertFalse(AttendanceResource::canAccess());
+    }
+
+    public function test_owner_and_manager_keep_attendance_access(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
+        $this->grantPermission($tenant, 'branch_manager', 'staff.view');
+
+        $this->actingAs($owner);
+        $this->assertTrue(AttendanceResource::canAccess());
+
+        $this->actingAs($manager);
+        $this->assertTrue(AttendanceResource::canAccess());
+    }
+
+    public function test_courier_dashboard_only_counts_tasks_in_accessible_branches(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $otherBranch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+        $order = Order::factory()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $otherBranch->id,
+            'customer_id' => $customer->id,
+        ]);
+        $courier = User::factory()->for($tenant)->withRole('courier')->create();
+        $courier->branches()->attach($branch);
+
+        CourierTask::query()->create([
+            'tenant_id' => $tenant->id,
+            'order_id' => $order->id,
+            'courier_id' => $courier->id,
+            'created_by' => $courier->id,
+            'task_type' => CourierTaskType::Pickup,
+            'address' => 'Jl. Mawar No. 10',
+            'status' => CourierTaskStatus::Assigned,
+        ]);
+
+        $this->actingAs($courier);
+        $widget = new StaffDashboardOverview;
+        $method = new \ReflectionMethod($widget, 'getStats');
+        $stats = collect($method->invoke($widget))
+            ->map(fn ($stat): string => $stat->getLabel().'='.$stat->getValue())
+            ->all();
+
+        $this->assertContains('Tugas Aktif=0', $stats);
+        $this->assertContains('Tugas Berikutnya=—', $stats);
+    }
+
+    public function test_manager_low_stock_only_counts_accessible_branches(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $otherBranch = Branch::factory()->for($tenant)->create();
+        $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($branch);
+
+        $item = InventoryItem::query()->create([
+            'tenant_id' => $tenant->id,
+            'sku' => 'DET-001',
+            'name' => 'Detergen',
+            'unit' => 'Kilogram',
+            'item_category' => 'raw_material',
+            'min_stock' => 5,
+        ]);
+        // Plenty of stock, but only in a branch the manager cannot access.
+        LocationStock::query()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $otherBranch->id,
+            'inventory_item_id' => $item->id,
+            'quantity' => 100,
+        ]);
+
+        $this->actingAs($manager);
+        $widget = new StaffDashboardOverview;
+        $method = new \ReflectionMethod($widget, 'getStats');
+        $stats = collect($method->invoke($widget))
+            ->map(fn ($stat): string => $stat->getLabel().'='.$stat->getValue())
+            ->all();
+
+        $this->assertContains('Stok Rendah=1', $stats);
+    }
+
+    public function test_manager_receivables_include_completed_orders_that_are_not_paid_off(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+        $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($branch);
+
+        // Handed over (completed) but only partly paid: still a receivable.
+        Order::factory()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'customer_id' => $customer->id,
+            'status' => OrderStatus::Completed,
+            'total' => 50000,
+            'paid_amount' => 20000,
+        ]);
+        // Cancelled orders never count, even when unpaid.
+        Order::factory()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'customer_id' => $customer->id,
+            'status' => OrderStatus::Cancelled,
+            'total' => 70000,
+            'paid_amount' => 0,
+        ]);
+
+        $this->actingAs($manager);
+        $widget = new StaffDashboardOverview;
+        $method = new \ReflectionMethod($widget, 'getStats');
+        $stats = collect($method->invoke($widget))
+            ->map(fn ($stat): string => $stat->getLabel().'='.$stat->getValue())
+            ->all();
+
+        $this->assertContains('Piutang=30.000', $stats);
     }
 }

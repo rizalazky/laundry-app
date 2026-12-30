@@ -34,6 +34,7 @@ use Brick\Math\BigDecimal;
 use DomainException;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
+use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
@@ -45,6 +46,7 @@ use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -243,7 +245,7 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function assignCourierTaskAction(): Action
+    protected function assignCourierTaskAction(): Action
     {
         return Action::make('assignCourierTask')
             ->label('Tugaskan Kurir')
@@ -284,6 +286,14 @@ class ViewOrder extends ViewRecord
                     ->rows(3)
                     ->required()
                     ->maxLength(2000),
+                DateTimePicker::make('scheduled_at')
+                    ->label('Jadwal Antar / Jemput')
+                    ->seconds(false)
+                    ->native(false),
+                Textarea::make('notes')
+                    ->label('Catatan untuk Kurir')
+                    ->rows(2)
+                    ->maxLength(1000),
             ])
             ->action(function (array $data, Order $record): void {
                 try {
@@ -293,6 +303,10 @@ class ViewOrder extends ViewRecord
                         address: $data['address'],
                         courierId: (int) $data['courier_id'],
                         user: Auth::user(),
+                        scheduledAt: filled($data['scheduled_at'] ?? null)
+                            ? Carbon::parse($data['scheduled_at'])
+                            : null,
+                        notes: $data['notes'] ?? null,
                     );
 
                     Notification::make()->title('Tugas kurir berhasil dibuat.')->success()->send();
