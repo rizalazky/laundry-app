@@ -567,6 +567,8 @@ class PointOfSale extends Page implements HasForms
                 'gatewayPaymentAmount' => $this->paymentChannel === 'gateway'
                     ? ['required', 'numeric', 'gt:0', 'decimal:0,2']
                     : ['nullable'],
+            ], [
+                'paymentLines.*.amount.gt' => 'Nominal pembayaran harus lebih dari Rp 0.',
             ]);
 
             if ($this->paymentChannel === 'gateway' && $this->paymentLines !== []) {
@@ -621,9 +623,9 @@ class PointOfSale extends Page implements HasForms
                     throw ValidationException::withMessages(['paymentMode' => 'Pembayaran sebagian dinonaktifkan.']);
                 }
 
-                if ($paymentTotal->isLessThanOrEqualTo(0) || ! $paymentTotal->isLessThan($grandTotal)) {
+                if ($paymentTotal->isLessThanOrEqualTo(0) || $paymentTotal->isGreaterThan($grandTotal)) {
                     throw ValidationException::withMessages([
-                        'paymentLines' => 'Nominal DP harus lebih dari Rp 0 dan kurang dari total tagihan.',
+                        'paymentLines' => 'Nominal DP harus lebih dari Rp 0 dan tidak boleh melebihi total tagihan.',
                     ]);
                 }
             }
@@ -1302,6 +1304,8 @@ class PointOfSale extends Page implements HasForms
 
             $this->validate([
                 'paymentLineEditorData.amount' => ['required', 'numeric', 'gt:0', 'decimal:0,0'],
+            ], [
+                'paymentLineEditorData.amount.gt' => 'Nominal pembayaran harus lebih dari Rp 0.',
             ]);
             $this->gatewayPaymentAmount = (string) $this->paymentLineEditorData['amount'];
             $this->paymentLineEditorOpen = false;
@@ -1318,6 +1322,8 @@ class PointOfSale extends Page implements HasForms
             'paymentLineEditorData.reference' => ['nullable', 'string', 'max:255'],
             'paymentLineEditorData.notes' => ['nullable', 'string', 'max:500'],
             'paymentLineProof' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ], [
+            'paymentLineEditorData.amount.gt' => 'Nominal pembayaran harus lebih dari Rp 0.',
         ]);
 
         $method = $this->resolvePaymentMethod($this->paymentLineEditorData['method']);
@@ -1608,6 +1614,8 @@ class PointOfSale extends Page implements HasForms
             'gatewayPaymentAmount' => $this->paymentChannel === 'gateway'
                 ? ['required', 'numeric', 'gt:0', 'decimal:0,2']
                 : ['nullable'],
+        ], [
+            'paymentLines.*.amount.gt' => 'Nominal pembayaran harus lebih dari Rp 0.',
         ]);
 
         $branch = $this->currentBranch();
@@ -1666,9 +1674,9 @@ class PointOfSale extends Page implements HasForms
                 throw ValidationException::withMessages(['paymentMode' => 'Pembayaran sebagian dinonaktifkan.']);
             }
 
-            if ($paymentTotal->isLessThanOrEqualTo(0) || ! $paymentTotal->isLessThan($total)) {
+            if ($paymentTotal->isLessThanOrEqualTo(0) || $paymentTotal->isGreaterThan($total)) {
                 throw ValidationException::withMessages([
-                    'paymentLines' => 'Nominal DP harus lebih dari Rp 0 dan kurang dari total tagihan.',
+                    'paymentLines' => 'Nominal DP harus lebih dari Rp 0 dan tidak boleh melebihi total tagihan.',
                 ]);
             }
         }
