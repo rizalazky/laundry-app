@@ -3,12 +3,13 @@
 use App\Http\Controllers\Auth\EmailVerificationController;
 use App\Http\Controllers\Auth\RegisterOwnerController;
 use App\Http\Controllers\Auth\UnifiedTenantLoginController;
+use App\Http\Controllers\CourierTaskProofController;
 use App\Http\Controllers\CustomerOrderTrackingController;
 use App\Http\Controllers\CustomerOrderTrackingQrisController;
-use App\Http\Controllers\StartCustomerOrderTrackingQrisController;
 use App\Http\Controllers\OrderItemPhotoController;
-use App\Http\Controllers\OrderReceiptController;
 use App\Http\Controllers\OrderPackageLabelController;
+use App\Http\Controllers\OrderReceiptController;
+use App\Http\Controllers\StartCustomerOrderTrackingQrisController;
 use App\Http\Controllers\TenantQrisCodeController;
 use App\Http\Controllers\TransferPaymentProofController;
 use App\Models\Plan;
@@ -84,6 +85,9 @@ Route::middleware('auth')->group(function (): void {
 
     Route::delete('/order-item-photos/{photo}', [OrderItemPhotoController::class, 'destroy'])
         ->name('orders.item-photos.destroy');
+
+    Route::get('/courier-tasks/{task}/proof', [CourierTaskProofController::class, 'show'])
+        ->name('courier-tasks.proof.show');
 });
 
 Route::get('/owner/transfer-payment-submissions/{submission}/proof', TransferPaymentProofController::class)

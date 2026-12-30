@@ -128,7 +128,7 @@ class CourierTaskTest extends TestCase
         $this->assertSame(CourierTaskStatus::InProgress, $started->status);
         $this->assertNotNull($started->started_at);
 
-        $completed = app(UpdateCourierTaskStatus::class)->handle($started, CourierTaskStatus::Completed, $courier);
+        $completed = app(UpdateCourierTaskStatus::class)->handle($started, CourierTaskStatus::Completed, $courier, 'Penerima Tes');
         $this->assertSame(CourierTaskStatus::Completed, $completed->status);
         $this->assertNotNull($completed->completed_at);
     }

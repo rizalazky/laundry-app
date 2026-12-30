@@ -8,7 +8,6 @@ use App\Actions\Orders\ChangeOrderItemsStatus;
 use App\Enums\CourierTaskStatus;
 use App\Enums\CourierTaskType;
 use App\Enums\OrderStatus;
-use App\Models\TenantPaymentMethod;
 use App\Filament\App\Pages\PointOfSale;
 use App\Filament\App\Pages\WorkshopOperator;
 use App\Models\Branch;
@@ -20,6 +19,7 @@ use App\Models\ProductionLog;
 use App\Models\RolePermission;
 use App\Models\Service;
 use App\Models\Tenant;
+use App\Models\TenantPaymentMethod;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -107,6 +107,7 @@ class OrderLifecycleIntegrationTest extends TestCase
             $pickup->fresh(),
             CourierTaskStatus::Completed,
             $courier,
+            'Pelanggan Tes',
         );
 
         $this->assertSame(CourierTaskStatus::Completed, $pickup->status);
@@ -156,6 +157,7 @@ class OrderLifecycleIntegrationTest extends TestCase
             $delivery->fresh(),
             CourierTaskStatus::Completed,
             $courier,
+            'Pelanggan Tes',
         );
 
         $this->assertSame(CourierTaskStatus::Completed, $delivery->status);

@@ -7,13 +7,17 @@ use App\Models\CourierTask;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\EntitlementService;
+use App\Services\OrderItemPhotoProcessor;
 use DomainException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class UpdateCourierTaskStatus
 {
-    public function handle(CourierTask $task, CourierTaskStatus $to, User $user): CourierTask
+    public function handle(CourierTask $task, CourierTaskStatus $to, User $user, ?string $recipientName = null, ?UploadedFile $proofPhoto = null): CourierTask
     {
         if (Auth::hasUser() && (int) Auth::id() !== (int) $user->getKey()) {
             throw new DomainException('Anda tidak memiliki akses ke tugas kurir ini.');
@@ -33,7 +37,7 @@ class UpdateCourierTaskStatus
 
         app(EntitlementService::class)->assertCanWrite($tenant);
 
-        return DB::transaction(function () use ($task, $to, $actor): CourierTask {
+        return DB::transaction(function () use ($task, $to, $actor, $recipientName, $proofPhoto): CourierTask {
             $locked = CourierTask::query()->withoutGlobalScope('tenant')
                 ->where('tenant_id', $actor->tenant_id)
                 ->whereKey($task->getKey())
@@ -108,11 +112,53 @@ class UpdateCourierTaskStatus
                 throw new DomainException('Perubahan status tugas tidak valid.');
             }
 
+            $recipient = $recipientName !== null ? trim($recipientName) : null;
+
+            if ($to === CourierTaskStatus::Completed && ($recipient === null || $recipient === '')) {
+                throw new DomainException($locked->task_type->value === 'delivery'
+                    ? 'Nama penerima wajib diisi saat menyelesaikan tugas delivery.'
+                    : 'Nama pemberi wajib diisi saat menyelesaikan tugas pickup.');
+            }
+
+            $proofPhotoPath = $locked->proof_photo_path;
+            $proofThumbnailPath = $locked->proof_thumbnail_path;
+            $storedPaths = [];
+
+            if ($to === CourierTaskStatus::Completed && $proofPhoto !== null) {
+                $processed = app(OrderItemPhotoProcessor::class)->process($proofPhoto);
+                $directory = "courier-proofs/{$locked->tenant_id}/{$locked->getKey()}";
+                $filename = Str::uuid()->toString();
+                $proofPhotoPath = "{$directory}/{$filename}.webp";
+                $proofThumbnailPath = "{$directory}/{$filename}.thumb.webp";
+                $disk = Storage::disk('local');
+
+                try {
+                    if (! $disk->put($proofPhotoPath, $processed['image'], 'private')) {
+                        throw new DomainException('Foto bukti gagal disimpan. Silakan coba kembali.');
+                    }
+                    $storedPaths[] = $proofPhotoPath;
+
+                    if (! $disk->put($proofThumbnailPath, $processed['thumbnail'], 'private')) {
+                        throw new DomainException('Thumbnail foto bukti gagal disimpan. Silakan coba kembali.');
+                    }
+                    $storedPaths[] = $proofThumbnailPath;
+                } catch (\Throwable $exception) {
+                    if ($storedPaths !== []) {
+                        $disk->delete($storedPaths);
+                    }
+
+                    throw $exception;
+                }
+            }
+
             $now = now();
             $locked->forceFill([
                 'status' => $to,
                 'started_at' => $to === CourierTaskStatus::InProgress ? $now : $locked->started_at,
                 'completed_at' => $to === CourierTaskStatus::Completed ? $now : null,
+                'recipient_name' => $to === CourierTaskStatus::Completed ? $recipient : $locked->recipient_name,
+                'proof_photo_path' => $proofPhotoPath,
+                'proof_thumbnail_path' => $proofThumbnailPath,
             ])->save();
 
             return $locked->refresh();
