@@ -53,10 +53,17 @@
                         @enderror
                     </div>
 
-                    <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
-                        <x-filament::input.checkbox name="remember" value="1" />
-                        Ingat saya
-                    </label>
+                    <div class="flex items-center justify-between gap-4">
+                        <label class="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                            <x-filament::input.checkbox name="remember" value="1" />
+                            Ingat saya
+                        </label>
+
+                        <a href="{{ route('filament.app.auth.password-reset.request') }}"
+                            class="text-sm font-medium text-primary-600 hover:text-primary-500 dark:text-primary-400 dark:hover:text-primary-300">
+                            Lupa kata sandi?
+                        </a>
+                    </div>
 
                     <x-filament::button type="submit" class="w-full">
                         Masuk
