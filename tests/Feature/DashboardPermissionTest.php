@@ -4,11 +4,13 @@ namespace Tests\Feature;
 
 use App\Enums\CourierTaskStatus;
 use App\Enums\CourierTaskType;
+use App\Enums\OrderStatus;
 use App\Filament\App\Pages\BranchManagerDashboard;
 use App\Filament\App\Pages\CashierDashboard;
 use App\Filament\App\Pages\CourierDashboard;
 use App\Filament\App\Pages\Dashboard;
 use App\Filament\App\Pages\ProductionDashboard;
+use App\Filament\App\Resources\Attendances\AttendanceResource;
 use App\Filament\App\Widgets\CashierDashboardOverview;
 use App\Filament\App\Widgets\CompanyFinancialSummary;
 use App\Filament\App\Widgets\RecentOrderActivity;
@@ -16,7 +18,6 @@ use App\Filament\App\Widgets\StaffDashboardOverview;
 use App\Filament\App\Widgets\TodayAttendanceSummary;
 use App\Models\Branch;
 use App\Models\CourierTask;
-use App\Filament\App\Resources\Attendances\AttendanceResource;
 use App\Models\Customer;
 use App\Models\InventoryItem;
 use App\Models\LocationStock;
@@ -274,5 +275,42 @@ class DashboardPermissionTest extends TestCase
             ->all();
 
         $this->assertContains('Stok Rendah=1', $stats);
+    }
+
+    public function test_manager_receivables_include_completed_orders_that_are_not_paid_off(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+        $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($branch);
+
+        // Handed over (completed) but only partly paid: still a receivable.
+        Order::factory()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'customer_id' => $customer->id,
+            'status' => OrderStatus::Completed,
+            'total' => 50000,
+            'paid_amount' => 20000,
+        ]);
+        // Cancelled orders never count, even when unpaid.
+        Order::factory()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'customer_id' => $customer->id,
+            'status' => OrderStatus::Cancelled,
+            'total' => 70000,
+            'paid_amount' => 0,
+        ]);
+
+        $this->actingAs($manager);
+        $widget = new StaffDashboardOverview;
+        $method = new \ReflectionMethod($widget, 'getStats');
+        $stats = collect($method->invoke($widget))
+            ->map(fn ($stat): string => $stat->getLabel().'='.$stat->getValue())
+            ->all();
+
+        $this->assertContains('Piutang=30.000', $stats);
     }
 }

@@ -119,8 +119,12 @@ class StaffDashboardOverview extends StatsOverviewWidget
 
         $ordersToday = (clone $orders)->whereDate('created_at', today())->count();
         $ready = (clone $orders)->where('status', OrderStatus::Ready->value)->count();
+        // Match GetDashboardFinancialSummary: handover does not require full
+        // payment, so completed orders can still carry a receivable. Only
+        // cancelled orders are excluded, and only unpaid balances count.
         $receivables = (clone $orders)
-            ->whereNotIn('status', [OrderStatus::Completed->value, OrderStatus::Cancelled->value])
+            ->where('status', '!=', OrderStatus::Cancelled->value)
+            ->whereColumn('paid_amount', '<', 'total')
             ->selectRaw('COALESCE(SUM(total - paid_amount), 0) as balance')
             ->value('balance');
         $branchPlaceholders = $branchIds->isEmpty()
@@ -143,7 +147,7 @@ class StaffDashboardOverview extends StatsOverviewWidget
                 ->description('Order menunggu diambil pelanggan.')
                 ->icon('heroicon-o-shopping-bag'),
             Stat::make('Piutang', MoneyFormatter::format((string) $receivables))
-                ->description('Sisa tagihan order yang belum selesai.')
+                ->description('Sisa tagihan order yang belum lunas.')
                 ->icon('heroicon-o-banknotes'),
             Stat::make('Stok Rendah', (string) $lowStock)
                 ->description($lowStock === 0 ? 'Tidak ada item di bawah stok minimum.' : 'Item di bawah atau sama dengan stok minimum.')
