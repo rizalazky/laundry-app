@@ -1008,7 +1008,7 @@ class PointOfSaleTest extends TestCase
         $this->assertSame(0, Payment::query()->count());
     }
 
-    public function test_partial_settlement_must_be_greater_than_zero_and_less_than_total(): void
+    public function test_partial_payment_equal_to_total_counts_as_paid_in_full(): void
     {
         $this->actAsCashier();
 
@@ -1020,7 +1020,64 @@ class PointOfSaleTest extends TestCase
                 ['amount' => '7000', 'method' => (string) $this->paymentMethod('cash')->getKey(), 'reference' => ''],
             ])
             ->call('createOrder')
-            ->assertHasErrors(['paymentLines']);
+            ->assertHasNoErrors();
+
+        $order = Order::query()->sole();
+        $this->assertSame('7000.00', $order->paid_amount);
+        $this->assertSame('paid', $order->payment_status->value);
+        $this->assertSame('0.00', $order->balanceDue());
+    }
+
+    public function test_partial_payment_below_total_stays_partial(): void
+    {
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->set('paymentMode', 'partial')
+            ->set('paymentLines', [
+                ['amount' => '3000', 'method' => (string) $this->paymentMethod('cash')->getKey(), 'reference' => ''],
+            ])
+            ->call('createOrder')
+            ->assertHasNoErrors();
+
+        $order = Order::query()->sole();
+        $this->assertSame('3000.00', $order->paid_amount);
+        $this->assertSame('partial', $order->payment_status->value);
+        $this->assertSame('4000.00', $order->balanceDue());
+    }
+
+    public function test_partial_payment_above_total_is_rejected(): void
+    {
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->set('paymentMode', 'partial')
+            ->set('paymentLines', [
+                ['amount' => '8000', 'method' => (string) $this->paymentMethod('cash')->getKey(), 'reference' => ''],
+            ])
+            ->call('createOrder')
+            ->assertHasErrors(['paymentLines' => 'Nominal DP harus lebih dari Rp 0 dan tidak boleh melebihi total tagihan.']);
+
+        $this->assertSame(0, Order::query()->count());
+    }
+
+    public function test_zero_partial_payment_line_shows_indonesian_message(): void
+    {
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->set('paymentMode', 'partial')
+            ->set('paymentLines', [
+                ['amount' => '0', 'method' => (string) $this->paymentMethod('cash')->getKey(), 'reference' => ''],
+            ])
+            ->call('createOrder')
+            ->assertHasErrors(['paymentLines.0.amount' => 'Nominal pembayaran harus lebih dari Rp 0.']);
 
         $this->assertSame(0, Order::query()->count());
     }
