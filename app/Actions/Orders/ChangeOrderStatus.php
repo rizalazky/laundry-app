@@ -200,7 +200,17 @@ class ChangeOrderStatus
                 'note' => $note,
             ]);
 
-            $order->refresh();
+            // Reload without global scopes: $order->refresh() inherits
+            // Filament's panel tenancy scope (branch_id = current branch),
+            // which hides outlet orders in the workshop context and throws
+            // ModelNotFoundException after the status was already saved,
+            // rolling the whole transition back.
+            $reloaded = Order::query()->withoutGlobalScopes()
+                ->whereKey($order->getKey())
+                ->firstOrFail();
+
+            $order->setRawAttributes($reloaded->getAttributes(), true);
+            $order->unsetRelations();
 
             return $order;
         });

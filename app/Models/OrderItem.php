@@ -60,12 +60,18 @@ class OrderItem extends Model
         static::creating(function (OrderItem $orderItem): void {
             $user = Auth::user();
 
+            // withoutGlobalScopes(): see OrderStatusLog — Filament's panel
+            // tenancy scope must not hide outlet orders in workshop context;
+            // the tenant boundary is re-checked explicitly.
             if (
                 $user !== null
                 && $user->role !== 'super_admin'
-                && ($user->tenant_id === null || ! Order::query()->whereKey($orderItem->order_id)->exists())
+                && ($user->tenant_id === null || ! Order::query()->withoutGlobalScopes()
+                    ->whereKey($orderItem->order_id)
+                    ->where('tenant_id', $user->tenant_id)
+                    ->exists())
             ) {
-                throw (new ModelNotFoundException())->setModel(Order::class, [$orderItem->order_id]);
+                throw (new ModelNotFoundException)->setModel(Order::class, [$orderItem->order_id]);
             }
         });
     }
@@ -94,7 +100,6 @@ class OrderItem extends Model
     {
         return $this->hasMany(OrderItemStatusLog::class);
     }
-
 
     public function stageAssignments(): HasMany
     {

@@ -52,12 +52,19 @@ class OrderStatusLog extends Model
         static::creating(function (OrderStatusLog $statusLog): void {
             $user = Auth::user();
 
+            // withoutGlobalScopes(): Filament's panel tenancy scope filters
+            // Order by branch_id = current branch, which hides outlet orders
+            // from the workshop context and made every workshop stage change
+            // fail here. The tenant boundary is re-checked explicitly.
             if (
                 $user !== null
                 && $user->role !== 'super_admin'
-                && ($user->tenant_id === null || ! Order::query()->whereKey($statusLog->order_id)->exists())
+                && ($user->tenant_id === null || ! Order::query()->withoutGlobalScopes()
+                    ->whereKey($statusLog->order_id)
+                    ->where('tenant_id', $user->tenant_id)
+                    ->exists())
             ) {
-                throw (new ModelNotFoundException())->setModel(Order::class, [$statusLog->order_id]);
+                throw (new ModelNotFoundException)->setModel(Order::class, [$statusLog->order_id]);
             }
         });
     }

@@ -2,34 +2,37 @@
 
 namespace App\Filament\App\Resources\Orders;
 
-use UnitEnum;
-
 use App\Filament\App\Resources\Orders\Pages\CreateOrder;
 use App\Filament\App\Resources\Orders\Pages\ListOrders;
 use App\Filament\App\Resources\Orders\Pages\ViewOrder;
-use App\Filament\App\Resources\Orders\RelationManagers\PaymentsRelationManager;
-use App\Filament\App\Resources\Orders\RelationManagers\TransferPaymentSubmissionsRelationManager;
 use App\Filament\App\Resources\Orders\RelationManagers\CommissionLogsRelationManager;
 use App\Filament\App\Resources\Orders\RelationManagers\CourierTasksRelationManager;
+use App\Filament\App\Resources\Orders\RelationManagers\PaymentsRelationManager;
 use App\Filament\App\Resources\Orders\RelationManagers\ProductionLogsRelationManager;
 use App\Filament\App\Resources\Orders\RelationManagers\StatusLogsRelationManager;
+use App\Filament\App\Resources\Orders\RelationManagers\TransferPaymentSubmissionsRelationManager;
 use App\Filament\App\Resources\Orders\Schemas\OrderForm;
 use App\Filament\App\Resources\Orders\Schemas\OrderInfolist;
 use App\Filament\App\Resources\Orders\Tables\OrdersTable;
+use App\Models\Branch;
 use App\Models\Order;
 use BackedEnum;
+use Filament\Facades\Filament;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
+use UnitEnum;
 
 class OrderResource extends Resource
 {
     protected static ?string $model = Order::class;
 
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-shopping-bag';
+
     protected static string|UnitEnum|null $navigationGroup = 'Operasional';
+
     protected static ?int $navigationSort = 10;
 
     protected static ?string $recordTitleAttribute = 'invoice_no';
@@ -58,9 +61,32 @@ class OrderResource extends Resource
         $assignedBranchIds = $user->branches()
             ->where('branches.tenant_id', $user->tenant_id)
             ->where('branches.is_active', true)
-            ->select('branches.id');
+            ->pluck('branches.id')
+            ->all();
 
-        return $query->whereIn('branch_id', $assignedBranchIds);
+        // Orders handled by a workshop belong to the outlet branch and only
+        // carry workshop_id = workshop, so matching branch_id alone (and
+        // Filament's tenancy scope, which filters branch_id = current
+        // branch) left the operator Order page empty in workshop context.
+        // Bypass that scope and re-check tenant + assigned location here,
+        // keeping the current branch context as the visible location.
+        $query->withoutGlobalScope(Filament::getCurrentPanel()?->getTenancyScopeName() ?? 'app_tenancy');
+
+        $currentBranch = Filament::getTenant();
+
+        if ($currentBranch instanceof Branch && (int) $currentBranch->tenant_id === (int) $user->tenant_id) {
+            return $query
+                ->where(fn (Builder $location): Builder => $location
+                    ->where('branch_id', $currentBranch->getKey())
+                    ->orWhere('workshop_id', $currentBranch->getKey()))
+                ->where(fn (Builder $assigned): Builder => $assigned
+                    ->whereIn('branch_id', $assignedBranchIds)
+                    ->orWhereIn('workshop_id', $assignedBranchIds));
+        }
+
+        return $query->where(fn (Builder $assigned): Builder => $assigned
+            ->whereIn('branch_id', $assignedBranchIds)
+            ->orWhereIn('workshop_id', $assignedBranchIds));
     }
 
     public static function form(Schema $schema): Schema
