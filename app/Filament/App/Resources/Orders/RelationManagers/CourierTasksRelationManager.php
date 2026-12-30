@@ -53,6 +53,19 @@ class CourierTasksRelationManager extends RelationManager
                     ->tooltip(fn ($record): ?string => $record->notes)
                     ->placeholder('—'),
 
+                TextColumn::make('recipient_name')
+                    ->label('Penerima/Pemberi')
+                    ->placeholder('—'),
+
+                TextColumn::make('proof_photo_path')
+                    ->label('Foto Bukti')
+                    ->state(fn ($record): ?string => $record->proof_photo_path !== null ? 'Lihat foto' : null)
+                    ->url(fn ($record): ?string => $record->proof_photo_path !== null
+                        ? route('courier-tasks.proof.show', $record)
+                        : null)
+                    ->openUrlInNewTab()
+                    ->placeholder('—'),
+
                 TextColumn::make('scheduled_at')
                     ->label('Jadwal')
                     ->dateTime('d M Y H:i')
