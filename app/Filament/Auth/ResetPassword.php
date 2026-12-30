@@ -20,8 +20,8 @@ use Illuminate\Support\Str;
 
 /**
  * Filament's built-in reset page, adjusted for this app: access is checked
- * with PasswordResetAccess (owners and staff share one login but different
- * panels) and labels/notifications are Bahasa Indonesia. Token handling,
+ * with PasswordResetAccess (email reset is owner/super-admin only, so a
+ * token issued to an employee before this policy is still rejected) and labels/notifications are Bahasa Indonesia. Token handling,
  * expiry, and rate limiting stay with the stock Filament/Laravel broker.
  */
 class ResetPassword extends BaseResetPassword

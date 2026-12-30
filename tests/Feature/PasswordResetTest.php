@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Auth\PasswordResetAccess;
 use App\Filament\Auth\RequestPasswordReset;
 use App\Filament\Auth\ResetPassword;
 use App\Models\Tenant;
@@ -37,20 +38,35 @@ class PasswordResetTest extends TestCase
         }
     }
 
-    public function test_staff_can_request_password_reset_link(): void
+    public function test_staff_do_not_receive_password_reset_email(): void
     {
         Notification::fake();
         Filament::setCurrentPanel('app');
 
-        $staff = User::factory()->withRole('cashier')->create();
+        foreach (['branch_manager', 'cashier'] as $role) {
+            $staff = User::factory()->withRole($role)->create();
 
-        Livewire::test(RequestPasswordReset::class)
-            ->fillForm(['email' => $staff->email])
-            ->call('request')
-            ->assertNotified('Periksa email Anda');
+            Livewire::test(RequestPasswordReset::class)
+                ->fillForm(['email' => $staff->email])
+                ->call('request')
+                ->assertNotified('Periksa email Anda');
 
-        Notification::assertSentTo($staff, ResetPasswordNotification::class);
-        $this->assertDatabaseHas('password_reset_tokens', ['email' => $staff->email]);
+            $this->assertDatabaseMissing('password_reset_tokens', ['email' => $staff->email]);
+        }
+
+        Notification::assertNothingSent();
+
+        foreach (['operator', 'courier'] as $role) {
+            $staff = User::factory()->withRole($role)->create();
+            $this->assertFalse(PasswordResetAccess::allows($staff, Filament::getPanel('app')));
+        }
+    }
+
+    public function test_request_page_tells_employees_to_contact_the_owner(): void
+    {
+        $this->get(route('filament.app.auth.password-reset.request'))
+            ->assertOk()
+            ->assertSee('Karyawan, silakan hubungi pemilik usaha untuk mengubah kata sandi Anda.');
     }
 
     public function test_tenant_owner_can_request_reset_from_the_shared_login_panel(): void
@@ -119,7 +135,7 @@ class PasswordResetTest extends TestCase
         Filament::setCurrentPanel('app');
 
         $tenant = Tenant::factory()->create();
-        $staff = User::factory()->for($tenant)->withRole('cashier')->create([
+        $staff = User::factory()->for($tenant)->withRole('tenant_owner')->create([
             'password' => 'password-lama',
         ]);
         $token = Password::broker()->createToken($staff);
@@ -159,7 +175,7 @@ class PasswordResetTest extends TestCase
     {
         Filament::setCurrentPanel('app');
 
-        $staff = User::factory()->withRole('cashier')->create([
+        $staff = User::factory()->withRole('tenant_owner')->create([
             'password' => 'password-lama',
         ]);
         $token = Password::broker()->createToken($staff);
@@ -167,6 +183,26 @@ class PasswordResetTest extends TestCase
         DB::table('password_reset_tokens')
             ->where('email', $staff->email)
             ->update(['created_at' => now()->subMinutes(61)]);
+
+        Livewire::test(ResetPassword::class, ['email' => $staff->email, 'token' => $token])
+            ->fillForm([
+                'password' => 'password-baru-123',
+                'passwordConfirmation' => 'password-baru-123',
+            ])
+            ->call('resetPassword')
+            ->assertNotified('Tautan tidak valid atau sudah kedaluwarsa');
+
+        $this->assertTrue(Hash::check('password-lama', $staff->fresh()->password));
+    }
+
+    public function test_existing_staff_token_cannot_reset_password(): void
+    {
+        Filament::setCurrentPanel('app');
+
+        $staff = User::factory()->withRole('cashier')->create([
+            'password' => 'password-lama',
+        ]);
+        $token = Password::broker()->createToken($staff);
 
         Livewire::test(ResetPassword::class, ['email' => $staff->email, 'token' => $token])
             ->fillForm([

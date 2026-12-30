@@ -2,6 +2,7 @@
 
 namespace App\Filament\Auth;
 
+use App\Models\User;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Actions\Action;
 use Filament\Auth\Notifications\ResetPassword as ResetPasswordNotification;
@@ -20,8 +21,10 @@ use SensitiveParameter;
 /**
  * Filament's built-in request page, adjusted for this app:
  *
- * - Tenant owners and staff share one login page but different panels, so
- *   access is checked with PasswordResetAccess instead of panel access.
+ * - Email reset is only for tenant owners and super admins; employees ask
+ *   the owner to change their password. Access is checked with
+ *   PasswordResetAccess instead of panel access because owners start from
+ *   the shared login page.
  * - The response is always the same generic message, whether or not the
  *   email is registered, so the form cannot be used to enumerate accounts.
  * - Labels are Bahasa Indonesia, matching the rest of the UI.
@@ -42,6 +45,19 @@ class RequestPasswordReset extends BaseRequestPasswordReset
         }
 
         $data = $this->form->getState();
+
+        // Only owners and super admins receive a reset email (and token).
+        // Everyone else gets the same generic response, so the form does
+        // not reveal whether an email is registered or which role it has.
+        $user = User::query()->where('email', $data['email'] ?? null)->first();
+
+        if (! $user instanceof User || ! PasswordResetAccess::allows($user, Filament::getCurrentOrDefaultPanel())) {
+            $this->getSentNotification(Password::RESET_LINK_SENT)?->send();
+
+            $this->form->fill();
+
+            return;
+        }
 
         Password::broker(Filament::getAuthPasswordBroker())->sendResetLink(
             $this->getCredentialsFromFormData($data),
@@ -91,6 +107,15 @@ class RequestPasswordReset extends BaseRequestPasswordReset
             ->title('Terlalu banyak permintaan')
             ->body("Silakan coba lagi dalam {$exception->secondsUntilAvailable} detik.")
             ->danger();
+    }
+
+    public function getSubheading(): string|Htmlable|null
+    {
+        if (Filament::getCurrentOrDefaultPanel()->getId() === 'admin') {
+            return null;
+        }
+
+        return 'Pemilik usaha dapat mengatur ulang kata sandi melalui email. Karyawan, silakan hubungi pemilik usaha untuk mengubah kata sandi Anda.';
     }
 
     protected function getEmailFormComponent(): Component

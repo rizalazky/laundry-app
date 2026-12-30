@@ -6,36 +6,28 @@ use App\Models\User;
 use Filament\Panel;
 
 /**
- * Password reset access for the shared tenant login.
+ * Email password reset is only for tenant owners and platform super admins.
  *
- * Filament's built-in pages only send a reset link when the user can
- * access the current panel. That does not fit the unified tenant login:
- * owners sign in through the owner panel and staff through the app panel,
- * but both start from the same login page and share one password. So on
- * the tenant panels (app/owner) any active tenant user may reset their
- * password, while the platform admin panel stays restricted to users who
- * can actually access it.
+ * Staff email addresses are entered by the owner and may not belong to (or
+ * be reachable by) the employee, so employees recover access by asking the
+ * owner to change their password from the employee list instead. Owners
+ * sign in through the owner panel but start from the shared login page, so
+ * they may request a reset from either tenant panel.
  */
 class PasswordResetAccess
 {
     public static function allows(User $user, Panel $panel): bool
     {
-        if ($user->canAccessPanel($panel)) {
-            return true;
-        }
-
-        if (! in_array($panel->getId(), ['app', 'owner'], true)) {
+        if (! $user->is_active) {
             return false;
         }
 
-        return $user->is_active
+        if ($user->role === 'super_admin') {
+            return $panel->getId() === 'admin' && $user->canAccessPanel($panel);
+        }
+
+        return $user->role === 'tenant_owner'
             && $user->tenant_id !== null
-            && in_array($user->role, [
-                'tenant_owner',
-                'branch_manager',
-                'cashier',
-                'operator',
-                'courier',
-            ], true);
+            && in_array($panel->getId(), ['app', 'owner'], true);
     }
 }
