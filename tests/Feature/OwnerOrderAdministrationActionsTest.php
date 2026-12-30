@@ -543,15 +543,12 @@ class OwnerOrderAdministrationActionsTest extends TestCase
             'requested_at' => now(),
         ]);
 
-        $this->actingAs($operator);
-        Filament::setCurrentPanel('app');
-        Filament::setTenant($this->branch);
-        Filament::bootCurrentPanel();
-
-        Livewire::test(AppViewOrder::class, ['record' => $order->getKey()])
-            ->assertOk()
-            ->assertActionHidden('approveAdjustment')
-            ->assertActionHidden('rejectAdjustment');
+        // The Order pages are the cashier's workspace: operators cannot open
+        // them at all, and finance.manage does not grant access either, so
+        // the adjustment review actions are unreachable for operators.
+        $this->actingAs($operator)
+            ->get('/app/PUSAT/orders/'.$order->getKey())
+            ->assertForbidden();
     }
 
 }
