@@ -224,9 +224,6 @@ class DashboardPermissionTest extends TestCase
             ->whereHas('permission', fn ($query) => $query->where('slug', 'attendance.view'))
             ->delete();
 
-        // Permission slugs are memoized per user instance for the request;
-        // a fresh instance simulates the courier's next request.
-        $this->actingAs($courier->fresh());
         $this->assertFalse(AttendanceResource::canAccess());
     }
 
