@@ -47,6 +47,20 @@
                 <x-filament::button type="button" size="sm" color="gray" outlined wire:click="backToCustomer">Ganti</x-filament::button>
             </div>
 
+            @if (! $this->selectedCustomer()?->hasValidPhone())
+                <div class="rounded-xl border border-warning-300 bg-warning-50 px-4 py-3 dark:border-warning-500/40 dark:bg-warning-500/10">
+                    <p class="text-sm font-semibold text-warning-800 dark:text-warning-200">Nomor HP pelanggan belum diisi</p>
+                    <p class="mt-1 text-sm text-warning-700 dark:text-warning-300">Lengkapi nomor HP / WhatsApp pelanggan untuk melanjutkan. Invoice dan pemberitahuan siap ambil dikirim ke nomor ini.</p>
+                    <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+                        <x-filament::input.wrapper class="w-full sm:max-w-xs">
+                            <x-filament::input type="tel" placeholder="081234567890" wire:model="customerPhone" />
+                        </x-filament::input.wrapper>
+                        <x-filament::button type="button" wire:click="saveCustomerPhone">Simpan Nomor HP</x-filament::button>
+                    </div>
+                    @error('customerPhone') <p class="mt-2 text-sm text-danger-600">{{ $message }}</p> @enderror
+                </div>
+            @endif
+
             <section class="grid w-full min-w-0 gap-6 pb-32 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,0.85fr)]">
                 <div class="w-full min-w-0 space-y-4">
                     <div class="w-full min-w-0">

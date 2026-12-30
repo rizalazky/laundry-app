@@ -26,6 +26,7 @@ use App\Models\Service;
 use App\Models\TenantPaymentMethod;
 use App\Models\TransferPaymentSubmission;
 use App\Models\User;
+use App\Rules\IndonesianMobilePhone;
 use App\Rules\UniqueCustomerPhone;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -73,6 +74,8 @@ class PointOfSale extends Page implements HasForms
     public ?int $customerId = null;
 
     public string $customerSearch = '';
+
+    public string $customerPhone = '';
 
     public array $cart = [];
 
@@ -220,8 +223,13 @@ class PointOfSale extends Page implements HasForms
                         TextInput::make('phone')
                             ->label('Nomor HP / WhatsApp')
                             ->tel()
+                            ->required()
                             ->maxLength(25)
-                            ->rules([new UniqueCustomerPhone((int) $this->currentBranch()->tenant_id)]),
+                            ->helperText('Wajib diisi untuk mengirim invoice via WhatsApp.')
+                            ->rules([
+                                new IndonesianMobilePhone,
+                                new UniqueCustomerPhone((int) $this->currentBranch()->tenant_id),
+                            ]),
                     ])
                     ->createOptionAction(fn ($action) => $action
                         ->label('Tambah pelanggan baru')
@@ -429,7 +437,7 @@ class PointOfSale extends Page implements HasForms
 
         $data = validator($data, [
             'name' => ['required', 'string', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:25', new UniqueCustomerPhone((int) $this->currentBranch()->tenant_id)],
+            'phone' => ['required', 'string', 'max:25', new IndonesianMobilePhone, new UniqueCustomerPhone((int) $this->currentBranch()->tenant_id)],
         ])->validate();
 
         $customer = Customer::query()->create([
@@ -444,6 +452,35 @@ class PointOfSale extends Page implements HasForms
         $this->lastCreatedOrderId = null;
 
         return (int) $customer->getKey();
+    }
+
+    /**
+     * Legacy customers may not have a phone number yet. The cashier
+     * completes it here so the invoice can be sent over WhatsApp;
+     * creating an order is blocked until the number is valid.
+     */
+    public function saveCustomerPhone(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $customer = $this->selectedCustomer();
+
+        if ($customer === null) {
+            throw ValidationException::withMessages(['customerId' => 'Pilih pelanggan terlebih dahulu.']);
+        }
+
+        $data = validator(
+            ['customerPhone' => $this->customerPhone],
+            ['customerPhone' => [
+                'required', 'string', 'max:25',
+                new IndonesianMobilePhone,
+                new UniqueCustomerPhone((int) $this->currentBranch()->tenant_id, (int) $customer->getKey()),
+            ]],
+        )->validate();
+
+        $customer->update(['phone' => $data['customerPhone']]);
+        $this->customerPhone = '';
+        $this->resetErrorBag('customerPhone');
     }
 
     private function ensureCustomerSelected(): void
@@ -1578,6 +1615,12 @@ class PointOfSale extends Page implements HasForms
 
         if ($customer === null) {
             throw ValidationException::withMessages(['customerId' => 'Pilih pelanggan terlebih dahulu.']);
+        }
+
+        if (! $customer->hasValidPhone()) {
+            throw ValidationException::withMessages([
+                'customerPhone' => 'Nomor HP pelanggan wajib dilengkapi sebelum membuat pesanan, agar invoice dapat dikirim via WhatsApp.',
+            ]);
         }
 
         $lines = $this->cartLines();
