@@ -3,33 +3,33 @@
 namespace App\Filament\App\Resources\Orders\Pages;
 
 use App\Actions\CourierTasks\CreateCourierTask;
-use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\ChangeOrderItemsStatus;
+use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\CompleteOrderHandover;
 use App\Actions\Orders\CompleteOrderPackageHandover;
+use App\Actions\Orders\ManageOrderAdjustment;
+use App\Actions\Orders\ManageOrderCancellationRequest;
+use App\Actions\Orders\ManageOrderPackages;
 use App\Actions\Orders\RecordPayment;
 use App\Actions\Orders\SubmitTransferPayment;
-use App\Actions\Orders\ManageOrderAdjustment;
-use App\Actions\Orders\ManageOrderPackages;
-use App\Actions\Orders\ManageOrderCancellationRequest;
 use App\Enums\CourierTaskType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
-use App\Enums\PaymentType;
 use App\Filament\App\Resources\Orders\OrderResource;
 use App\Filament\Forms\Components\IdrInput;
+use App\Models\BankAccount;
+use App\Models\ChartOfAccount;
 use App\Models\Order;
-use App\Models\OrderGatewayPaymentAttempt;
+use App\Models\OrderAdjustment;
 use App\Models\OrderCancellationRequest;
+use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
 use App\Models\TransferPaymentSubmission;
-use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
-use App\Models\OrderAdjustment;
-use App\Models\ChartOfAccount;
-use App\Models\BankAccount;
 use App\Models\User;
+use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use App\Support\MoneyFormatter;
+use App\Support\OrderWhatsAppLink;
 use Brick\Math\BigDecimal;
 use DomainException;
 use Filament\Actions\Action;
@@ -37,14 +37,15 @@ use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Repeater;
-use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Utilities\Set;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
@@ -57,6 +58,7 @@ class ViewOrder extends ViewRecord
         return [
             // Keep the most common cashier actions directly accessible.
             $this->printReceiptAction(),
+            $this->whatsappReadyForPickupAction(),
             $this->recordPaymentAction(),
             $this->reconcileGatewayPaymentAction(),
             $this->showQrisPaymentAction(),
@@ -101,6 +103,18 @@ class ViewOrder extends ViewRecord
             ->openUrlInNewTab();
     }
 
+    private function whatsappReadyForPickupAction(): Action
+    {
+        return Action::make('whatsappReadyForPickup')
+            ->label('WA Siap Ambil')
+            ->icon('heroicon-o-chat-bubble-left-right')
+            ->color('success')
+            ->authorize('view')
+            ->visible(fn (Order $record): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager', 'cashier'], true)
+                && OrderWhatsAppLink::readyForPickupUrl($record) !== null)
+            ->url(fn (Order $record): ?string => OrderWhatsAppLink::readyForPickupUrl($record))
+            ->openUrlInNewTab();
+    }
 
     private function manageProductionPackagesAction(): Action
     {
@@ -643,7 +657,6 @@ class ViewOrder extends ViewRecord
             });
     }
 
-
     private function requestAdjustmentAction(): Action
     {
         return Action::make('requestAdjustment')->label('Refund / Kompensasi')->icon('heroicon-o-scale')
@@ -977,7 +990,7 @@ class ViewOrder extends ViewRecord
             });
     }
 
-    private function readyProductionPackages(Order $record): \Illuminate\Support\Collection
+    private function readyProductionPackages(Order $record): Collection
     {
         return $record->packages()
             ->with('items.progress')
