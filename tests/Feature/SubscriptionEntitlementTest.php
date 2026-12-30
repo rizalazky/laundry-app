@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Owner\Resources\Branches\Pages\EditBranch;
 use App\Models\Branch;
+use App\Models\Permission;
+use App\Models\RolePermission;
 use App\Models\Plan;
 use App\Models\PlanFeature;
 use App\Models\Subscription;
@@ -14,7 +17,10 @@ use App\Services\EntitlementService;
 use App\Services\TenantWriteGuard;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class SubscriptionEntitlementTest extends TestCase
@@ -170,7 +176,11 @@ class SubscriptionEntitlementTest extends TestCase
         Branch::factory()->for($tenant)->create(['code' => 'LIMIT']);
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
 
-        $this->assertFalse((new BranchPolicy())->create($owner));
+        // The create page stays reachable so a workshop can still be added
+        // at full outlet quota; the outlet quota itself is enforced in the
+        // create handlers via EntitlementService.
+        $this->assertFalse(app(EntitlementService::class)->canCreateBranch($tenant));
+        $this->assertTrue((new BranchPolicy())->create($owner));
         $this->assertFalse((new UserPolicy())->create($owner));
     }
 
@@ -192,6 +202,84 @@ class SubscriptionEntitlementTest extends TestCase
         ]);
 
         $this->assertTrue(app(EntitlementService::class)->canCreateBranch($tenant));
+    }
+
+    public function test_outlet_quota_counts_active_outlets_only_and_workshops_are_exempt(): void
+    {
+        // UAT-067: quota usage must be explicit and consistent. Workshops do
+        // not consume the outlet quota (plan feature is max_outlets), and an
+        // inactive outlet does not block a replacement until reactivated.
+        $tenant = Tenant::factory()->create(['max_branches' => 10]);
+        $plan = $this->plan();
+        $this->subscription($tenant, 'active', ['plan_id' => $plan->id]);
+        PlanFeature::query()->create([
+            'plan_id' => $plan->id,
+            'feature_code' => 'max_outlets',
+            'value' => 2,
+        ]);
+
+        Branch::factory()->for($tenant)->create(['code' => 'OUT1', 'is_active' => true]);
+        Branch::factory()->for($tenant)->create(['code' => 'OUT2', 'is_active' => false]);
+        Branch::factory()->for($tenant)->create(['code' => 'WS1', 'is_workshop' => true, 'is_active' => true]);
+
+        $service = app(EntitlementService::class);
+        $this->assertTrue($service->canCreateBranch($tenant), 'Inactive outlet must not consume quota');
+        $this->assertSame(1, $service->activeOutletCount($tenant));
+        $this->assertSame(2, $service->outletLimit($tenant));
+
+        Branch::factory()->for($tenant)->create(['code' => 'OUT3', 'is_active' => true]);
+
+        $this->assertFalse($service->canCreateBranch($tenant));
+        $this->assertTrue($service->canCreateBranch($tenant, isWorkshop: true), 'Workshop creation stays allowed at outlet quota');
+
+        try {
+            $service->assertCanCreateBranch($tenant);
+            $this->fail('Expected outlet quota validation.');
+        } catch (ValidationException $exception) {
+            $message = collect($exception->errors())->flatten()->implode(' ');
+            $this->assertStringContainsString('2 dari 2 outlet aktif', $message);
+            $this->assertStringContainsString('Workshop tidak dihitung', $message);
+        }
+    }
+
+    public function test_reactivating_an_outlet_is_blocked_when_the_quota_is_full(): void
+    {
+        $tenant = Tenant::factory()->create(['max_branches' => 10]);
+        $plan = $this->plan();
+        $this->subscription($tenant, 'active', [
+            'plan_id' => $plan->id,
+            'current_period_start' => now()->subDays(5),
+            'current_period_end' => now()->addDays(25),
+        ]);
+        PlanFeature::query()->create([
+            'plan_id' => $plan->id,
+            'feature_code' => 'max_outlets',
+            'value' => 1,
+        ]);
+
+        Branch::factory()->for($tenant)->create(['code' => 'ACTIVE1', 'is_active' => true]);
+        $inactive = Branch::factory()->for($tenant)->create(['code' => 'INACTIVE1', 'is_active' => false]);
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        foreach (['branches.view', 'branches.manage'] as $slug) {
+            $permission = Permission::query()->firstOrCreate(['slug' => $slug], ['name' => $slug, 'group' => 'Outlet']);
+            RolePermission::query()->firstOrCreate([
+                'tenant_id' => $tenant->id,
+                'role' => 'tenant_owner',
+                'permission_id' => $permission->id,
+            ]);
+        }
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel(Filament::getPanel('owner'));
+        Filament::setTenant($tenant);
+
+        Livewire::test(EditBranch::class, ['record' => $inactive->getKey()])
+            ->assertOk()
+            ->fillForm(['is_active' => true])
+            ->call('save')
+            ->assertHasErrors(['data.is_active']);
+
+        $this->assertFalse($inactive->fresh()->is_active);
     }
 
     public function test_tenant_write_guard_rejects_model_writes_for_another_tenant(): void

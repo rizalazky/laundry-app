@@ -11,7 +11,12 @@ use App\Models\StockMovement;
 use App\Models\StockTransfer;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Filament\Owner\Resources\StockTransfers\Pages\ListStockTransfers;
+use App\Models\Permission;
+use App\Models\RolePermission;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -76,12 +81,15 @@ class StockTransferTest extends TestCase
             'tenant_id' => $tenant->id,
             'branch_id' => $source->id,
             'inventory_item_id' => $item->id,
-            'quantity' => '2.0000',
+            'quantity' => '10.0000',
         ]);
 
         $transfer = app(ManageStockTransfer::class)->request($owner, $source, $destination, [
             ['inventory_item_id' => $item->id, 'quantity' => '5'],
         ]);
+
+        // Stock drops below the requested quantity before shipment.
+        LocationStock::query()->where('branch_id', $source->id)->update(['quantity' => '2.0000']);
 
         try {
             app(ManageStockTransfer::class)->ship($owner, $transfer);
@@ -106,7 +114,7 @@ class StockTransferTest extends TestCase
             'tenant_id' => $tenant->id,
             'branch_id' => $source->id,
             'inventory_item_id' => $item->id,
-            'quantity' => '2.0000',
+            'quantity' => '10.0000',
         ]);
 
         $service = app(ManageStockTransfer::class);
@@ -114,6 +122,7 @@ class StockTransferTest extends TestCase
             ['inventory_item_id' => $item->id, 'quantity' => '5'],
         ]);
 
+        LocationStock::query()->where('branch_id', $source->id)->update(['quantity' => '2.0000']);
         $item->delete();
 
         try {
@@ -232,6 +241,65 @@ class StockTransferTest extends TestCase
         app(ManageStockTransfer::class)->request($owner, $source, $otherBranch, [
             ['inventory_item_id' => $item->id, 'quantity' => '1'],
         ]);
+    }
+
+    public function test_request_rejects_quantity_above_available_source_stock(): void
+    {
+        // UAT-064: requesting 1,010 pcs from 3 pcs of stock must be rejected
+        // up front with the available quantity, not accepted as "Diminta".
+        [$tenant, $source, $destination, $owner, $item] = $this->context();
+        LocationStock::query()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $source->id,
+            'inventory_item_id' => $item->id,
+            'quantity' => '3.0000',
+        ]);
+
+        try {
+            app(ManageStockTransfer::class)->request($owner, $source, $destination, [
+                ['inventory_item_id' => $item->id, 'quantity' => '1010'],
+            ]);
+            $this->fail('Expected request above available stock to be rejected.');
+        } catch (ValidationException $exception) {
+            $message = collect($exception->errors())->flatten()->implode(' ');
+            $this->assertStringContainsString('tidak mencukupi', $message);
+            $this->assertStringContainsString('3', $message);
+        }
+
+        $this->assertDatabaseCount('stock_transfers', 0);
+    }
+
+    public function test_shipping_with_insufficient_stock_shows_a_notification_instead_of_failing_silently(): void
+    {
+        [$tenant, $source, $destination, $owner, $item] = $this->context();
+        foreach (['stock.view', 'stock.manage'] as $slug) {
+            $permission = Permission::query()->firstOrCreate(['slug' => $slug], ['name' => $slug, 'group' => 'Inventori']);
+            RolePermission::query()->firstOrCreate([
+                'tenant_id' => $tenant->id,
+                'role' => 'tenant_owner',
+                'permission_id' => $permission->id,
+            ]);
+        }
+        LocationStock::query()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $source->id,
+            'inventory_item_id' => $item->id,
+            'quantity' => '10.0000',
+        ]);
+        $transfer = app(ManageStockTransfer::class)->request($owner, $source, $destination, [
+            ['inventory_item_id' => $item->id, 'quantity' => '5'],
+        ]);
+        LocationStock::query()->where('branch_id', $source->id)->update(['quantity' => '2.0000']);
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel(Filament::getPanel('owner'));
+        Filament::setTenant($tenant);
+
+        Livewire::test(ListStockTransfers::class)
+            ->callTableAction('ship', $transfer)
+            ->assertNotified('Distribusi gagal');
+
+        $this->assertDatabaseHas('stock_transfers', ['id' => $transfer->id, 'status' => 'requested']);
     }
 
     private function context(): array

@@ -4,7 +4,9 @@ namespace App\Filament\Owner\Resources\BankTransfers\Pages;
 
 use App\Actions\Accounting\RecordBankTransfer;
 use App\Filament\Owner\Resources\BankTransfers\BankTransferResource;
+use App\Models\BankAccount;
 use App\Models\BankTransfer;
+use App\Support\MoneyFormatter;
 use App\Models\User;
 use Carbon\Carbon;
 use DomainException;
@@ -45,11 +47,23 @@ class CreateBankTransfer extends CreateRecord
             ]);
         }
 
-        Notification::make()
-            ->title('Transfer antar bank berhasil dicatat')
-            ->body('Jurnal debit-kredit telah dibuat secara otomatis.')
-            ->success()
-            ->send();
+        $sourceBalance = (float) (BankAccount::query()->find($data['source_bank_id'])?->ledgerBalance() ?? '0');
+
+        if ($sourceBalance < 0) {
+            Notification::make()
+                ->title('Transfer dicatat, saldo sumber negatif')
+                ->body('Saldo tercatat rekening sumber kini -Rp '.MoneyFormatter::format(abs($sourceBalance))
+                    .'. Periksa apakah ada pencatatan yang belum lengkap, misalnya saldo awal.')
+                ->warning()
+                ->send();
+        } else {
+            Notification::make()
+                ->title('Transfer antar bank berhasil dicatat')
+                ->body('Jurnal debit-kredit telah dibuat secara otomatis. Saldo tercatat rekening sumber: Rp '
+                    .MoneyFormatter::format($sourceBalance).'.')
+                ->success()
+                ->send();
+        }
 
         return $transfer;
     }

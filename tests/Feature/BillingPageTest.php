@@ -185,6 +185,42 @@ class BillingPageTest extends TestCase
             ->assertDontSee('Hidden Plan');
     }
 
+    public function test_cheaper_plan_button_says_downgrade_not_upgrade(): void
+    {
+        // UAT-063: the plan button label must reflect the direction of the
+        // change relative to the current paid plan.
+        [, $owner] = $this->makeTenantWithSubscription();
+        Subscription::query()->update([
+            'status' => 'active',
+            'current_period_start' => now()->subDays(5),
+            'current_period_end' => now()->addDays(25),
+        ]);
+        Plan::query()->create([
+            'code' => 'basic-'.Str::lower(Str::random(8)),
+            'name' => 'Basic',
+            'monthly_price' => '100000.00',
+            'yearly_price' => '1000000.00',
+            'currency' => 'IDR',
+            'is_active' => true,
+            'sort_order' => 0,
+        ]);
+        Plan::query()->create([
+            'code' => 'enterprise-'.Str::lower(Str::random(8)),
+            'name' => 'Enterprise',
+            'monthly_price' => '750000.00',
+            'yearly_price' => '7500000.00',
+            'currency' => 'IDR',
+            'is_active' => true,
+            'sort_order' => 2,
+        ]);
+
+        Livewire::actingAs($owner)
+            ->test(Billing::class)
+            ->assertOk()
+            ->assertSee('Downgrade plan')
+            ->assertSee('Upgrade plan');
+    }
+
     private function makeTenantWithSubscription(): array
     {
         $tenant = Tenant::factory()->create();

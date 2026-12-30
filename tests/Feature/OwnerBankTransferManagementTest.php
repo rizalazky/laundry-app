@@ -3,6 +3,9 @@
 namespace Tests\Feature;
 
 use App\Filament\Owner\Resources\BankTransfers\BankTransferResource;
+use App\Filament\Owner\Resources\BankTransfers\Pages\CreateBankTransfer;
+use App\Models\Permission;
+use App\Models\RolePermission;
 use App\Models\BankAccount;
 use App\Models\BankTransfer;
 use App\Models\Branch;
@@ -11,6 +14,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class OwnerBankTransferManagementTest extends TestCase
@@ -65,6 +69,53 @@ class OwnerBankTransferManagementTest extends TestCase
         $panel = Filament::getPanel('owner');
 
         $this->assertContains(BankTransferResource::class, $panel->getResources());
+    }
+
+    public function test_transfer_above_recorded_balance_warns_but_still_saves_with_explicit_negative_balance(): void
+    {
+        // UAT-065 + Serasi decision 2026-12-31: warn, do not hard-reject.
+        // Bookkeeping may lag the real bank transfer, so the owner may proceed
+        // while the negative recorded balance stays clearly visible.
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        foreach (['finance.view', 'finance.manage'] as $slug) {
+            $permission = Permission::query()->firstOrCreate(['slug' => $slug], ['name' => $slug, 'group' => 'Keuangan']);
+            RolePermission::query()->firstOrCreate([
+                'tenant_id' => $tenant->id,
+                'role' => 'tenant_owner',
+                'permission_id' => $permission->id,
+            ]);
+        }
+        $source = $this->bankAccount($tenant, '9301', 'Bank Sumber UAT', 'SRC-065');
+        $destination = $this->bankAccount($tenant, '9302', 'Bank Tujuan UAT', 'DST-065');
+
+        $this->assertSame('0.00', $source->ledgerBalance());
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel(Filament::getPanel('owner'));
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreateBankTransfer::class)
+            ->fillForm([
+                'source_bank_id' => $source->id,
+                'destination_bank_id' => $destination->id,
+                'amount' => '1000',
+                'reference_number' => 'UAT-065-TRANSFER',
+                'transferred_at' => now()->format('Y-m-d H:i:s'),
+            ])
+            ->assertSee('saldo tercatat akan menjadi negatif')
+            ->assertSee('-Rp 1.000')
+            ->call('create')
+            ->assertHasNoFormErrors()
+            ->assertNotified('Transfer dicatat, saldo sumber negatif');
+
+        $this->assertDatabaseHas('bank_transfers', [
+            'tenant_id' => $tenant->id,
+            'source_bank_id' => $source->id,
+            'amount' => '1000.00',
+        ]);
+        $this->assertSame('-1000.00', $source->fresh()->ledgerBalance());
+        $this->assertSame('1000.00', $destination->fresh()->ledgerBalance());
     }
 
     private function bankAccount(Tenant $tenant, string $code, string $name, string $number): BankAccount

@@ -28,8 +28,7 @@ class RegisterBranch extends RegisterTenant
 
         return $user !== null
             && $tenant !== null
-            && Gate::forUser($user)->allows('create', Branch::class)
-            && app(EntitlementService::class)->canCreateBranch($tenant);
+            && Gate::forUser($user)->allows('create', Branch::class);
     }
 
     public function form(Schema $schema): Schema
@@ -76,7 +75,7 @@ class RegisterBranch extends RegisterTenant
 
         return DB::transaction(function () use ($user, $data): Branch {
             $tenant = $user->tenant()->lockForUpdate()->firstOrFail();
-            app(EntitlementService::class)->assertCanCreateBranch($tenant);
+            app(EntitlementService::class)->assertCanCreateBranch($tenant, (bool) ($data['is_workshop'] ?? false));
 
             $branch = $tenant->branches()->create([
                 ...$data,

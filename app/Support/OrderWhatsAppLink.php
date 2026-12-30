@@ -122,7 +122,9 @@ class OrderWhatsAppLink
         $message[] = '';
         $message[] = 'Sisa tagihan : '.$formatMoney($order->balanceDue());
         $message[] = '';
-        $message[] = 'Status: '.($order->payment_status === PaymentStatus::Paid ? 'Lunas' : 'Belum lunas');
+        // Derive from amounts, not the cached payment_status column, so a
+        // settled order never says "Belum lunas" next to a Rp0 balance.
+        $message[] = 'Status: '.(PaymentStatus::fromAmounts($order->total, $order->paid_amount) === PaymentStatus::Paid ? 'Lunas' : 'Belum lunas');
         $message[] = '';
         $message[] = 'Status pesanan: '.$order->status->label();
 

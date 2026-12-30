@@ -568,7 +568,10 @@ class PointOfSale extends Page implements HasForms
                     ? ['required', 'numeric', 'gt:0', 'decimal:0,2']
                     : ['nullable'],
             ], [
+                'paymentLines.*.amount.required_if' => 'Nominal pembayaran wajib diisi.',
+                'paymentLines.*.amount.numeric' => 'Nominal pembayaran harus berupa angka.',
                 'paymentLines.*.amount.gt' => 'Nominal pembayaran harus lebih dari Rp 0.',
+                'paymentLines.*.method.required_if' => 'Metode pembayaran wajib dipilih.',
             ]);
 
             if ($this->paymentChannel === 'gateway' && $this->paymentLines !== []) {
@@ -1615,7 +1618,10 @@ class PointOfSale extends Page implements HasForms
                 ? ['required', 'numeric', 'gt:0', 'decimal:0,2']
                 : ['nullable'],
         ], [
+            'paymentLines.*.amount.required_if' => 'Nominal pembayaran wajib diisi.',
+            'paymentLines.*.amount.numeric' => 'Nominal pembayaran harus berupa angka.',
             'paymentLines.*.amount.gt' => 'Nominal pembayaran harus lebih dari Rp 0.',
+            'paymentLines.*.method.required_if' => 'Metode pembayaran wajib dipilih.',
         ]);
 
         $branch = $this->currentBranch();

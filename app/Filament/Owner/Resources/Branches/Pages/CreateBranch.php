@@ -38,7 +38,9 @@ class CreateBranch extends CreateRecord
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            app(EntitlementService::class)->assertCanCreateBranch($tenant);
+            if ((bool) ($data['is_active'] ?? true)) {
+                app(EntitlementService::class)->assertCanCreateBranch($tenant, (bool) $data['is_workshop']);
+            }
 
             $branch = $tenant->branches()->create($data);
 
