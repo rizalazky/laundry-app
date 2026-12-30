@@ -123,6 +123,7 @@ class DefaultRolePermissionSeederTest extends TestCase
         $this->assertTrue($courier->hasPermissionTo('courier_tasks.update'));
         $this->assertTrue($courier->hasPermissionTo('attendance.view'));
         $this->assertTrue($cashier->hasPermissionTo('courier_tasks.manage'));
+        $this->assertTrue($cashier->hasPermissionTo('attendance.view'));
 
         $this->actingAs($courier);
         $this->assertFalse(PointOfSale::canAccess());

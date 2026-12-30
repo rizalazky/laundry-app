@@ -202,9 +202,42 @@ class DashboardPermissionTest extends TestCase
     {
         $tenant = Tenant::factory()->create();
         $courier = User::factory()->for($tenant)->withRole('courier')->create();
+        $this->grantPermission($tenant, 'courier', 'attendance.view');
 
         $this->actingAs($courier);
 
+        $this->assertTrue(AttendanceResource::canAccess());
+    }
+
+    public function test_staff_loses_attendance_access_when_attendance_view_is_revoked(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $courier = User::factory()->for($tenant)->withRole('courier')->create();
+        $this->grantPermission($tenant, 'courier', 'attendance.view');
+
+        $this->actingAs($courier);
+        $this->assertTrue(AttendanceResource::canAccess());
+
+        RolePermission::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('role', 'courier')
+            ->whereHas('permission', fn ($query) => $query->where('slug', 'attendance.view'))
+            ->delete();
+
+        $this->assertFalse(AttendanceResource::canAccess());
+    }
+
+    public function test_owner_and_manager_keep_attendance_access(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
+        $this->grantPermission($tenant, 'branch_manager', 'staff.view');
+
+        $this->actingAs($owner);
+        $this->assertTrue(AttendanceResource::canAccess());
+
+        $this->actingAs($manager);
         $this->assertTrue(AttendanceResource::canAccess());
     }
 

@@ -7,8 +7,9 @@ return new class extends Migration
 {
     /** @var array<string, array<int, string>> */
     private array $grants = [
-        'cashier' => ['courier_tasks.view', 'courier_tasks.manage'],
-        'branch_manager' => ['courier_tasks.view', 'courier_tasks.manage', 'courier_tasks.update'],
+        'cashier' => ['courier_tasks.view', 'courier_tasks.manage', 'attendance.view'],
+        'branch_manager' => ['courier_tasks.view', 'courier_tasks.manage', 'courier_tasks.update', 'attendance.view'],
+        'operator' => ['attendance.view'],
         'courier' => ['dashboard.view', 'courier_tasks.view', 'courier_tasks.update', 'attendance.view'],
     ];
 
