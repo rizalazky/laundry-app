@@ -37,7 +37,7 @@ class AttendanceResource extends Resource
             return $user->hasPermissionTo('staff.view');
         }
 
-        return in_array($user->role, ['cashier', 'operator'], true);
+        return in_array($user->role, ['cashier', 'operator', 'courier'], true);
     }
 
     public static function getEloquentQuery(): Builder

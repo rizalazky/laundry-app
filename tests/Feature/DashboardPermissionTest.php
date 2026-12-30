@@ -16,7 +16,10 @@ use App\Filament\App\Widgets\StaffDashboardOverview;
 use App\Filament\App\Widgets\TodayAttendanceSummary;
 use App\Models\Branch;
 use App\Models\CourierTask;
+use App\Filament\App\Resources\Attendances\AttendanceResource;
 use App\Models\Customer;
+use App\Models\InventoryItem;
+use App\Models\LocationStock;
 use App\Models\Order;
 use App\Models\Permission;
 use App\Models\RolePermission;
@@ -192,5 +195,49 @@ class DashboardPermissionTest extends TestCase
         $this->assertContains('Selesai Hari Ini=0', $stats($courier));
         $this->assertContains('Order Hari Ini=1', $stats($manager));
         $this->assertContains('Siap Diambil=0', $stats($manager));
+    }
+
+    public function test_courier_can_access_attendance_from_dashboard_shortcut(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $courier = User::factory()->for($tenant)->withRole('courier')->create();
+
+        $this->actingAs($courier);
+
+        $this->assertTrue(AttendanceResource::canAccess());
+    }
+
+    public function test_manager_low_stock_only_counts_accessible_branches(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $otherBranch = Branch::factory()->for($tenant)->create();
+        $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($branch);
+
+        $item = InventoryItem::query()->create([
+            'tenant_id' => $tenant->id,
+            'sku' => 'DET-001',
+            'name' => 'Detergen',
+            'unit' => 'Kilogram',
+            'item_category' => 'raw_material',
+            'min_stock' => 5,
+        ]);
+        // Plenty of stock, but only in a branch the manager cannot access.
+        LocationStock::query()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $otherBranch->id,
+            'inventory_item_id' => $item->id,
+            'quantity' => 100,
+        ]);
+
+        $this->actingAs($manager);
+        $widget = new StaffDashboardOverview;
+        $method = new \ReflectionMethod($widget, 'getStats');
+        $stats = collect($method->invoke($widget))
+            ->map(fn ($stat): string => $stat->getLabel().'='.$stat->getValue())
+            ->all();
+
+        $this->assertContains('Stok Rendah=1', $stats);
     }
 }

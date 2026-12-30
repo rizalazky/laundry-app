@@ -117,10 +117,16 @@ class StaffDashboardOverview extends StatsOverviewWidget
             ->whereNotIn('status', [OrderStatus::Completed->value, OrderStatus::Cancelled->value])
             ->selectRaw('COALESCE(SUM(total - paid_amount), 0) as balance')
             ->value('balance');
+        $branchPlaceholders = $branchIds->isEmpty()
+            ? 'NULL'
+            : implode(',', array_fill(0, $branchIds->count(), '?'));
         $lowStock = InventoryItem::query()
             ->where('tenant_id', $user->tenant_id)
             ->where('min_stock', '>', 0)
-            ->whereRaw('(SELECT COALESCE(SUM(quantity), 0) FROM location_stocks WHERE location_stocks.inventory_item_id = inventory_items.id AND location_stocks.tenant_id = inventory_items.tenant_id) <= min_stock')
+            ->whereRaw(
+                "(SELECT COALESCE(SUM(quantity), 0) FROM location_stocks WHERE location_stocks.inventory_item_id = inventory_items.id AND location_stocks.tenant_id = inventory_items.tenant_id AND location_stocks.branch_id IN ({$branchPlaceholders})) <= min_stock",
+                $branchIds->all(),
+            )
             ->count();
 
         return [
