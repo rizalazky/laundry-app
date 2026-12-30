@@ -2,6 +2,8 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\RequestPasswordReset;
+use App\Filament\Auth\ResetPassword;
 use App\Filament\Auth\SharedTenantLogin;
 use App\Filament\App\Pages\BranchManagerDashboard;
 use App\Filament\App\Pages\CashierDashboard;
@@ -128,6 +130,7 @@ class AppPanelProvider extends PanelProvider
                 DispatchServingFilamentEvent::class,
             ])
             ->login(SharedTenantLogin::class)
+            ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->authMiddleware([
                 Authenticate::class,
                 EnsureTenantOwnerEmailIsVerified::class,

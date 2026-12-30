@@ -2,6 +2,8 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\RequestPasswordReset;
+use App\Filament\Auth\ResetPassword;
 use App\Filament\Auth\SharedTenantLogin;
 use App\Filament\App\Pages\Billing;
 use App\Filament\App\Pages\GeneralSettings;
@@ -58,6 +60,7 @@ class OwnerPanelProvider extends PanelProvider
             ->tenant(Tenant::class, slugAttribute: 'slug')
             ->tenantMiddleware([EnsureActiveSubscription::class], isPersistent: true)
             ->login(SharedTenantLogin::class)
+            ->passwordReset(RequestPasswordReset::class, ResetPassword::class)
             ->profile()
             ->multiFactorAuthentication([
                 AppAuthentication::make()->recoverable(),
