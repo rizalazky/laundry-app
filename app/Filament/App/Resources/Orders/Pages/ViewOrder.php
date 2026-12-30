@@ -106,7 +106,7 @@ class ViewOrder extends ViewRecord
     private function whatsappReadyForPickupAction(): Action
     {
         return Action::make('whatsappReadyForPickup')
-            ->label('WA Siap Ambil')
+            ->label('Kirim via WhatsApp')
             ->icon('heroicon-o-chat-bubble-left-right')
             ->color('success')
             ->authorize('view')

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Filament\App\Resources\Orders\Pages\ViewOrder;
 use App\Models\Branch;
 use App\Models\Customer;
@@ -83,21 +84,25 @@ class OrderWhatsAppReadyPickupTest extends TestCase
 
         $message = rawurldecode(parse_url($url, PHP_URL_QUERY) ? substr(strstr($url, '?text='), 6) : '');
 
-        $this->assertStringContainsString('Halo Kak Budi Santoso,', $message);
-        $this->assertStringContainsString('Laundry Berkah (Outlet Pusat) sudah siap diambil.', $message);
-        $this->assertStringContainsString('Nomor Nota : MAIN-261230-0001', $message);
+        // Same template as the POS receipt message.
+        $this->assertStringContainsString('FAKTUR ELEKTRONIK TRANSAKSI REGULER', $message);
+        $this->assertStringContainsString('Laundry Berkah', $message);
+        $this->assertStringContainsString('Outlet Pusat', $message);
+        $this->assertStringContainsString("Nomor Nota :\nMAIN-261230-0001", $message);
+        $this->assertStringContainsString("Pelanggan Yth :\nBudi Santoso", $message);
+        $this->assertStringContainsString('Status pesanan: Siap Diambil', $message);
         $this->assertStringContainsString('Sisa tagihan : Rp 14.500', $message);
         $this->assertStringContainsString('/track/'.$order->tracking_token, $message);
     }
 
     public function test_ready_pickup_whatsapp_url_says_paid_when_settled(): void
     {
-        $order = $this->makeOrder(['paid_amount' => 24500]);
+        $order = $this->makeOrder(['paid_amount' => 24500, 'payment_status' => PaymentStatus::Paid]);
 
         $message = rawurldecode(substr(strstr((string) OrderWhatsAppLink::readyForPickupUrl($order), '?text='), 6));
 
-        $this->assertStringContainsString('Pembayaran : Lunas', $message);
-        $this->assertStringNotContainsString('Sisa tagihan', $message);
+        $this->assertStringContainsString('Status: Lunas', $message);
+        $this->assertStringContainsString('Sisa tagihan : Rp 0', $message);
     }
 
     public function test_ready_pickup_whatsapp_url_hidden_for_other_statuses_and_invalid_phone(): void
