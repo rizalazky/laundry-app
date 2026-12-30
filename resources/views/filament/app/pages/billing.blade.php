@@ -155,9 +155,9 @@
                                         wire:loading.attr="disabled"
                                         wire:target="startCheckout({{ $plan->id }})"
                                     >
-                                        Upgrade plan
+                                        {{ $currentPrice !== null && (float) $planPrice < (float) $currentPrice ? 'Downgrade plan' : ($currentPrice !== null && (float) $planPrice > (float) $currentPrice ? 'Upgrade plan' : 'Pilih paket') }}
                                         <x-slot name="icon">
-                                            <x-filament::icon icon="heroicon-m-arrow-up-right" />
+                                            <x-filament::icon icon="{{ $currentPrice !== null && (float) $planPrice < (float) $currentPrice ? 'heroicon-m-arrow-down-right' : 'heroicon-m-arrow-up-right' }}" />
                                         </x-slot>
                                     </x-filament::button>
                                 @endif
