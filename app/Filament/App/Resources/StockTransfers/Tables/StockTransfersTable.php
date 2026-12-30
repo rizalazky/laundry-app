@@ -9,7 +9,10 @@ use Filament\Actions\Action;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use DomainException;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class StockTransfersTable
 {
@@ -39,7 +42,7 @@ class StockTransfersTable
                     ->color('info')
                     ->requiresConfirmation()
                     ->visible(fn (StockTransfer $record): bool => $record->status === 'requested' && Auth::user()?->hasPermissionTo('stock.manage') === true)
-                    ->action(fn (StockTransfer $record) => app(ManageStockTransfer::class)->ship(Auth::user(), $record)),
+                    ->action(fn (StockTransfer $record) => self::runTransferAction(fn () => app(ManageStockTransfer::class)->ship(Auth::user(), $record))),
 
                 Action::make('receive')
                     ->label('Terima')
@@ -47,7 +50,26 @@ class StockTransfersTable
                     ->color('success')
                     ->requiresConfirmation()
                     ->visible(fn (StockTransfer $record): bool => $record->status === 'shipped' && Auth::user()?->hasPermissionTo('stock.manage') === true)
-                    ->action(fn (StockTransfer $record) => app(ManageStockTransfer::class)->receive(Auth::user(), $record)),
+                    ->action(fn (StockTransfer $record) => self::runTransferAction(fn () => app(ManageStockTransfer::class)->receive(Auth::user(), $record))),
             ]);
+    }
+
+    private static function runTransferAction(callable $action): void
+    {
+        try {
+            $action();
+        } catch (ValidationException $exception) {
+            Notification::make()
+                ->title('Distribusi gagal')
+                ->body(collect($exception->errors())->flatten()->first() ?? 'Distribusi tidak dapat diproses.')
+                ->danger()
+                ->send();
+        } catch (DomainException $exception) {
+            Notification::make()
+                ->title('Distribusi gagal')
+                ->body($exception->getMessage())
+                ->danger()
+                ->send();
+        }
     }
 }

@@ -76,6 +76,20 @@ class ManageStockTransfer
                     throw ValidationException::withMessages(['items' => 'Biaya per satuan harus berupa angka non-negatif dengan maksimal dua desimal.']);
                 }
 
+                $available = LocationStock::query()->withoutGlobalScope('tenant')
+                    ->where('tenant_id', $source->tenant_id)
+                    ->where('branch_id', $source->getKey())
+                    ->where('inventory_item_id', $item->id)
+                    ->lockForUpdate()
+                    ->value('quantity');
+                $available = BigDecimal::of((string) ($available ?? '0'))->toScale(4);
+
+                if (BigDecimal::of($quantity)->isGreaterThan($available)) {
+                    throw ValidationException::withMessages([
+                        'items' => 'Stok '.$item->name.' di lokasi asal tidak mencukupi. Tersedia: '.rtrim(rtrim((string) $available, '0'), '.').'.',
+                    ]);
+                }
+
                 $seen[$item->id] = true;
                 StockTransferItem::query()->withoutGlobalScope('tenant')->create([
                     'tenant_id' => $source->tenant_id,
