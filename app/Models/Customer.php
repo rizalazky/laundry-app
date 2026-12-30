@@ -85,6 +85,24 @@ class Customer extends Model
         return $phone === '' ? null : $phone;
     }
 
+    /**
+     * A phone number is usable for WhatsApp invoices/notices only when it
+     * normalizes to an Indonesian mobile number (628...). Legacy rows may
+     * still hold null or invalid values; entry points must reject those.
+     */
+    public static function isValidPhone(?string $phone): bool
+    {
+        $normalizedPhone = self::normalizePhone($phone);
+
+        return $normalizedPhone !== null
+            && preg_match('/^628\d{7,12}$/', $normalizedPhone) === 1;
+    }
+
+    public function hasValidPhone(): bool
+    {
+        return self::isValidPhone($this->phone);
+    }
+
     public function setPhoneAttribute(?string $phone): void
     {
         $this->attributes['phone'] = self::normalizePhone($phone);

@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\Customers\Schemas;
 
 use App\Models\Customer;
+use App\Rules\IndonesianMobilePhone;
 use Closure;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -30,12 +31,15 @@ class CustomerForm
                         TextInput::make('phone')
                             ->label('Nomor Telepon / WhatsApp')
                             ->tel()
+                            ->required()
                             ->maxLength(25)
+                            ->helperText('Wajib diisi. Invoice dan pemberitahuan siap ambil dikirim ke nomor WhatsApp ini.')
                             ->live(onBlur: true)
                             ->afterStateUpdated(fn ($set, ?string $state) => $set('phone', Customer::normalizePhone($state)))
                             ->dehydrateStateUsing(fn (?string $state): ?string => Customer::normalizePhone($state))
                             ->rules(function (?Customer $record) use ($tenantId): array {
                                 return [
+                                    new IndonesianMobilePhone,
                                     function (string $attribute, mixed $value, Closure $fail) use ($tenantId, $record): void {
                                         $normalizedPhone = Customer::normalizePhone(is_string($value) ? $value : null);
 

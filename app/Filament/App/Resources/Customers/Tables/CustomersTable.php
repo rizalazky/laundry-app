@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\Customers\Tables;
 
+use App\Models\Customer;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -22,7 +23,11 @@ class CustomersTable
                 TextColumn::make('phone')
                     ->label('Telepon')
                     ->searchable()
-                    ->placeholder('—'),
+                    ->getStateUsing(fn (Customer $record): string => $record->hasValidPhone()
+                        ? $record->phone
+                        : 'Nomor HP belum diisi')
+                    ->color(fn (Customer $record): ?string => $record->hasValidPhone() ? null : 'warning')
+                    ->icon(fn (Customer $record): ?string => $record->hasValidPhone() ? null : 'heroicon-m-exclamation-triangle'),
 
                 TextColumn::make('email')
                     ->label('Email')

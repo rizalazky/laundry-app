@@ -26,6 +26,7 @@ use App\Models\Service;
 use App\Models\TenantPaymentMethod;
 use App\Models\TransferPaymentSubmission;
 use App\Models\User;
+use App\Rules\IndonesianMobilePhone;
 use App\Rules\UniqueCustomerPhone;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -220,8 +221,13 @@ class PointOfSale extends Page implements HasForms
                         TextInput::make('phone')
                             ->label('Nomor HP / WhatsApp')
                             ->tel()
+                            ->required()
                             ->maxLength(25)
-                            ->rules([new UniqueCustomerPhone((int) $this->currentBranch()->tenant_id)]),
+                            ->helperText('Wajib diisi untuk mengirim invoice via WhatsApp.')
+                            ->rules([
+                                new IndonesianMobilePhone,
+                                new UniqueCustomerPhone((int) $this->currentBranch()->tenant_id),
+                            ]),
                     ])
                     ->createOptionAction(fn ($action) => $action
                         ->label('Tambah pelanggan baru')
@@ -429,7 +435,7 @@ class PointOfSale extends Page implements HasForms
 
         $data = validator($data, [
             'name' => ['required', 'string', 'max:255'],
-            'phone' => ['nullable', 'string', 'max:25', new UniqueCustomerPhone((int) $this->currentBranch()->tenant_id)],
+            'phone' => ['required', 'string', 'max:25', new IndonesianMobilePhone, new UniqueCustomerPhone((int) $this->currentBranch()->tenant_id)],
         ])->validate();
 
         $customer = Customer::query()->create([
