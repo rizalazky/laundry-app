@@ -164,6 +164,34 @@ class EmailVerificationFlowTest extends TestCase
         ]);
     }
 
+    public function test_unverified_owner_can_log_out_from_verification_notice(): void
+    {
+        $owner = $this->makeUnverifiedOwner();
+
+        $this->actingAs($owner)
+            ->get(route('verification.notice'))
+            ->assertOk()
+            ->assertSee(route('logout'), false)
+            ->assertSee('Keluar');
+
+        $this->actingAs($owner)
+            ->post(route('logout'))
+            ->assertRedirect('/login');
+
+        $this->assertGuest();
+    }
+
+    public function test_logout_is_not_available_over_get(): void
+    {
+        $owner = $this->makeUnverifiedOwner();
+
+        $this->actingAs($owner)
+            ->get('/logout')
+            ->assertMethodNotAllowed();
+
+        $this->assertAuthenticatedAs($owner);
+    }
+
     private function makeUnverifiedOwner(): User
     {
         $tenant = Tenant::factory()->create();

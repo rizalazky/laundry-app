@@ -67,6 +67,9 @@ Route::middleware(['guest', 'throttle:5,1'])->group(function (): void {
 });
 
 Route::middleware('auth')->group(function (): void {
+    Route::post('/logout', [UnifiedTenantLoginController::class, 'logout'])
+        ->name('logout');
+
     Route::get('/email/verify', [EmailVerificationController::class, 'notice'])
         ->name('verification.notice');
 
