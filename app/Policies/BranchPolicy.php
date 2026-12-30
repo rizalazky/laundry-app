@@ -18,9 +18,13 @@ class BranchPolicy
 
     public function view(User $user, Branch $branch): bool
     {
-        return $this->viewAny($user)
-            && (int) $user->tenant_id === (int) $branch->tenant_id
-            && $user->canAccessTenant($branch);
+        if (! $this->viewAny($user) || (int) $user->tenant_id !== (int) $branch->tenant_id) {
+            return false;
+        }
+
+        // The owner must be able to open an inactive outlet to reactivate
+        // it; staff access still requires an active branch assignment.
+        return $user->role === 'tenant_owner' || $user->canAccessTenant($branch);
     }
 
     public function create(User $user): bool
@@ -29,7 +33,8 @@ class BranchPolicy
             && $user->tenant_id !== null
             && $user->role === 'tenant_owner'
             && $user->hasPermissionTo('branches.manage')
-            && app(EntitlementService::class)->canCreateBranch($user->tenant);
+            && (app(EntitlementService::class)->canCreateBranch($user->tenant)
+                || app(EntitlementService::class)->canCreateBranch($user->tenant, isWorkshop: true));
     }
 
     public function update(User $user, Branch $branch): bool

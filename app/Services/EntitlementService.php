@@ -85,30 +85,45 @@ class EntitlementService
         return null;
     }
 
-    public function canCreateBranch(Tenant $tenant): bool
+    public function outletLimit(Tenant $tenant): ?int
+    {
+        $feature = $this->feature($tenant, 'max_outlets');
+
+        return $feature !== null
+            ? $this->limit($tenant, 'max_outlets')
+            : ($tenant->max_branches === null ? null : max(0, (int) $tenant->max_branches));
+    }
+
+    public function activeOutletCount(Tenant $tenant): int
+    {
+        return $tenant->branches()
+            ->where('is_workshop', false)
+            ->where('is_active', true)
+            ->count();
+    }
+
+    public function canCreateBranch(Tenant $tenant, bool $isWorkshop = false): bool
     {
         if (! $this->canWrite($tenant)) {
             return false;
         }
 
-        $feature = $this->feature($tenant, 'max_outlets');
-        $limit = $feature !== null
-            ? $this->limit($tenant, 'max_outlets')
-            : ($tenant->max_branches === null ? null : max(0, (int) $tenant->max_branches));
+        // Plan limits are explicitly outlet limits (max_outlets); workshops
+        // are separate processing locations and never consume an outlet
+        // seat, so a workshop may be added even at full outlet quota.
+        if ($isWorkshop) {
+            return true;
+        }
+
+        $limit = $this->outletLimit($tenant);
 
         if ($limit === null) {
             return true;
         }
 
-        $branches = $tenant->branches();
-
-        // Plan limits are explicitly outlet limits; workshops are separate
-        // processing locations and do not consume an outlet seat.
-        if ($feature !== null) {
-            $branches->where('is_workshop', false);
-        }
-
-        return $branches->count() < $limit;
+        // Only active outlets consume quota; reactivating an inactive
+        // outlet is checked separately at edit time.
+        return $this->activeOutletCount($tenant) < $limit;
     }
 
     public function canCreateUser(Tenant $tenant): bool
@@ -122,11 +137,17 @@ class EntitlementService
         return $limit === null || $tenant->users()->where('role', '!=', 'super_admin')->count() < $limit;
     }
 
-    public function assertCanCreateBranch(Tenant $tenant): void
+    public function assertCanCreateBranch(Tenant $tenant, bool $isWorkshop = false): void
     {
-        if (! $this->canCreateBranch($tenant)) {
+        if (! $this->canCreateBranch($tenant, $isWorkshop)) {
+            $limit = $this->outletLimit($tenant);
+            $usage = $limit === null
+                ? 'Kuota outlet pada paket Anda sudah penuh.'
+                : 'Kuota outlet paket Anda sudah penuh ('.$this->activeOutletCount($tenant).' dari '.$limit.' outlet aktif). '
+                    .'Workshop tidak dihitung dalam kuota outlet. Upgrade paket atau nonaktifkan outlet lain untuk menambah outlet.';
+
             throw ValidationException::withMessages([
-                'data.name' => 'Kuota outlet/cabang pada paket Anda sudah penuh.',
+                'data.name' => $usage,
             ]);
         }
     }
