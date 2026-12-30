@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Enums\CourierTaskStatus;
+use App\Enums\CourierTaskType;
 use App\Filament\App\Pages\BranchManagerDashboard;
 use App\Filament\App\Pages\CashierDashboard;
 use App\Filament\App\Pages\CourierDashboard;
@@ -13,6 +15,9 @@ use App\Filament\App\Widgets\RecentOrderActivity;
 use App\Filament\App\Widgets\StaffDashboardOverview;
 use App\Filament\App\Widgets\TodayAttendanceSummary;
 use App\Models\Branch;
+use App\Models\CourierTask;
+use App\Models\Customer;
+use App\Models\Order;
 use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Tenant;
@@ -81,7 +86,6 @@ class DashboardPermissionTest extends TestCase
         $this->assertTrue(Dashboard::canAccess());
     }
 
-
     public function test_dashboard_access_is_denied_after_authenticated_user_is_deactivated(): void
     {
         $tenant = Tenant::factory()->create();
@@ -94,7 +98,6 @@ class DashboardPermissionTest extends TestCase
 
         $this->assertFalse(Dashboard::canAccess());
     }
-
 
     public function test_dashboard_widgets_reject_a_stale_actor_after_deactivation(): void
     {
@@ -110,7 +113,6 @@ class DashboardPermissionTest extends TestCase
         $this->assertFalse(TodayAttendanceSummary::canView());
     }
 
-
     private function grantPermission(Tenant $tenant, string $role, string $slug): void
     {
         $permission = Permission::query()->firstOrCreate(
@@ -124,6 +126,7 @@ class DashboardPermissionTest extends TestCase
             'permission_id' => $permission->id,
         ]);
     }
+
     public function test_staff_dashboard_does_not_render_owner_financial_or_company_widgets(): void
     {
         $tenant = Tenant::factory()->create();
@@ -137,7 +140,6 @@ class DashboardPermissionTest extends TestCase
         $this->assertFalse(TodayAttendanceSummary::canView());
     }
 
-
     public function test_cashier_dashboard_widget_is_exclusive_to_cashier_role(): void
     {
         $tenant = Tenant::factory()->create();
@@ -149,5 +151,46 @@ class DashboardPermissionTest extends TestCase
 
         $this->actingAs($manager);
         $this->assertFalse(CashierDashboardOverview::canView());
+    }
+
+    public function test_courier_and_manager_dashboards_show_real_stats_instead_of_a_blank_panel(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+        $order = Order::factory()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'customer_id' => $customer->id,
+        ]);
+        $courier = User::factory()->for($tenant)->withRole('courier')->create();
+        $courier->branches()->attach($branch);
+        $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($branch);
+
+        CourierTask::query()->create([
+            'tenant_id' => $tenant->id,
+            'order_id' => $order->id,
+            'courier_id' => $courier->id,
+            'created_by' => $manager->id,
+            'task_type' => CourierTaskType::Pickup,
+            'address' => 'Jl. Mawar No. 10',
+            'status' => CourierTaskStatus::Assigned,
+        ]);
+
+        $stats = function (User $user): array {
+            $this->actingAs($user);
+            $widget = new StaffDashboardOverview;
+            $method = new \ReflectionMethod($widget, 'getStats');
+
+            return collect($method->invoke($widget))
+                ->map(fn ($stat): string => $stat->getLabel().'='.$stat->getValue())
+                ->all();
+        };
+
+        $this->assertContains('Tugas Aktif=1', $stats($courier));
+        $this->assertContains('Selesai Hari Ini=0', $stats($courier));
+        $this->assertContains('Order Hari Ini=1', $stats($manager));
+        $this->assertContains('Siap Diambil=0', $stats($manager));
     }
 }
