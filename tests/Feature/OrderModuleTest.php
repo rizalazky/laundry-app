@@ -23,16 +23,16 @@ use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Service;
+use App\Models\Tenant;
 use App\Models\TenantPaymentGatewayConfiguration;
 use App\Models\TenantPaymentMethod;
-use App\Models\Tenant;
 use App\Models\User;
+use App\Services\EnsureTenantPaymentMethods;
+use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use App\Support\MoneyFormatter;
 use Carbon\Carbon;
 use DomainException;
 use Filament\Facades\Filament;
-use App\Services\EnsureTenantPaymentMethods;
-use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -310,7 +310,7 @@ class OrderModuleTest extends TestCase
         $this->actingAs($otherCashier)->get('/app/DGO/orders/'.$elsewhere->id)->assertOk();
     }
 
-    public function test_only_cashier_level_roles_can_open_the_create_page_but_everyone_can_view_the_list(): void
+    public function test_only_cashier_level_roles_can_open_order_pages(): void
     {
         foreach (['branch_manager', 'cashier'] as $role) {
             $this->actingAs($this->staff($role))->get('/app/PUSAT/orders/create')->assertOk();
@@ -318,7 +318,7 @@ class OrderModuleTest extends TestCase
 
         $operator = $this->staff('operator');
 
-        $this->actingAs($operator)->get('/app/PUSAT/orders')->assertOk();
+        $this->actingAs($operator)->get('/app/PUSAT/orders')->assertForbidden();
         $this->actingAs($operator)->get('/app/PUSAT/orders/create')->assertForbidden();
     }
 
@@ -1017,20 +1017,17 @@ class OrderModuleTest extends TestCase
             ->assertActionHidden('cancelOrder');
     }
 
-    public function test_operator_can_update_production_status_but_cannot_record_payments(): void
+    public function test_operator_cannot_open_the_order_detail_page(): void
     {
+        // Operators advance production status from the workshop queue
+        // (covered by WorkshopOperatorTest), not from the cashier's
+        // Order pages.
         $operator = $this->staff('operator');
         $order = $this->makeOrder();
-        $this->actAsInPanel($operator);
 
-        $page = Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()]);
-
-        $page->assertActionHidden('recordPayment');
-        $page->callAction('changeStatus', ['status' => 'washing'])->assertNotified('Status diperbarui');
-        $this->assertSame(OrderStatus::Washing, $order->fresh()->status);
-        $washingLog = $order->statusLogs()->where('to_status', 'washing')->sole();
-        $this->assertNull($washingLog->worker_id);
-        $this->assertNull($washingLog->machine_code);
+        $this->actingAs($operator)
+            ->get('/app/PUSAT/orders/'.$order->id)
+            ->assertForbidden();
     }
 
     public function test_staff_assigned_to_another_branch_cannot_view_the_order(): void
@@ -1164,6 +1161,7 @@ class OrderModuleTest extends TestCase
             'amount' => '5000.00',
         ]);
     }
+
     public function test_orders_default_to_pos_and_integrations_can_set_a_supported_order_source(): void
     {
         $cashier = $this->staff('cashier');
@@ -1220,5 +1218,4 @@ class OrderModuleTest extends TestCase
             ->assertSee('Sesuai Jadwal')
             ->assertSee('Tanpa Tenggat');
     }
-
 }

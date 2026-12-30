@@ -43,6 +43,21 @@ class OrderResource extends Resource
 
     protected static ?string $pluralModelLabel = 'Order';
 
+    public static function canAccess(): bool
+    {
+        $user = Auth::user();
+
+        // The Order pages are the cashier's workspace (receipts, payments,
+        // handover). Production operators work from the workshop queue, so
+        // the resource stays hidden from them even when their role matrix
+        // grants orders.view for production screens.
+        return $user !== null
+            && $user->is_active
+            && $user->tenant_id !== null
+            && in_array($user->role, ['tenant_owner', 'branch_manager', 'cashier'], true)
+            && $user->hasPermissionTo('orders.view');
+    }
+
     public static function getEloquentQuery(): Builder
     {
         $user = Auth::user();
