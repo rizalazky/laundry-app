@@ -195,6 +195,13 @@ class RolePermissionManagementTest extends TestCase
         $tenant = Tenant::factory()->create();
         $branch = \App\Models\Branch::factory()->for($tenant)->create();
         $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        // Tenant creation provisions default operator permissions from the
+        // permission catalog rows the grant migration creates; clear them so
+        // the arranged permission is the role's only existing one.
+        RolePermission::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('role', 'operator')
+            ->delete();
         $permission = Permission::query()->create([
             'name' => 'Kelola Pelanggan',
             'slug' => 'customers.manage',
