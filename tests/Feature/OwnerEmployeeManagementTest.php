@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Owner\Pages\RolePermissions;
 use App\Filament\Owner\Resources\Users\Pages\CreateUser;
+use App\Filament\Owner\Resources\Users\Pages\ListUsers;
 use App\Filament\Owner\Resources\Users\UserResource;
 use App\Models\Branch;
 use App\Models\Permission;
@@ -12,6 +13,8 @@ use App\Models\Tenant;
 use App\Models\User;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -154,5 +157,64 @@ class OwnerEmployeeManagementTest extends TestCase
             'role' => 'cashier',
             'permission_id' => $permission->id,
         ]);
+    }
+
+    public function test_owner_can_change_employee_password_from_employee_list(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $staff = User::factory()->for($tenant)->withRole('cashier')->create([
+            'password' => 'password-lama',
+        ]);
+        DB::table('sessions')->insert([
+            'id' => 'staff-session',
+            'user_id' => $staff->id,
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'test',
+            'payload' => 'test',
+            'last_activity' => now()->timestamp,
+        ]);
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(ListUsers::class)
+            ->assertTableActionVisible('changePassword', $staff)
+            ->callTableAction('changePassword', $staff, data: [
+                'password' => 'password-baru-123',
+                'password_confirmation' => 'password-baru-123',
+            ])
+            ->assertHasNoTableActionErrors()
+            ->assertNotified('Kata sandi karyawan berhasil diubah');
+
+        $this->assertTrue(Hash::check('password-baru-123', $staff->fresh()->password));
+        $this->assertDatabaseMissing('sessions', ['id' => 'staff-session']);
+        $this->assertDatabaseHas('activity_logs', [
+            'tenant_id' => $tenant->id,
+            'user_id' => $owner->id,
+            'action' => 'staff.password_changed',
+            'subject_id' => $staff->id,
+        ]);
+    }
+
+    public function test_owner_cannot_change_password_of_other_tenant_employee(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $foreignTenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $foreignStaff = User::factory()->for($foreignTenant)->withRole('cashier')->create([
+            'password' => 'password-lama',
+        ]);
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(ListUsers::class)
+            ->assertCanNotSeeTableRecords([$foreignStaff]);
+
+        $this->assertFalse($owner->can('update', $foreignStaff));
+        $this->assertTrue(Hash::check('password-lama', $foreignStaff->fresh()->password));
     }
 }
