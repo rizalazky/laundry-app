@@ -153,7 +153,7 @@ class BankTransferResource extends Resource
 
     private static function parseAmount(mixed $amount): ?float
     {
-        if (is_numeric($amount)) {
+        if (is_int($amount) || is_float($amount)) {
             return (float) $amount;
         }
 
@@ -161,6 +161,10 @@ class BankTransferResource extends Resource
             return null;
         }
 
+        // The masked IdrInput state uses Indonesian formatting ("2.000"),
+        // which is_numeric() would misread as the decimal 2. Normalize the
+        // thousand/decimal separators before the numeric check, mirroring
+        // IdrInput::normalizeLocalizedValue().
         $value = trim($amount);
 
         if (str_contains($value, ',')) {
