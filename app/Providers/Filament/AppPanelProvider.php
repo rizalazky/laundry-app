@@ -63,7 +63,8 @@ class AppPanelProvider extends PanelProvider
                     ->label('Tambah Cabang')
                     ->icon('heroicon-m-plus'),
                 Action::make('singleBranchNotice')
-                    ->label('Anda hanya memiliki akses ke satu cabang.')
+                    ->label('Akses satu cabang saja.')
+                    ->tooltip('Anda hanya memiliki akses ke satu cabang.')
                     ->icon('heroicon-m-building-office-2')
                     ->disabled()
                     ->visible(function (): bool {

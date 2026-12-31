@@ -52,6 +52,7 @@ class AppPanelLayoutTest extends TestCase
         $this->actingAs($cashier)
             ->get('/app/ONLY-01')
             ->assertOk()
+            ->assertSee('Akses satu cabang saja.')
             ->assertSee('Anda hanya memiliki akses ke satu cabang.');
     }
 
@@ -66,6 +67,6 @@ class AppPanelLayoutTest extends TestCase
         $this->actingAs($cashier)
             ->get('/app/MULTI-01')
             ->assertOk()
-            ->assertDontSee('Anda hanya memiliki akses ke satu cabang.');
+            ->assertDontSee('Akses satu cabang saja.');
     }
 }
