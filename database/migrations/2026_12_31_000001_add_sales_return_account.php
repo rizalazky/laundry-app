@@ -32,6 +32,54 @@ return new class extends Migration
                 'updated_at' => $now,
             ]);
         }
+
+        $this->backfillGrossPaidAmountForRefundedOrders();
+    }
+
+    /**
+     * Before sales returns, a refund reduced orders.paid_amount (stored net)
+     * and moved payment_status backward. paid_amount is gross now and refunds
+     * are tracked separately, so rebuild both from the non-refund payment
+     * ledger for every order that was ever refunded; otherwise the same
+     * refund would be subtracted twice (netPaidAmount, refund capacity,
+     * balance due, cancellation checks). Orders without a refund are
+     * untouched, and re-running this recomputes the same values.
+     */
+    private function backfillGrossPaidAmountForRefundedOrders(): void
+    {
+        DB::table('orders')
+            ->select('id', 'total')
+            ->whereExists(function ($query): void {
+                $query->select(DB::raw(1))
+                    ->from('payments')
+                    ->whereColumn('payments.order_id', 'orders.id')
+                    ->where('payments.type', 'refund');
+            })
+            ->orderBy('id')
+            ->chunkById(100, function ($orders): void {
+                foreach ($orders as $order) {
+                    $grossPaid = DB::table('payments')
+                        ->where('order_id', $order->id)
+                        ->where('type', '!=', 'refund')
+                        ->sum('amount');
+
+                    // SQLite returns SUM() as float; normalize to 2 decimals
+                    // the same way Order::recalculatePayment() does.
+                    $grossPaid = number_format((float) $grossPaid, 2, '.', '');
+                    $total = number_format((float) $order->total, 2, '.', '');
+
+                    $paymentStatus = match (true) {
+                        bccomp($grossPaid, '0.00', 2) <= 0 && bccomp($total, '0.00', 2) > 0 => 'unpaid',
+                        bccomp($grossPaid, $total, 2) >= 0 => 'paid',
+                        default => 'partial',
+                    };
+
+                    DB::table('orders')->where('id', $order->id)->update([
+                        'paid_amount' => $grossPaid,
+                        'payment_status' => $paymentStatus,
+                    ]);
+                }
+            });
     }
 
     public function down(): void
