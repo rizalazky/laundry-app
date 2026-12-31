@@ -289,7 +289,9 @@ class ViewOrder extends ViewRecord
                 DateTimePicker::make('scheduled_at')
                     ->label('Jadwal Antar / Jemput')
                     ->seconds(false)
-                    ->native(false),
+                    ->native(false)
+                    ->minDate(fn (): Carbon => now()->startOfMinute())
+                    ->validationMessages(['after_or_equal' => 'Jadwal antar/jemput tidak boleh berada di masa lalu.']),
                 Textarea::make('notes')
                     ->label('Catatan untuk Kurir')
                     ->rows(2)

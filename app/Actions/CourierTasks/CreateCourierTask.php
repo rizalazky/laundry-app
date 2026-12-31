@@ -47,6 +47,12 @@ class CreateCourierTask
             throw new DomainException('Alamat tugas wajib diisi dan maksimal 2.000 karakter.');
         }
 
+        // The picker has minute precision, so the current minute stays valid
+        // even though its first seconds have already passed.
+        if ($scheduledAt !== null && $scheduledAt < now()->startOfMinute()) {
+            throw new DomainException('Jadwal antar/jemput tidak boleh berada di masa lalu.');
+        }
+
         return DB::transaction(function () use ($order, $type, $address, $courierId, $actor, $scheduledAt, $notes): CourierTask {
             $lockedOrder = Order::query()->withoutGlobalScope('tenant')
                 ->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
