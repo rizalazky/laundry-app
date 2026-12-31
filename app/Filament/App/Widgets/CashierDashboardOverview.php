@@ -99,14 +99,17 @@ class CashierDashboardOverview extends Widget
                 'icon' => 'heroicon-o-shopping-bag',
                 'primary' => false,
             ],
-            [
+        ];
+
+        if (AttendanceResource::canAccess()) {
+            $shortcuts[] = [
                 'label' => 'Presensi',
                 'description' => 'Absen masuk dan keluar',
                 'url' => AttendanceResource::getUrl('index'),
                 'icon' => 'heroicon-o-clock',
                 'primary' => false,
-            ],
-        ];
+            ];
+        }
 
         if (CashDrawerRequestResource::canAccess()) {
             $shortcuts[] = [

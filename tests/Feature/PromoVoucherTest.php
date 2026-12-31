@@ -194,6 +194,7 @@ class PromoVoucherTest extends TestCase
             'code' => 'FOREIGNPROMO',
         ]);
     }
+
     public function test_owner_can_create_fixed_promo_with_localized_rupiah_value(): void
     {
         $tenant = Tenant::factory()->create();
@@ -222,4 +223,91 @@ class PromoVoucherTest extends TestCase
         ]);
     }
 
+    public function test_promo_form_rejects_percentage_above_100_and_zero_benefit(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $tenant->branches()->create(['code' => 'PUSAT', 'name' => 'Pusat', 'is_active' => true]);
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreatePromo::class)
+            ->fillForm([
+                'name' => 'Promo 150 Persen',
+                'category' => Promo::CATEGORY_BASIC,
+                'reward_type' => Promo::REWARD_PERCENT,
+                'reward_value' => 150,
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['reward_value'])
+            ->assertSee('Persentase promo harus lebih dari 0 dan maksimal 100%.');
+
+        Livewire::test(CreatePromo::class)
+            ->fillForm([
+                'name' => 'Promo Nol Persen',
+                'category' => Promo::CATEGORY_BASIC,
+                'reward_type' => Promo::REWARD_PERCENT,
+                'reward_value' => 0,
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['reward_value']);
+
+        Livewire::test(CreatePromo::class)
+            ->fillForm([
+                'name' => 'Promo Nominal Nol',
+                'category' => Promo::CATEGORY_BASIC,
+                'reward_type' => Promo::REWARD_FIXED,
+                'reward_value' => 0,
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['reward_value'])
+            ->assertSee('Nominal promo harus lebih dari 0.');
+
+        $this->assertDatabaseCount('promos', 0);
+    }
+
+    public function test_promo_and_voucher_forms_reject_reversed_dates_with_indonesian_message(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $tenant->branches()->create(['code' => 'PUSAT', 'name' => 'Pusat', 'is_active' => true]);
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreatePromo::class)
+            ->fillForm([
+                'name' => 'Promo Tanggal Terbalik',
+                'category' => Promo::CATEGORY_BASIC,
+                'reward_type' => Promo::REWARD_PERCENT,
+                'reward_value' => 10,
+                'start_at' => now()->addDay()->format('Y-m-d H:i:s'),
+                'end_at' => now()->subDay()->format('Y-m-d H:i:s'),
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['end_at'])
+            ->assertSee('Akhir Promo tidak boleh sebelum Mulai Promo.');
+
+        Livewire::test(CreateVoucher::class)
+            ->fillForm([
+                'code' => 'TANGGALTERBALIK',
+                'voucher_type' => Voucher::TYPE_GENERAL,
+                'starts_at' => now()->addDay()->format('Y-m-d H:i:s'),
+                'expires_at' => now()->subDay()->format('Y-m-d H:i:s'),
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['expires_at'])
+            ->assertSee('Akhir Berlaku tidak boleh sebelum Mulai Berlaku.');
+
+        $this->assertDatabaseCount('promos', 0);
+        $this->assertDatabaseCount('vouchers', 0);
+    }
 }

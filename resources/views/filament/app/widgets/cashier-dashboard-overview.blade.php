@@ -134,6 +134,7 @@
         </div>
     </x-filament::section>
 
+    @if (\App\Filament\App\Resources\Attendances\AttendanceResource::canAccess())
     <x-filament::section>
         <x-slot name="heading">Absensi Hari Ini</x-slot>
         @if ($attendance)
@@ -161,4 +162,5 @@
             </x-filament::button>
         </div>
     </x-filament::section>
+    @endif
 </div>

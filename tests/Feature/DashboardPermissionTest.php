@@ -26,7 +26,9 @@ use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Tenant;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class DashboardPermissionTest extends TestCase
@@ -345,5 +347,89 @@ class DashboardPermissionTest extends TestCase
             ->all();
 
         $this->assertContains('Piutang=30.000', $stats);
+    }
+
+    public function test_dashboard_attendance_shortcut_hidden_without_attendance_permission(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($branch);
+        $courier = User::factory()->for($tenant)->withRole('courier')->create();
+        $courier->branches()->attach($branch);
+
+        $cashierShortcuts = function () use ($branch): array {
+            Filament::setCurrentPanel('app');
+            Filament::setTenant($branch);
+            $widget = new CashierDashboardOverview;
+            $method = new \ReflectionMethod($widget, 'getViewData');
+
+            return collect($method->invoke($widget)['shortcuts'])->pluck('label')->all();
+        };
+        $courierStats = function (): array {
+            $widget = new StaffDashboardOverview;
+            $method = new \ReflectionMethod($widget, 'getStats');
+
+            return collect($method->invoke($widget))->map(fn ($stat): string => $stat->getLabel())->all();
+        };
+
+        // Default role permissions include attendance.view; revoke it the
+        // way an owner would in the permission matrix (UAT-076).
+        RolePermission::query()
+            ->where('tenant_id', $tenant->id)
+            ->whereIn('role', ['cashier', 'courier'])
+            ->whereHas('permission', fn ($query) => $query->where('slug', 'attendance.view'))
+            ->delete();
+
+        $this->actingAs($cashier);
+        $this->assertNotContains('Presensi', $cashierShortcuts());
+
+        $this->actingAs($courier);
+        $this->assertNotContains('Presensi', $courierStats());
+
+        $this->grantPermission($tenant, 'cashier', 'attendance.view');
+        $this->grantPermission($tenant, 'courier', 'attendance.view');
+
+        $this->actingAs($cashier);
+        $this->assertContains('Presensi', $cashierShortcuts());
+
+        $this->actingAs($courier);
+        $this->assertContains('Presensi', $courierStats());
+    }
+
+    public function test_cashier_dashboard_attendance_section_hidden_without_attendance_permission(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($branch);
+
+        $renderWidget = function () use ($branch) {
+            Filament::setCurrentPanel('app');
+            Filament::setTenant($branch);
+
+            return Livewire::test(CashierDashboardOverview::class);
+        };
+
+        // Revoke attendance.view the way an owner would in the permission
+        // matrix (UAT-076): the attendance section and its button must go
+        // too, not just the Presensi shortcut.
+        RolePermission::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('role', 'cashier')
+            ->whereHas('permission', fn ($query) => $query->where('slug', 'attendance.view'))
+            ->delete();
+
+        $this->actingAs($cashier);
+        $renderWidget()
+            ->assertDontSee('Absensi Hari Ini')
+            ->assertDontSee('Buka Presensi');
+
+        $this->grantPermission($tenant, 'cashier', 'attendance.view');
+
+        $this->actingAs($cashier);
+        $renderWidget()
+            ->assertSee('Absensi Hari Ini')
+            ->assertSee('Buka Presensi');
     }
 }

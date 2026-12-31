@@ -44,7 +44,8 @@ class LoyaltyPointRuleForm
                     TextInput::make('points_per_step')->label('Poin per Kelipatan')->numeric()->integer()
                         ->minValue(1)->maxValue(1000000000)->required(),
                     DateTimePicker::make('starts_at')->label('Mulai Program')->seconds(false)->required(),
-                    DateTimePicker::make('ends_at')->label('Akhir Program')->seconds(false)->after('starts_at')->required(),
+                    DateTimePicker::make('ends_at')->label('Akhir Program')->seconds(false)->after('starts_at')->required()
+                        ->validationMessages(['after' => 'Akhir Program harus setelah Mulai Program.']),
                     Toggle::make('is_active')->label('Program Aktif')->default(true)->inline(false),
                 ]),
         ]);

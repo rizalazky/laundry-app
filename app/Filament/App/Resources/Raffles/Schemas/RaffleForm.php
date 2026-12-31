@@ -24,7 +24,8 @@ class RaffleForm
                     Raffle::STATUS_CANCELLED => 'Dibatalkan',
                 ])->default(Raffle::STATUS_DRAFT)->required(),
                 DateTimePicker::make('starts_at')->label('Mulai Undian')->seconds(false),
-                DateTimePicker::make('ends_at')->label('Akhir Undian')->seconds(false)->afterOrEqual('starts_at'),
+                DateTimePicker::make('ends_at')->label('Akhir Undian')->seconds(false)->afterOrEqual('starts_at')
+                    ->validationMessages(['after_or_equal' => 'Akhir Undian tidak boleh sebelum Mulai Undian.']),
             ]),
             Section::make('Daftar Hadiah')->schema([
                 KeyValue::make('prizes')->label('Hadiah')
