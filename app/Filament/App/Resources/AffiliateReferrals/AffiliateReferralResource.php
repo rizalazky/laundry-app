@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\AffiliateReferrals;
 
 use App\Filament\App\Resources\AffiliateReferrals\Pages\ListAffiliateReferrals;
+use App\Filament\App\Resources\AffiliateReferrals\Tables\AffiliateReferralsTable;
 use App\Models\AffiliateReferral;
 use BackedEnum;
 use Filament\Resources\Resource;
