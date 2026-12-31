@@ -214,13 +214,17 @@ class Fin005PaymentBoundariesTest extends TestCase
 
         $this->actAsCashier();
 
+        // UAT-042/UAT-083: the prefilled amount must show the full
+        // thousand-separated balance ("100.000"), not just the leading
+        // digit group ("100") produced by re-formatting an already
+        // formatted string as a float.
         Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
             ->mountAction('recordPayment')
-            ->assertSet('mountedActions.0.data.amount', fn ($state): bool => is_numeric($state) && (float) $state === 100.0)
+            ->assertSet('mountedActions.0.data.amount', '100.000')
             ->set('mountedActions.0.data.amount', '125.000')
-            ->assertSet('mountedActions.0.data.amount', fn ($state): bool => is_numeric($state) && (float) $state === 100.0)
+            ->assertSet('mountedActions.0.data.amount', '100.000')
             ->set('mountedActions.0.data.amount', '75.000')
-            ->assertSet('mountedActions.0.data.amount', fn ($state): bool => is_numeric($state) && (float) $state === 75.0);
+            ->assertSet('mountedActions.0.data.amount', '75.000');
     }
 
     public function test_fin_005_filament_5_action_caps_overlimit_amount_to_outstanding_before_posting(): void
