@@ -49,7 +49,14 @@ class CustomerPolicy
 
     public function restore(User $user, Customer $customer): bool
     {
-        return false;
+        // Same gate as delete: owner/manager with customers.manage,
+        // tenant-scoped (UAT-073).
+        return $this->update($user, $customer);
+    }
+
+    public function restoreAny(User $user): bool
+    {
+        return $this->create($user);
     }
 
     public function forceDelete(User $user, Customer $customer): bool

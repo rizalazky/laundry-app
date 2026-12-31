@@ -107,7 +107,10 @@ class Order extends Model
 
     public function customer(): BelongsTo
     {
-        return $this->belongsTo(Customer::class);
+        // History must stay readable after a customer is soft-deleted
+        // (UAT-073); new-order/POS lookups query Customer directly and
+        // therefore still exclude deleted customers.
+        return $this->belongsTo(Customer::class)->withTrashed();
     }
 
     public function promo(): BelongsTo

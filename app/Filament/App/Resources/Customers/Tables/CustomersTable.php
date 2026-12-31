@@ -6,8 +6,13 @@ use App\Models\Customer;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\RestoreAction;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Validation\ValidationException;
 
 class CustomersTable
 {
@@ -41,12 +46,50 @@ class CustomersTable
                     ->placeholder('—')
                     ->visibleFrom('md'),
             ])
+            ->filters([
+                // Soft-deleted customers stay recoverable (UAT-073); the
+                // filter defaults to hiding them, exactly like before.
+                TrashedFilter::make()
+                    ->label('Pelanggan terhapus')
+                    ->placeholder('Sembunyikan yang terhapus')
+                    ->trueLabel('Tampilkan semua')
+                    ->falseLabel('Hanya yang terhapus'),
+            ])
             ->recordActions([
-                EditAction::make(),
+                EditAction::make()
+                    ->visible(fn (Customer $record): bool => ! $record->trashed()),
                 DeleteAction::make(),
+                RestoreAction::make()
+                    ->label('Pulihkan')
+                    ->modalHeading('Pulihkan pelanggan')
+                    ->modalDescription('Pelanggan akan kembali muncul di daftar dan pilihan order baru, dengan riwayat, deposit, dan poin yang sama.')
+                    ->modalSubmitActionLabel('Pulihkan')
+                    ->successNotificationTitle('Pelanggan berhasil dipulihkan.')
+                    ->using(function (Customer $record): bool {
+                        try {
+                            return (bool) $record->restore();
+                        } catch (ValidationException|UniqueConstraintViolationException $exception) {
+                            // e.g. the phone number was reused by a new
+                            // customer while this one was deleted. The
+                            // saving-event check is not atomic, so a race
+                            // can still hit the unique index instead;
+                            // surface the same clear message, never SQL.
+                            Notification::make()
+                                ->title('Pelanggan tidak dapat dipulihkan.')
+                                ->body($exception instanceof ValidationException
+                                    ? collect($exception->errors())->flatten()->implode(' ')
+                                    : 'Nomor telepon / WhatsApp sudah digunakan oleh pelanggan lain.')
+                                ->danger()
+                                ->send();
+
+                            return false;
+                        }
+                    }),
             ])
             ->toolbarActions([
                 DeleteBulkAction::make(),
+                // No bulk restore: mass restore would bypass the duplicate
+                // phone check that runs on each record's saving event.
             ])
             ->stackedOnMobile();
     }
