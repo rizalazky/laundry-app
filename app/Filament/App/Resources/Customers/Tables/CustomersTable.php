@@ -11,6 +11,7 @@ use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\QueryException;
 use Illuminate\Validation\ValidationException;
 
 class CustomersTable
@@ -67,12 +68,17 @@ class CustomersTable
                     ->using(function (Customer $record): bool {
                         try {
                             return (bool) $record->restore();
-                        } catch (ValidationException $exception) {
+                        } catch (ValidationException|QueryException $exception) {
                             // e.g. the phone number was reused by a new
-                            // customer while this one was deleted.
+                            // customer while this one was deleted. The
+                            // saving-event check is not atomic, so a race
+                            // can still hit the unique index instead;
+                            // surface the same clear message, never SQL.
                             Notification::make()
                                 ->title('Pelanggan tidak dapat dipulihkan.')
-                                ->body(collect($exception->errors())->flatten()->implode(' '))
+                                ->body($exception instanceof ValidationException
+                                    ? collect($exception->errors())->flatten()->implode(' ')
+                                    : 'Nomor telepon / WhatsApp sudah digunakan oleh pelanggan lain.')
                                 ->danger()
                                 ->send();
 
