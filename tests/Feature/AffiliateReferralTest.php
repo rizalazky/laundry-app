@@ -232,4 +232,34 @@ class AffiliateReferralTest extends TestCase
 
         $this->assertDatabaseCount('affiliate_referrals', 1);
     }
+
+    public function test_owner_can_open_affiliate_referrals_page(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $referred = Tenant::factory()->create(['name' => 'Tenant Referral UAT']);
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $this->actingAs($owner);
+        $referral = app(RegisterAffiliateReferral::class)->handle($tenant->id, $referred->id, 10);
+        $referral->update(['status' => AffiliateReferral::STATUS_APPROVED]);
+        $referral->payouts()->create([
+            'tenant_id' => $tenant->id,
+            'amount' => '50000.00',
+            'payout_date' => now()->toDateString(),
+            'status' => AffiliatePayout::STATUS_PAID,
+        ]);
+        $referral->payouts()->create([
+            'tenant_id' => $tenant->id,
+            'amount' => '75000.00',
+            'payout_date' => now()->toDateString(),
+            'status' => AffiliatePayout::STATUS_PENDING,
+        ]);
+
+        $this->actingAs($owner)
+            ->get('/owner/' . $tenant->slug . '/affiliate-referrals')
+            ->assertOk()
+            ->assertSee('Tenant Referral UAT')
+            ->assertSee('125.000')
+            ->assertSee('50.000')
+            ->assertSee('75.000');
+    }
 }
