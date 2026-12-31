@@ -11,7 +11,7 @@ use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Validation\ValidationException;
 
 class CustomersTable
@@ -68,7 +68,7 @@ class CustomersTable
                     ->using(function (Customer $record): bool {
                         try {
                             return (bool) $record->restore();
-                        } catch (ValidationException|QueryException $exception) {
+                        } catch (ValidationException|UniqueConstraintViolationException $exception) {
                             // e.g. the phone number was reused by a new
                             // customer while this one was deleted. The
                             // saving-event check is not atomic, so a race
