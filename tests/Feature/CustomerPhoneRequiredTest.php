@@ -245,4 +245,21 @@ class CustomerPhoneRequiredTest extends TestCase
         $this->assertDatabaseCount('orders', 0);
     }
 
+    public function test_pos_save_customer_phone_cannot_overwrite_a_valid_phone(): void
+    {
+        $customer = Customer::factory()->for($this->tenant)->create([
+            'name' => 'Nomor Sudah Valid',
+            'phone' => '081234567890',
+        ]);
+
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $customer->id)
+            ->set('customerPhone', '081398765432')
+            ->call('saveCustomerPhone')
+            ->assertHasErrors(['customerPhone']);
+
+        $this->assertSame('6281234567890', $customer->fresh()->phone);
+    }
 }
