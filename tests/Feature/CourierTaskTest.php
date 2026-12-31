@@ -20,7 +20,6 @@ use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class CourierTaskTest extends TestCase
@@ -78,6 +77,44 @@ class CourierTaskTest extends TestCase
         );
 
         $this->assertSame(CourierTaskType::Delivery, $task->task_type);
+        $this->assertSame(CourierTaskStatus::Assigned, $task->status);
+    }
+
+    public function test_courier_task_cannot_be_scheduled_in_the_past(): void
+    {
+        [, , , $order, $owner, $courier] = $this->business();
+
+        try {
+            app(CreateCourierTask::class)->handle(
+                order: $order,
+                type: CourierTaskType::Pickup,
+                address: 'Jl. Mawar No. 10',
+                courierId: (int) $courier->id,
+                user: $owner,
+                scheduledAt: now()->subDay(),
+            );
+            $this->fail('A courier task scheduled in the past should be rejected.');
+        } catch (DomainException $exception) {
+            $this->assertSame('Jadwal antar/jemput tidak boleh berada di masa lalu.', $exception->getMessage());
+        }
+
+        $this->assertDatabaseCount('courier_tasks', 0);
+    }
+
+    public function test_courier_task_can_be_scheduled_for_the_current_minute(): void
+    {
+        [, , , $order, $owner, $courier] = $this->business();
+        $this->travelTo(now()->startOfMinute()->addSeconds(30));
+
+        $task = app(CreateCourierTask::class)->handle(
+            order: $order,
+            type: CourierTaskType::Pickup,
+            address: 'Jl. Mawar No. 10',
+            courierId: (int) $courier->id,
+            user: $owner,
+            scheduledAt: now()->startOfMinute(),
+        );
+
         $this->assertSame(CourierTaskStatus::Assigned, $task->status);
     }
 
@@ -362,17 +399,19 @@ class CourierTaskTest extends TestCase
             $this->assertTrue($actor->hasPermissionTo('courier_tasks.view'), $role);
             $this->assertTrue($actor->hasPermissionTo('courier_tasks.manage'), $role);
 
+            $scheduledAt = now()->addDay()->setTime(9, 0);
+
             $task = app(CreateCourierTask::class)->handle(
                 order: $order,
                 type: CourierTaskType::Pickup,
                 address: 'Jl. Mawar No. 10',
                 courierId: (int) $courier->id,
                 user: $actor,
-                scheduledAt: Carbon::parse('2026-12-31 09:00:00'),
+                scheduledAt: $scheduledAt,
                 notes: 'Telepon pelanggan dulu',
             );
 
-            $this->assertSame('2026-12-31 09:00:00', $task->scheduled_at->format('Y-m-d H:i:s'));
+            $this->assertSame($scheduledAt->format('Y-m-d H:i:s'), $task->scheduled_at->format('Y-m-d H:i:s'));
             $this->assertSame('Telepon pelanggan dulu', $task->notes);
             $task->delete();
         }
