@@ -160,9 +160,13 @@ class ActivityLogResource extends Resource
 
                 TextColumn::make('properties')
                     ->label('Detail')
-                    ->formatStateUsing(fn (?array $state): string => $state === null
+                    // getStateUsing (not formatStateUsing): Filament treats an
+                    // array column state as a list and formats each item, so
+                    // the raw properties array must be encoded to a string
+                    // state first or rendering throws a TypeError (UAT-059).
+                    ->getStateUsing(fn (ActivityLog $record): string => empty($record->properties)
                         ? '—'
-                        : (json_encode($state, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '—'))
+                        : (json_encode($record->properties, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '—'))
                     ->wrap(),
             ]);
     }
