@@ -6,6 +6,7 @@ use App\Actions\Attendance\ClockIn;
 use App\Actions\Attendance\ClockOut;
 use App\Filament\App\Pages\RolePermissions;
 use App\Filament\App\Resources\ActivityLogs\ActivityLogResource;
+use App\Filament\App\Resources\Services\Pages\EditService;
 use App\Filament\App\Resources\Users\Pages\CreateUser;
 use App\Models\ActivityLog;
 use App\Models\Branch;
@@ -18,6 +19,7 @@ use App\Models\InventoryItem;
 use App\Models\InventoryUnit;
 use App\Enums\StockMovementType;
 use App\Models\RolePermission;
+use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\ActivityLogger;
@@ -345,6 +347,61 @@ class ActivityLogTest extends TestCase
         $this->actingAs($employee)
             ->get('/app/'.$branch->code.'/activity-logs')
             ->assertForbidden();
+    }
+
+    public function test_service_price_changes_are_activity_logged_with_old_and_new_prices(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $service = Service::factory()->for($tenant)->create([
+            'name' => 'Cuci Satuan',
+            'price' => 15000,
+        ]);
+        $service->branchPrices()->create([
+            'branch_id' => $branch->id,
+            'price' => 12000,
+        ]);
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(EditService::class, ['record' => $service->getRouteKey()])
+            ->fillForm([
+                'price' => 16000,
+                'branchPrices' => [
+                    ['branch_id' => $branch->id, 'price' => 13000],
+                ],
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $log = ActivityLog::query()->where('action', 'service.price_changed')->sole();
+
+        $this->assertSame($tenant->id, $log->tenant_id);
+        $this->assertSame($owner->id, $log->user_id);
+        $this->assertSame(Service::class, $log->subject_type);
+        $this->assertSame($service->id, $log->subject_id);
+        $this->assertSame('Cuci Satuan', $log->properties['service_name']);
+        $this->assertSame(['from' => '15000.00', 'to' => '16000.00'], $log->properties['changes']['price']);
+        $this->assertSame(
+            ['from' => '12000.00', 'to' => '13000.00'],
+            $log->properties['changes']['branch_prices'][$branch->id],
+        );
+
+        // Saving again without a price change must not add another log row.
+        Livewire::test(EditService::class, ['record' => $service->getRouteKey()])
+            ->fillForm([
+                'price' => 16000,
+                'branchPrices' => [
+                    ['branch_id' => $branch->id, 'price' => 13000],
+                ],
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame(1, ActivityLog::query()->where('action', 'service.price_changed')->count());
     }
 
     private function foreignContext(): array
