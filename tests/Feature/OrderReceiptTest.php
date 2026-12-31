@@ -142,12 +142,14 @@ class OrderReceiptTest extends TestCase
         $this->actingAs($manager);
         $record->handle($order, 1500, PaymentMethod::Cash, $manager, PaymentType::Refund);
 
+        // UAT-027: refund is a sales return; the receipt stays LUNAS and the
+        // refund remains visible as a negative entry.
         $this->actingAs($cashier)
             ->get(route('orders.receipt', $order))
             ->assertSee('Refund')
             ->assertSee('-Rp 1.500')
-            ->assertSee('SISA TAGIHAN')
-            ->assertDontSee('LUNAS');
+            ->assertSee('LUNAS')
+            ->assertDontSee('SISA TAGIHAN');
     }
 
     public function test_cancelled_order_is_marked_as_cancelled(): void

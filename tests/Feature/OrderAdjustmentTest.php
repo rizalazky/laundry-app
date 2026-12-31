@@ -7,6 +7,7 @@ use App\Actions\Orders\ManageOrderAdjustment;
 use App\Enums\PaymentMethod;
 use App\Models\Branch;
 use App\Models\Customer;
+use App\Models\Order;
 use App\Models\OrderAdjustment;
 use App\Models\Service;
 use App\Models\Tenant;
@@ -20,10 +21,14 @@ class OrderAdjustmentTest extends TestCase
     use RefreshDatabase;
 
     private Tenant $tenant;
+
     private Branch $branch;
+
     private User $cashier;
+
     private User $owner;
-    private \App\Models\Order $order;
+
+    private Order $order;
 
     protected function setUp(): void
     {
@@ -86,7 +91,17 @@ class OrderAdjustmentTest extends TestCase
         $this->assertSame(OrderAdjustment::STATUS_PAID, $paid->status);
         $this->assertNotNull($paid->payment_id);
         $this->assertSame(2, $this->order->payments()->count());
-        $this->assertSame('45000.00', $this->order->fresh()->paid_amount);
+        // UAT-027: refund is a sales return; the order stays paid in full.
+        $this->assertSame('70000.00', $this->order->fresh()->paid_amount);
+        $this->assertSame('0.00', $this->order->fresh()->balanceDue());
+
+        // Remaining refund capacity is net of the refund already paid out.
+        try {
+            $action->request($this->order, OrderAdjustment::TYPE_REFUND, '45000.01', 'Refund kedua', $this->cashier);
+            $this->fail('Refund request above remaining capacity must be rejected.');
+        } catch (DomainException) {
+            $this->assertSame(1, $this->order->adjustments()->count());
+        }
     }
 
     public function test_owner_cannot_approve_an_adjustment_from_another_tenant_even_with_a_forged_order_relation(): void

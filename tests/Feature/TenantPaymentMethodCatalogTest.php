@@ -5,24 +5,25 @@ namespace Tests\Feature;
 use App\Actions\Orders\CreateOrder;
 use App\Actions\Orders\RecordPayment;
 use App\Enums\PaymentMethod;
+use App\Enums\PaymentType;
+use App\Filament\App\Resources\PaymentMethods\Pages\EditPaymentMethod;
 use App\Models\Branch;
 use App\Models\Customer;
-use App\Models\Order;
-use App\Models\Payment;
 use App\Models\Journal;
+use App\Models\Order;
+use App\Models\OrderGatewayPaymentAttempt;
+use App\Models\Payment;
 use App\Models\Service;
 use App\Models\Tenant;
-use App\Models\TenantPaymentMethod;
 use App\Models\TenantPaymentGatewayConfiguration;
-use App\Models\OrderGatewayPaymentAttempt;
+use App\Models\TenantPaymentMethod;
+use App\Models\User;
 use App\Services\PaymentGateways\TenantOrderMidtransPaymentService;
+use DomainException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
-use App\Models\User;
-use App\Filament\App\Resources\PaymentMethods\Pages\EditPaymentMethod;
-use DomainException;
 use ReflectionMethod;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class TenantPaymentMethodCatalogTest extends TestCase
@@ -255,7 +256,6 @@ class TenantPaymentMethodCatalogTest extends TestCase
         $this->assertSame('Pembayaran Manual Lainnya', $payment->method_name_snapshot);
     }
 
-
     public function test_refund_can_reference_a_method_that_has_since_been_deactivated(): void
     {
         $method = TenantPaymentMethod::query()
@@ -279,13 +279,14 @@ class TenantPaymentMethodCatalogTest extends TestCase
             amount: 2000,
             method: $method,
             user: $owner,
-            type: \App\Enums\PaymentType::Refund,
+            type: PaymentType::Refund,
         );
 
         $this->assertSame('Tunai', $refund->method_name_snapshot);
-        $this->assertSame('3000.00', $order->fresh()->paid_amount);
+        // UAT-027: refund is a sales return; paid_amount stays gross.
+        $this->assertSame('5000.00', $order->fresh()->paid_amount);
+        $this->assertSame('3000.00', $order->fresh()->netPaidAmount());
     }
-
 
     public function test_settled_tenant_midtrans_webhook_posts_one_order_payment(): void
     {
@@ -410,6 +411,4 @@ class TenantPaymentMethodCatalogTest extends TestCase
         $this->assertSame(1, Payment::query()->where('order_id', $order->getKey())->count());
         Http::assertSentCount(2);
     }
-
-
 }
