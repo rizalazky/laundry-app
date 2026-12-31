@@ -215,8 +215,8 @@ class RecordPayment
                 }
             }
 
-            if ($type === PaymentType::Refund && $amount->isGreaterThan($locked->paid_amount)) {
-                throw new DomainException('Nominal refund melebihi total yang sudah dibayar ('.$locked->paid_amount.').');
+            if ($type === PaymentType::Refund && $amount->isGreaterThan($locked->netPaidAmount())) {
+                throw new DomainException('Nominal refund melebihi sisa dana yang dapat dikembalikan ('.$locked->netPaidAmount().').');
             }
 
             $payment = Payment::query()->create([

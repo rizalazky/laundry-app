@@ -5,8 +5,8 @@ namespace App\Actions\Accounting;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
 use App\Models\ChartOfAccount;
-use App\Models\Order;
 use App\Models\Journal;
+use App\Models\Order;
 use App\Models\Payment;
 use Brick\Math\BigDecimal;
 use DomainException;
@@ -50,9 +50,13 @@ class PostPaymentToAccounting
         $amount = BigDecimal::of((string) $payment->amount)->toScale(2);
         $isRefund = $payment->type === PaymentType::Refund;
 
+        // A refund of recognized service revenue is a sales return: debit the
+        // contra-revenue Retur Penjualan account so gross revenue and refunds
+        // stay visible separately, instead of reopening a receivable the
+        // customer no longer owes (UAT-027).
         $entries = $isRefund
             ? [
-                ['account_code' => $receivableAccount->code, 'debit' => (string) $amount, 'credit' => '0.00'],
+                ['account_code' => $resolver->system((int) $payment->tenant_id, 'sales_return')->code, 'debit' => (string) $amount, 'credit' => '0.00'],
                 ['account_code' => $assetAccount->code, 'debit' => '0.00', 'credit' => (string) $amount],
             ]
             : [
@@ -72,6 +76,7 @@ class PostPaymentToAccounting
             createdBy: $payment->received_by !== null ? (int) $payment->received_by : null,
         );
     }
+
     private function bankAccountAssetAccount(Payment $payment): ChartOfAccount
     {
         $account = ChartOfAccount::query()->withoutGlobalScope('tenant')
