@@ -464,22 +464,43 @@ class PointOfSale extends Page implements HasForms
     {
         abort_unless(static::canAccess(), 403);
 
-        $customer = $this->selectedCustomer();
+        $selectedCustomer = $this->selectedCustomer();
 
-        if ($customer === null) {
+        if ($selectedCustomer === null) {
             throw ValidationException::withMessages(['customerId' => 'Pilih pelanggan terlebih dahulu.']);
         }
 
-        $data = validator(
-            ['customerPhone' => $this->customerPhone],
-            ['customerPhone' => [
-                'required', 'string', 'max:25',
-                new IndonesianMobilePhone,
-                new UniqueCustomerPhone((int) $this->currentBranch()->tenant_id, (int) $customer->getKey()),
-            ]],
-        )->validate();
+        DB::transaction(function () use ($selectedCustomer): void {
+            $customer = Customer::query()
+                ->where('tenant_id', $this->currentBranch()->tenant_id)
+                ->lockForUpdate()
+                ->find($selectedCustomer->getKey());
 
-        $customer->update(['phone' => $data['customerPhone']]);
+            if ($customer === null) {
+                throw ValidationException::withMessages(['customerId' => 'Pilih pelanggan terlebih dahulu.']);
+            }
+
+            // This panel only completes a missing/invalid legacy number.
+            // Changing an already valid number goes through customer
+            // management (customers.manage), not the POS.
+            if ($customer->hasValidPhone()) {
+                throw ValidationException::withMessages([
+                    'customerPhone' => 'Nomor HP pelanggan sudah valid. Ubah nomor melalui menu Pelanggan.',
+                ]);
+            }
+
+            $data = validator(
+                ['customerPhone' => $this->customerPhone],
+                ['customerPhone' => [
+                    'required', 'string', 'max:25',
+                    new IndonesianMobilePhone,
+                    new UniqueCustomerPhone((int) $this->currentBranch()->tenant_id, (int) $customer->getKey()),
+                ]],
+            )->validate();
+
+            $customer->update(['phone' => $data['customerPhone']]);
+        });
+
         $this->customerPhone = '';
         $this->resetErrorBag('customerPhone');
     }

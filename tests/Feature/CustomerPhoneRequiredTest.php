@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Orders\CreateOrder;
 use App\Enums\ServiceUnit;
 use App\Filament\App\Pages\PointOfSale;
 use App\Filament\App\Resources\Customers\Pages\CreateCustomer;
@@ -14,6 +15,7 @@ use App\Models\RolePermission;
 use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
+use DomainException;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -210,5 +212,54 @@ class CustomerPhoneRequiredTest extends TestCase
 
         $this->assertSame('6281234567890', $legacy->fresh()->phone);
         $this->assertDatabaseCount('orders', 1);
+    }
+
+    public function test_create_order_action_rejects_a_customer_without_a_valid_phone(): void
+    {
+        $service = Service::factory()->for($this->tenant)->create([
+            'name' => 'Cuci Kiloan',
+            'unit' => ServiceUnit::Kilogram,
+            'price' => 7000,
+        ]);
+        $cashier = $this->actAsCashier();
+
+        foreach ([null, '12345'] as $phone) {
+            $legacy = Customer::factory()->for($this->tenant)->create(['phone' => $phone]);
+
+            try {
+                app(CreateOrder::class)->handle(
+                    branch: $this->branch,
+                    user: $cashier,
+                    customerId: $legacy->getKey(),
+                    items: [['service_id' => $service->getKey(), 'quantity' => 1]],
+                );
+                $this->fail('CreateOrder should reject a customer without a valid phone number.');
+            } catch (DomainException $exception) {
+                $this->assertSame(
+                    'Nomor HP pelanggan wajib dilengkapi sebelum membuat pesanan, agar invoice dapat dikirim via WhatsApp.',
+                    $exception->getMessage(),
+                );
+            }
+        }
+
+        $this->assertDatabaseCount('orders', 0);
+    }
+
+    public function test_pos_save_customer_phone_cannot_overwrite_a_valid_phone(): void
+    {
+        $customer = Customer::factory()->for($this->tenant)->create([
+            'name' => 'Nomor Sudah Valid',
+            'phone' => '081234567890',
+        ]);
+
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $customer->id)
+            ->set('customerPhone', '081398765432')
+            ->call('saveCustomerPhone')
+            ->assertHasErrors(['customerPhone']);
+
+        $this->assertSame('6281234567890', $customer->fresh()->phone);
     }
 }
