@@ -32,7 +32,8 @@ class VoucherForm
                 TextInput::make('quota')->label('Kuota Penggunaan')->numeric()->integer()->minValue(1)
                     ->helperText('Kosongkan jika kuota tidak dibatasi.'),
                 DateTimePicker::make('starts_at')->label('Mulai Berlaku')->seconds(false),
-                DateTimePicker::make('expires_at')->label('Akhir Berlaku')->seconds(false)->afterOrEqual('starts_at'),
+                DateTimePicker::make('expires_at')->label('Akhir Berlaku')->seconds(false)->afterOrEqual('starts_at')
+                    ->validationMessages(['after_or_equal' => 'Akhir Berlaku tidak boleh sebelum Mulai Berlaku.']),
                 Toggle::make('is_active')->label('Voucher Aktif')->default(true)->inline(false),
             ]),
         ]);

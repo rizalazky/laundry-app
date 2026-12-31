@@ -47,7 +47,8 @@ class PromoForm
                     ])
                     ->suffix(fn ($get): string => $get('reward_type') === Promo::REWARD_PERCENT ? '%' : 'Rp'),
                 DateTimePicker::make('start_at')->label('Mulai Promo')->seconds(false),
-                DateTimePicker::make('end_at')->label('Akhir Promo')->seconds(false)->afterOrEqual('start_at'),
+                DateTimePicker::make('end_at')->label('Akhir Promo')->seconds(false)->afterOrEqual('start_at')
+                    ->validationMessages(['after_or_equal' => 'Akhir Promo tidak boleh sebelum Mulai Promo.']),
                 Toggle::make('is_active')->label('Promo Aktif')->default(true)->inline(false),
             ]),
             Section::make('Ketentuan')->schema([

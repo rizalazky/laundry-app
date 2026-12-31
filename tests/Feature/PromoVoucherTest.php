@@ -271,4 +271,43 @@ class PromoVoucherTest extends TestCase
         $this->assertDatabaseCount('promos', 0);
     }
 
+    public function test_promo_and_voucher_forms_reject_reversed_dates_with_indonesian_message(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $tenant->branches()->create(['code' => 'PUSAT', 'name' => 'Pusat', 'is_active' => true]);
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreatePromo::class)
+            ->fillForm([
+                'name' => 'Promo Tanggal Terbalik',
+                'category' => Promo::CATEGORY_BASIC,
+                'reward_type' => Promo::REWARD_PERCENT,
+                'reward_value' => 10,
+                'start_at' => now()->addDay()->format('Y-m-d H:i:s'),
+                'end_at' => now()->subDay()->format('Y-m-d H:i:s'),
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['end_at'])
+            ->assertSee('Akhir Promo tidak boleh sebelum Mulai Promo.');
+
+        Livewire::test(CreateVoucher::class)
+            ->fillForm([
+                'code' => 'TANGGALTERBALIK',
+                'voucher_type' => Voucher::TYPE_GENERAL,
+                'starts_at' => now()->addDay()->format('Y-m-d H:i:s'),
+                'expires_at' => now()->subDay()->format('Y-m-d H:i:s'),
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['expires_at'])
+            ->assertSee('Akhir Berlaku tidak boleh sebelum Mulai Berlaku.');
+
+        $this->assertDatabaseCount('promos', 0);
+        $this->assertDatabaseCount('vouchers', 0);
+    }
 }
