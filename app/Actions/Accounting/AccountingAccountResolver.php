@@ -2,8 +2,8 @@
 
 namespace App\Actions\Accounting;
 
-use App\Models\Branch;
 use App\Models\BankAccount;
+use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use DomainException;
 
@@ -68,6 +68,7 @@ class AccountingAccountResolver
 
         return $account;
     }
+
     /**
      * Resolve an active tenant bank account and its linked COA posting account.
      *
@@ -138,6 +139,7 @@ class AccountingAccountResolver
             'trade_receivable' => ['1100', 'asset'],
             'laundry_service_revenue' => ['4000', 'revenue'],
             'sales_discount' => ['4050', 'revenue'],
+            'sales_return' => ['4060', 'revenue'],
             'payment_mdr_expense' => ['5500', 'expense'],
             'employee_loan_receivable' => ['1110', 'asset'],
             'inventory' => ['1200', 'asset'],
@@ -175,5 +177,4 @@ class AccountingAccountResolver
 
         return $account;
     }
-
 }
