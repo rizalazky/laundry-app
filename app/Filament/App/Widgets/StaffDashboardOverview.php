@@ -83,7 +83,7 @@ class StaffDashboardOverview extends StatsOverviewWidget
             ->orderBy('created_at')
             ->first();
 
-        return [
+        $stats = [
             Stat::make('Tugas Aktif', (string) $active)
                 ->description($active === 0 ? 'Belum ada tugas. Tugas baru akan muncul di sini.' : 'Pickup dan delivery yang belum selesai.')
                 ->icon('heroicon-o-truck')
@@ -98,11 +98,16 @@ class StaffDashboardOverview extends StatsOverviewWidget
                     : $next->task_type->label().($next->scheduled_at !== null ? ' · '.$next->scheduled_at->format('d M Y H:i') : ''))
                 ->icon('heroicon-o-clock')
                 ->url($this->resourceUrl(CourierTaskResource::class)),
-            Stat::make('Presensi', 'Absen')
+        ];
+
+        if (AttendanceResource::canAccess()) {
+            $stats[] = Stat::make('Presensi', 'Absen')
                 ->description('Catat kehadiran masuk dan keluar.')
                 ->icon('heroicon-o-identification')
-                ->url($this->resourceUrl(AttendanceResource::class)),
-        ];
+                ->url($this->resourceUrl(AttendanceResource::class));
+        }
+
+        return $stats;
     }
 
     /** @return array<int, Stat> */
