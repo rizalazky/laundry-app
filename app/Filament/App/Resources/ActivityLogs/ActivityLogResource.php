@@ -164,7 +164,7 @@ class ActivityLogResource extends Resource
                     // array column state as a list and formats each item, so
                     // the raw properties array must be encoded to a string
                     // state first or rendering throws a TypeError (UAT-059).
-                    ->getStateUsing(fn (ActivityLog $record): string => $record->properties === null
+                    ->getStateUsing(fn (ActivityLog $record): string => empty($record->properties)
                         ? '—'
                         : (json_encode($record->properties, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '—'))
                     ->wrap(),
