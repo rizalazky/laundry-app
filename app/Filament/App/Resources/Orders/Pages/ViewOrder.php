@@ -19,6 +19,7 @@ use App\Filament\App\Resources\Orders\OrderResource;
 use App\Filament\Forms\Components\IdrInput;
 use App\Models\BankAccount;
 use App\Models\ChartOfAccount;
+use App\Models\EdcMachine;
 use App\Models\Order;
 use App\Models\OrderAdjustment;
 use App\Models\OrderCancellationRequest;
@@ -580,6 +581,37 @@ class ViewOrder extends ViewRecord
                         ->where('category', PaymentMethod::Transfer->value)
                         ->where('processing_type', 'manual')
                         ->exists()),
+                Select::make('edc_machine_id')
+                    ->label('Mesin EDC')
+                    ->options(fn (): array => EdcMachine::query()
+                        ->where('tenant_id', $record->tenant_id)
+                        ->where('branch_id', $record->branch_id)
+                        ->where('is_active', true)
+                        ->with('bankAccount')
+                        ->orderBy('terminal_name')
+                        ->get()
+                        ->mapWithKeys(fn (EdcMachine $machine): array => [
+                            $machine->getKey() => $machine->terminal_name.($machine->bankAccount !== null
+                                ? ' — '.$machine->bankAccount->bank_name.' '.$machine->bankAccount->account_number
+                                : ''),
+                        ])->all())
+                    ->searchable()
+                    ->native(false)
+                    ->required(fn (Get $get): bool => TenantPaymentMethod::query()
+                        ->whereKey((int) $get('method'))
+                        ->whereIn('category', [PaymentMethod::EdcDebit->value, PaymentMethod::EdcCredit->value])
+                        ->where('processing_type', 'manual')
+                        ->exists()
+                        && EdcMachine::query()
+                            ->where('tenant_id', $record->tenant_id)
+                            ->where('branch_id', $record->branch_id)
+                            ->where('is_active', true)
+                            ->exists())
+                    ->visible(fn (Get $get): bool => TenantPaymentMethod::query()
+                        ->whereKey((int) $get('method'))
+                        ->whereIn('category', [PaymentMethod::EdcDebit->value, PaymentMethod::EdcCredit->value])
+                        ->where('processing_type', 'manual')
+                        ->exists()),
                 FileUpload::make('proof_path')
                     ->label('Foto Bukti Pembayaran (opsional)')
                     ->image()
@@ -669,6 +701,7 @@ class ViewOrder extends ViewRecord
                     reference: $data['reference'] ?? null,
                     notes: $data['notes'] ?? null,
                     idempotencyKey: $data['idempotency_key'] ?? null,
+                    edcMachineId: filled($data['edc_machine_id'] ?? null) ? (int) $data['edc_machine_id'] : null,
                 ), 'Pembayaran dicatat');
             });
     }

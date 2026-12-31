@@ -453,6 +453,22 @@
                                                     @endif
                                                 </div>
                                             @endif
+                                            @if (in_array($this->manualPaymentMethodForConfirmation($paymentLineEditorData['method'] ?? null)?->category?->value, ['edc_debit', 'edc_credit'], true))
+                                                <div>
+                                                    <label class="mb-1 block text-sm font-medium">Mesin EDC</label>
+                                                    @if ($this->availableEdcMachines()->isNotEmpty())
+                                                        <x-filament::input.select wire:model="paymentLineEditorData.edc_machine_id">
+                                                            <option value="">Pilih mesin EDC</option>
+                                                            @foreach ($this->availableEdcMachines() as $edcMachine)
+                                                                <option value="{{ $edcMachine->id }}">{{ $edcMachine->terminal_name }}@if ($edcMachine->bankAccount) — {{ $edcMachine->bankAccount->bank_name }} {{ $edcMachine->bankAccount->account_number }}@endif</option>
+                                                            @endforeach
+                                                        </x-filament::input.select>
+                                                    @else
+                                                        <p class="text-xs text-gray-500">Belum ada mesin EDC aktif di outlet ini.</p>
+                                                    @endif
+                                                    @error('paymentLineEditorData.edc_machine_id') <p class="mt-1 text-xs text-danger-600">{{ $message }}</p> @enderror
+                                                </div>
+                                            @endif
                                             <div>
                                                 <label class="mb-1 block text-sm font-medium">No. referensi (opsional)</label>
                                                 <x-filament::input type="text" maxlength="255" wire:model="paymentLineEditorData.reference" placeholder="Masukkan nomor referensi" />
@@ -542,7 +558,13 @@
                                     @if (filled($method?->instructions))
                                         <p class="mt-2 whitespace-pre-line text-xs text-gray-600 dark:text-gray-300">{{ $method->instructions }}</p>
                                     @endif
-                                    @if ($method?->category?->value === 'transfer')
+                                    @if (in_array($method?->category?->value, ['edc_debit', 'edc_credit'], true))
+                                        @php($selectedEdcMachine = $this->availableEdcMachines()->firstWhere('id', (int) ($line['edc_machine_id'] ?? 0)))
+                                        @if ($selectedEdcMachine)
+                                            <p class="mt-2 text-xs text-gray-600 dark:text-gray-300">Mesin EDC: {{ $selectedEdcMachine->terminal_name }}@if ($selectedEdcMachine->bankAccount) — {{ $selectedEdcMachine->bankAccount->bank_name }} {{ $selectedEdcMachine->bankAccount->account_number }}@endif</p>
+                                        @endif
+                                        <p class="mt-2 text-xs text-warning-700 dark:text-warning-400">Pastikan pembayaran benar-benar sudah diterima atau terverifikasi sebelum mengonfirmasi transaksi ini.</p>
+                                    @elseif ($method?->category?->value === 'transfer')
                                         @php($destinationBank = $this->availableBankAccounts()->firstWhere('id', (int) ($line['bank_account_id'] ?? 0)))
                                         <p class="mt-2 text-xs text-gray-600 dark:text-gray-300">Akun tujuan: {{ $destinationBank?->bank_name }} — {{ $destinationBank?->account_number }} ({{ $destinationBank?->holder_name }})</p>
                                         @if (auth()->user()?->tenant?->requiresTransferPaymentVerification())

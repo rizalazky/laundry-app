@@ -61,6 +61,16 @@ class PaymentsRelationManager extends RelationManager
                     ->placeholder('—')
                     ->limit(50),
 
+                TextColumn::make('edc_machine_snapshot')
+                    ->label('Mesin EDC')
+                    ->state(fn (Payment $record): string => implode(' · ', array_filter([
+                        $record->edc_machine_snapshot['terminal_name'] ?? null,
+                        $record->edc_machine_snapshot['bank_name'] ?? null,
+                        $record->edc_machine_snapshot['account_number'] ?? null,
+                    ])))
+                    ->placeholder('—')
+                    ->limit(50),
+
                 TextColumn::make('amount')
                     ->label('Nominal')
                     ->state(fn (Payment $record): string => $record->type === PaymentType::Refund ? '-'.$record->amount : $record->amount)
