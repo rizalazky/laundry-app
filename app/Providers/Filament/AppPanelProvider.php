@@ -2,25 +2,27 @@
 
 namespace App\Providers\Filament;
 
-use App\Filament\Auth\RequestPasswordReset;
-use App\Filament\Auth\ResetPassword;
-use App\Filament\Auth\SharedTenantLogin;
 use App\Filament\App\Pages\BranchManagerDashboard;
 use App\Filament\App\Pages\CashierDashboard;
 use App\Filament\App\Pages\CourierDashboard;
 use App\Filament\App\Pages\Dashboard;
 use App\Filament\App\Pages\GeneralSettings;
-use App\Filament\App\Pages\ProductionDashboard;
 use App\Filament\App\Pages\PointOfSale;
-use App\Filament\App\Resources\Customers\CustomerResource;
-use App\Filament\App\Resources\Orders\OrderResource;
+use App\Filament\App\Pages\ProductionDashboard;
 use App\Filament\App\Pages\Tenancy\EditBranchProfile;
 use App\Filament\App\Pages\Tenancy\RegisterBranch;
+use App\Filament\App\Resources\Customers\CustomerResource;
+use App\Filament\App\Resources\Orders\OrderResource;
 use App\Filament\Auth\EditUserProfile;
+use App\Filament\Auth\RequestPasswordReset;
+use App\Filament\Auth\ResetPassword;
+use App\Filament\Auth\SharedTenantLogin;
 use App\Http\Middleware\EnsureActiveSubscription;
 use App\Http\Middleware\EnsureTenantOwnerEmailIsVerified;
 use App\Models\Branch;
+use Filament\Actions\Action;
 use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Filament\Facades\Filament;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -54,12 +56,25 @@ class AppPanelProvider extends PanelProvider
             ])
             ->databaseNotifications()
             ->tenantMenuItems([
-                'profile' => fn (\Filament\Actions\Action $action): \Filament\Actions\Action => $action
+                'profile' => fn (Action $action): Action => $action
                     ->label('Pengaturan Cabang')
                     ->icon('heroicon-m-building-office-2'),
-                'register' => fn (\Filament\Actions\Action $action): \Filament\Actions\Action => $action
+                'register' => fn (Action $action): Action => $action
                     ->label('Tambah Cabang')
                     ->icon('heroicon-m-plus'),
+                Action::make('singleBranchNotice')
+                    ->label('Anda hanya memiliki akses ke satu cabang.')
+                    ->icon('heroicon-m-building-office-2')
+                    ->disabled()
+                    ->visible(function (): bool {
+                        $user = auth()->user();
+                        $panel = Filament::getCurrentPanel()
+                            ?? Filament::getPanel('app');
+
+                        return $user !== null
+                            && method_exists($user, 'getTenants')
+                            && count($user->getTenants($panel)) === 1;
+                    }),
             ])
             ->searchableTenantMenu()
             ->tenantMiddleware([
