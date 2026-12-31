@@ -28,9 +28,11 @@ class Payment extends Model
         'payment_method_id',
         'bank_account_id',
         'bank_coa_id',
+        'edc_machine_id',
         'method_name_snapshot',
         'method_details_snapshot',
         'bank_details_snapshot',
+        'edc_machine_snapshot',
         'amount',
         'change_amount',
         'paid_at',
@@ -57,6 +59,7 @@ class Payment extends Model
             'method' => PaymentMethod::class,
             'method_details_snapshot' => 'array',
             'bank_details_snapshot' => 'array',
+            'edc_machine_snapshot' => 'array',
             'amount' => 'decimal:2',
             'change_amount' => 'decimal:2',
             'paid_at' => 'datetime',
@@ -86,6 +89,11 @@ class Payment extends Model
     public function bankAccount(): BelongsTo
     {
         return $this->belongsTo(BankAccount::class);
+    }
+
+    public function edcMachine(): BelongsTo
+    {
+        return $this->belongsTo(EdcMachine::class);
     }
 
     public function methodDisplayName(): string

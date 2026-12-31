@@ -9,6 +9,7 @@ use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
 use App\Models\BankAccount;
 use App\Models\ChartOfAccount;
+use App\Models\EdcMachine;
 use App\Models\Order;
 use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\Payment;
@@ -53,6 +54,7 @@ class RecordPayment
         ?array $bankDetailsSnapshot = null,
         bool $allowInactiveMethod = false,
         bool $allowInactiveBankAccount = false,
+        ?int $edcMachineId = null,
     ): Payment {
         $roles = $type === PaymentType::Refund
             ? ['tenant_owner', 'branch_manager']
@@ -70,7 +72,7 @@ class RecordPayment
             throw new DomainException('Nominal harus lebih dari 0.');
         }
 
-        return DB::transaction(function () use ($order, $amount, $method, $user, $type, $paidAt, $reference, $notes, $idempotencyKey, $partOfFullSettlement, $bankAccountId, $bankCoaId, $bankDetailsSnapshot, $allowInactiveMethod, $allowInactiveBankAccount): Payment {
+        return DB::transaction(function () use ($order, $amount, $method, $user, $type, $paidAt, $reference, $notes, $idempotencyKey, $partOfFullSettlement, $bankAccountId, $bankCoaId, $bankDetailsSnapshot, $allowInactiveMethod, $allowInactiveBankAccount, $edcMachineId): Payment {
             $locked = Order::query()
                 ->withoutGlobalScope('tenant')
                 ->whereKey($order->getKey())
@@ -96,6 +98,7 @@ class RecordPayment
                         || $existing->reference !== $reference
                         || (int) ($existing->bank_account_id ?? 0) !== (int) ($bankAccountId ?? 0)
                         || ($bankCoaId !== null && (int) ($existing->bank_coa_id ?? 0) !== $bankCoaId)
+                        || (int) ($existing->edc_machine_id ?? 0) !== (int) ($edcMachineId ?? 0)
                     ) {
                         throw new DomainException('Idempotency key sudah digunakan untuk transaksi dengan nominal, jenis, metode, atau referensi berbeda.');
                     }
@@ -187,6 +190,27 @@ class RecordPayment
                 }
             }
 
+            $edcMachine = null;
+
+            if ($edcMachineId !== null) {
+                if ($type !== PaymentType::Payment || ! in_array($methodCategory, [PaymentMethod::EdcDebit, PaymentMethod::EdcCredit], true)) {
+                    throw new DomainException('Mesin EDC hanya dapat dipilih untuk pembayaran EDC Debit atau EDC Credit.');
+                }
+
+                $edcMachine = EdcMachine::query()
+                    ->withoutGlobalScope('tenant')
+                    ->where('tenant_id', $locked->tenant_id)
+                    ->where('branch_id', $locked->branch_id)
+                    ->where('is_active', true)
+                    ->whereKey($edcMachineId)
+                    ->with('bankAccount')
+                    ->first();
+
+                if ($edcMachine === null) {
+                    throw new DomainException('Mesin EDC tidak tersedia atau sudah dinonaktifkan di outlet ini.');
+                }
+            }
+
             if ($locked->status === OrderStatus::Cancelled) {
                 throw new DomainException('Order yang dibatalkan tidak bisa menerima transaksi pembayaran.');
             }
@@ -229,6 +253,7 @@ class RecordPayment
                 'payment_method_id' => $paymentMethod->getKey(),
                 'bank_account_id' => $bankAccount?->getKey(),
                 'bank_coa_id' => $bankCoa?->getKey(),
+                'edc_machine_id' => $edcMachine?->getKey(),
                 'bank_details_snapshot' => $bankAccount === null || $bankCoa === null ? null : ($bankDetailsSnapshot ?? [
                     'coa_id' => $bankCoa->getKey(),
                     'bank_name' => $bankAccount->bank_name,
@@ -237,6 +262,12 @@ class RecordPayment
                     'coa_code' => $bankCoa->code,
                     'coa_name' => $bankCoa->name,
                 ]),
+                'edc_machine_snapshot' => $edcMachine === null ? null : [
+                    'terminal_name' => $edcMachine->terminal_name,
+                    'bank_name' => $edcMachine->bankAccount?->bank_name,
+                    'account_number' => $edcMachine->bankAccount?->account_number,
+                    'mdr_percent' => (string) $edcMachine->mdr_percent,
+                ],
                 'method_name_snapshot' => $paymentMethod->name,
                 'method_details_snapshot' => $paymentMethod->snapshotDetails(),
                 'amount' => (string) $amount,
@@ -259,6 +290,7 @@ class RecordPayment
                 'type' => $type->value,
                 'method' => $methodCategory->value,
                 'method_name' => $paymentMethod->name,
+                'edc_machine_id' => $payment->edc_machine_id,
                 'amount' => $payment->amount,
                 'paid_at' => $payment->paid_at?->toISOString(),
                 'reference' => $payment->reference,

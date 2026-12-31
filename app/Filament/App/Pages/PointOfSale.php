@@ -20,6 +20,7 @@ use App\Models\BankAccount;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\CustomerMembership;
+use App\Models\EdcMachine;
 use App\Models\Order;
 use App\Models\OrderPackage;
 use App\Models\Service;
@@ -120,7 +121,7 @@ class PointOfSale extends Page implements HasForms
 
     public bool $paymentLineEditorOpen = false;
     public ?int $paymentLineEditorIndex = null;
-    public array $paymentLineEditorData = ['amount' => '', 'method' => '', 'bank_account_id' => '', 'reference' => '', 'notes' => ''];
+    public array $paymentLineEditorData = ['amount' => '', 'method' => '', 'bank_account_id' => '', 'edc_machine_id' => '', 'reference' => '', 'notes' => ''];
 
     public $paymentLineProof = null;
 
@@ -559,6 +560,7 @@ class PointOfSale extends Page implements HasForms
                 'paymentLines.*.amount' => ['required_if:paymentChannel,manual', 'numeric', 'gt:0', 'decimal:0,2'],
                 'paymentLines.*.method' => ['required_if:paymentChannel,manual', 'integer', 'min:1'],
                 'paymentLines.*.bank_account_id' => ['nullable', 'integer', 'min:1'],
+                'paymentLines.*.edc_machine_id' => ['nullable', 'integer', 'min:1'],
                 'paymentLines.*.reference' => ['nullable', 'string', 'max:255'],
                 'paymentLines.*.notes' => ['nullable', 'string', 'max:500'],
                 'gatewayPaymentMethodId' => $this->paymentChannel === 'gateway'
@@ -595,6 +597,10 @@ class PointOfSale extends Page implements HasForms
                             if ($bankAccount === null) {
                                 throw new DomainException('Pilih rekening tujuan untuk pembayaran Transfer Bank.');
                             }
+                        }
+
+                        if (in_array($method->category, [PaymentMethod::EdcDebit, PaymentMethod::EdcCredit], true)) {
+                            $this->resolveEdcMachineForLine($line['edc_machine_id'] ?? null);
                         }
                     }
                 }
@@ -1143,7 +1149,7 @@ class PointOfSale extends Page implements HasForms
             ? [[
                 'amount' => $this->grandTotal(),
                 'method' => $defaultMethodId,
-                'bank_account_id' => '',
+                'bank_account_id' => '', 'edc_machine_id' => '',
                 'reference' => '',
                 'notes' => '',
             ]]
@@ -1225,14 +1231,14 @@ class PointOfSale extends Page implements HasForms
             'partial' => [[
                 'amount' => '',
                 'method' => $defaultMethodId,
-                'bank_account_id' => '',
+                'bank_account_id' => '', 'edc_machine_id' => '',
                 'reference' => '',
                 'notes' => '',
             ]],
             'full' => BigDecimal::of($this->grandTotal())->isZero() ? [] : [[
                 'amount' => $this->grandTotal(),
                 'method' => $defaultMethodId,
-                'bank_account_id' => '',
+                'bank_account_id' => '', 'edc_machine_id' => '',
                 'reference' => '',
                 'notes' => '',
             ]],
@@ -1263,7 +1269,7 @@ class PointOfSale extends Page implements HasForms
         $this->paymentLines[] = [
             'amount' => max(0, (float) $this->paymentRemaining()),
             'method' => (string) $method->getKey(),
-            'bank_account_id' => '',
+            'bank_account_id' => '', 'edc_machine_id' => '',
             'reference' => '',
             'notes' => '',
         ];
@@ -1277,7 +1283,7 @@ class PointOfSale extends Page implements HasForms
             $this->paymentLineEditorData = [
                 'amount' => $this->gatewayPaymentAmount,
                 'method' => (string) ($this->gatewayPaymentMethodId ?? ''),
-                'bank_account_id' => '',
+                'bank_account_id' => '', 'edc_machine_id' => '',
                 'reference' => '',
                 'notes' => '',
             ];
@@ -1293,7 +1299,7 @@ class PointOfSale extends Page implements HasForms
 
         $this->paymentLineEditorIndex = $index;
         $this->paymentLineEditorData = array_merge([
-            'amount' => '', 'method' => '', 'bank_account_id' => '', 'reference' => '', 'notes' => '',
+            'amount' => '', 'method' => '', 'bank_account_id' => '', 'edc_machine_id' => '', 'reference' => '', 'notes' => '',
         ], $this->paymentLines[$index]);
         $this->paymentLineEditorData['amount'] = $this->formatLocalizedIdrInput($this->paymentLineEditorData['amount'] ?? '');
         $this->paymentLineProof = $this->paymentLineProofs[$index] ?? null;
@@ -1323,6 +1329,7 @@ class PointOfSale extends Page implements HasForms
             'paymentLineEditorData.amount' => ['required', 'numeric', 'gt:0', 'decimal:0,2'],
             'paymentLineEditorData.method' => ['required', 'integer', 'min:1'],
             'paymentLineEditorData.bank_account_id' => ['nullable', 'integer', 'min:1'],
+            'paymentLineEditorData.edc_machine_id' => ['nullable', 'integer', 'min:1'],
             'paymentLineEditorData.reference' => ['nullable', 'string', 'max:255'],
             'paymentLineEditorData.notes' => ['nullable', 'string', 'max:500'],
             'paymentLineProof' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
@@ -1354,10 +1361,23 @@ class PointOfSale extends Page implements HasForms
             $bankAccountId = (string) $bankAccount->getKey();
         }
 
+        $edcMachineId = null;
+
+        if (in_array($method->category, [PaymentMethod::EdcDebit, PaymentMethod::EdcCredit], true)) {
+            try {
+                $edcMachineId = $this->resolveEdcMachineForLine($this->paymentLineEditorData['edc_machine_id'] ?? null);
+            } catch (DomainException $exception) {
+                throw ValidationException::withMessages([
+                    'paymentLineEditorData.edc_machine_id' => $exception->getMessage(),
+                ]);
+            }
+        }
+
         $this->paymentLines[$index] = [
             'amount' => (string) $this->paymentLineEditorData['amount'],
             'method' => (string) $method->getKey(),
             'bank_account_id' => $bankAccountId,
+            'edc_machine_id' => $edcMachineId,
             'reference' => (string) ($this->paymentLineEditorData['reference'] ?? ''),
             'notes' => (string) ($this->paymentLineEditorData['notes'] ?? ''),
         ];
@@ -1469,14 +1489,14 @@ class PointOfSale extends Page implements HasForms
             'partial' => [[
                 'amount' => '',
                 'method' => $defaultMethodId,
-                'bank_account_id' => '',
+                'bank_account_id' => '', 'edc_machine_id' => '',
                 'reference' => '',
                 'notes' => '',
             ]],
             'full' => BigDecimal::of($this->grandTotal())->isZero() ? [] : [[
                 'amount' => $this->grandTotal(),
                 'method' => $defaultMethodId,
-                'bank_account_id' => '',
+                'bank_account_id' => '', 'edc_machine_id' => '',
                 'reference' => '',
                 'notes' => '',
             ]],
@@ -1612,6 +1632,7 @@ class PointOfSale extends Page implements HasForms
             'paymentLines.*.amount' => ['required_if:paymentMode,partial,full', 'numeric', 'gt:0', 'decimal:0,2'],
             'paymentLines.*.method' => ['required_if:paymentMode,partial,full', 'integer', 'min:1'],
             'paymentLines.*.bank_account_id' => ['nullable', 'integer', 'min:1'],
+            'paymentLines.*.edc_machine_id' => ['nullable', 'integer', 'min:1'],
             'paymentLines.*.reference' => ['nullable', 'string', 'max:255'],
             'paymentLines.*.notes' => ['nullable', 'string', 'max:500'],
             'gatewayPaymentMethodId' => $this->paymentChannel === 'gateway'
@@ -1788,11 +1809,16 @@ class PointOfSale extends Page implements HasForms
                             continue;
                         }
 
+                        $edcMachineId = in_array($method->category, [PaymentMethod::EdcDebit, PaymentMethod::EdcCredit], true)
+                            ? $this->resolveEdcMachineForLine($line['edc_machine_id'] ?? null)
+                            : null;
+
                         app(RecordPayment::class)->handle(
                             order: $order,
                             amount: $line['amount'],
                             method: $method,
                             user: Auth::user(),
+                            edcMachineId: $edcMachineId !== null ? (int) $edcMachineId : null,
                             reference: filled($line['reference'] ?? null) ? $line['reference'] : null,
                             notes: filled($line['notes'] ?? null) ? $line['notes'] : 'Pembayaran melalui Kasir POS',
                             idempotencyKey: (string) Str::uuid(),
@@ -1965,6 +1991,50 @@ class PointOfSale extends Page implements HasForms
                 && ! $bank->account->is_group
                 && $bank->account->branch_id === null)
             ->values();
+    }
+
+    /**
+     * Only active EDC machines configured for this tenant and outlet may be
+     * selected for an EDC payment at this cashier.
+     *
+     * @return \Illuminate\Support\Collection<int, EdcMachine>
+     */
+    public function availableEdcMachines(): \Illuminate\Support\Collection
+    {
+        $branch = $this->currentBranch();
+
+        return EdcMachine::query()
+            ->where('tenant_id', $branch->tenant_id)
+            ->where('branch_id', $branch->getKey())
+            ->where('is_active', true)
+            ->with('bankAccount')
+            ->orderBy('terminal_name')
+            ->get();
+    }
+
+    /**
+     * Resolve the EDC machine chosen for a payment line. When the outlet has
+     * an active machine the cashier must pick one of them, so the payment is
+     * always recorded against the terminal that took the card; outlets with
+     * no machine configured keep recording EDC payments without one.
+     */
+    private function resolveEdcMachineForLine(mixed $edcMachineId): ?string
+    {
+        $machines = $this->availableEdcMachines();
+
+        if ($machines->isEmpty()) {
+            return null;
+        }
+
+        $machine = $machines->first(
+            fn (EdcMachine $machine): bool => (int) $machine->getKey() === (int) ($edcMachineId ?? 0),
+        );
+
+        if ($machine === null) {
+            throw new DomainException('Pilih mesin EDC yang aktif di outlet ini.');
+        }
+
+        return (string) $machine->getKey();
     }
 
     public function pendingTransferSubmissions(Order $order): \Illuminate\Database\Eloquent\Collection
