@@ -33,7 +33,7 @@ class IdrInput extends TextInput
             return str_replace(',', '.', str_replace('.', '', $value));
         }
 
-        if (preg_match('/^\d{1,3}(?:\.\d{3})+$/', $value) === 1) {
+        if (preg_match('/^-?\d{1,3}(?:\.\d{3})+$/', $value) === 1) {
             return str_replace('.', '', $value);
         }
 
@@ -42,6 +42,12 @@ class IdrInput extends TextInput
 
     private function formatLocalizedState(mixed $state): mixed
     {
+        // Callers may prefill an already thousand-separated value
+        // (e.g. "5.000" from MoneyFormatter). Normalize first so it is
+        // not re-read as the float 5.0 and displayed as just "5"
+        // (UAT-042/UAT-083).
+        $state = $this->normalizeLocalizedValue($state);
+
         if ($state === null || $state === '' || ! is_numeric($state)) {
             return $state;
         }
