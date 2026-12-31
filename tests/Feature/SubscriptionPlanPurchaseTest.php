@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\SubscriptionEvent;
 use App\Models\SubscriptionInvoice;
 use App\Models\Tenant;
 use App\Models\User;
@@ -109,7 +110,7 @@ class SubscriptionPlanPurchaseTest extends TestCase
 
         Carbon::setTestNow($invoice->period_start);
         $this->assertSame('activated', $activation->activateIfDue($invoice));
-        $this->assertSame('plan_changed', \App\Models\SubscriptionEvent::query()->latest('id')->value('event_type'));
+        $this->assertSame('plan_changed', SubscriptionEvent::query()->latest('id')->value('event_type'));
         $this->assertSame($targetPlan->id, $subscription->fresh()->plan_id);
         $this->assertTrue($subscription->fresh()->current_period_start->equalTo($invoice->period_start));
         $this->assertTrue($tenant->fresh()->subscription_ends_at->equalTo($invoice->period_end));
@@ -144,11 +145,58 @@ class SubscriptionPlanPurchaseTest extends TestCase
         ]);
 
         $this->assertSame('activated', app(SubscriptionInvoiceActivationService::class)->activateIfDue($invoice));
-        $this->assertSame('plan_upgraded', \App\Models\SubscriptionEvent::query()->latest('id')->value('event_type'));
+        $this->assertSame('plan_upgraded', SubscriptionEvent::query()->latest('id')->value('event_type'));
         $this->assertSame($targetPlan->id, $subscription->fresh()->plan_id);
         $this->assertTrue($subscription->fresh()->current_period_start->equalTo($originalStart));
         $this->assertTrue($subscription->fresh()->current_period_end->equalTo($originalEnd));
         $this->assertSame('active', $subscription->fresh()->status);
+    }
+
+    public function test_superseded_paid_upgrade_invoice_is_not_reactivated_by_reconciliation(): void
+    {
+        Carbon::setTestNow('2026-11-26 12:00:00');
+        [$tenant, , $currentPlan, $subscription] = $this->makeActiveSubscription('100000.00');
+        $targetPlan = $this->makePlan('200000.00', 'Upgrade');
+        $originalEnd = $subscription->current_period_end->copy();
+
+        $makeUpgradeInvoice = fn (Plan $plan, string $number): SubscriptionInvoice => SubscriptionInvoice::query()->create([
+            'tenant_id' => $tenant->id,
+            'subscription_id' => $subscription->id,
+            'plan_id' => $plan->id,
+            'invoice_number' => $number,
+            'type' => 'upgrade',
+            'plan_code_snapshot' => $plan->code,
+            'plan_name_snapshot' => $plan->name,
+            'billing_interval' => 'monthly',
+            'unit_price_snapshot' => $plan->monthly_price,
+            'subtotal' => '50000.00',
+            'discount_amount' => '0.00',
+            'total_amount' => '50000.00',
+            'currency' => 'IDR',
+            'status' => 'paid',
+            'period_start' => now(),
+            'period_end' => $originalEnd,
+            'paid_at' => now(),
+        ]);
+
+        $firstInvoice = $makeUpgradeInvoice($targetPlan, 'SUB-TEST-UPGRADE-FIRST');
+        $secondInvoice = $makeUpgradeInvoice($currentPlan, 'SUB-TEST-UPGRADE-SECOND');
+
+        $activation = app(SubscriptionInvoiceActivationService::class);
+        $this->assertSame('activated', $activation->activateIfDue($firstInvoice));
+        $this->assertSame($targetPlan->id, $subscription->fresh()->plan_id);
+        $this->assertSame('activated', $activation->activateIfDue($secondInvoice));
+        $this->assertSame($currentPlan->id, $subscription->fresh()->plan_id);
+
+        // The scheduled reconciliation re-processes every paid invoice in its
+        // period; an already-activated invoice must not flip the plan back.
+        $this->assertSame('already_activated', $activation->activateIfDue($firstInvoice));
+        $this->assertSame('already_activated', $activation->activateIfDue($secondInvoice));
+        $this->assertSame($currentPlan->id, $subscription->fresh()->plan_id);
+        $this->assertSame(
+            2,
+            SubscriptionEvent::query()->where('event_type', 'plan_upgraded')->count(),
+        );
     }
 
     private function makeActiveSubscription(string $currentPrice): array
