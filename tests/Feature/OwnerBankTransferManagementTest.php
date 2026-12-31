@@ -118,6 +118,41 @@ class OwnerBankTransferManagementTest extends TestCase
         $this->assertSame('1000.00', $destination->fresh()->ledgerBalance());
     }
 
+    public function test_negative_balance_warning_parses_thousand_separated_amount(): void
+    {
+        // UAT-065 staging retest 2026-12-31: the masked IdrInput state
+        // "2.000" was previewed as 2, so a Rp1.000 balance showed
+        // "Setelah transfer: Rp 998" instead of the negative warning.
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        foreach (['finance.view', 'finance.manage'] as $slug) {
+            $permission = Permission::query()->firstOrCreate(['slug' => $slug], ['name' => $slug, 'group' => 'Keuangan']);
+            RolePermission::query()->firstOrCreate([
+                'tenant_id' => $tenant->id,
+                'role' => 'tenant_owner',
+                'permission_id' => $permission->id,
+            ]);
+        }
+        $source = $this->bankAccount($tenant, '9303', 'Bank Sumber Format', 'SRC-065-FMT');
+        $destination = $this->bankAccount($tenant, '9304', 'Bank Tujuan Format', 'DST-065-FMT');
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel(Filament::getPanel('owner'));
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreateBankTransfer::class)
+            ->fillForm([
+                'source_bank_id' => $source->id,
+                'destination_bank_id' => $destination->id,
+                'amount' => '2.000',
+                'reference_number' => 'UAT-065-FORMATTED',
+                'transferred_at' => now()->format('Y-m-d H:i:s'),
+            ])
+            ->assertSee('saldo tercatat akan menjadi negatif')
+            ->assertSee('-Rp 2.000')
+            ->assertDontSee('Setelah transfer: Rp 998');
+    }
+
     private function bankAccount(Tenant $tenant, string $code, string $name, string $number): BankAccount
     {
         $account = ChartOfAccount::withoutGlobalScope('tenant')->create([
