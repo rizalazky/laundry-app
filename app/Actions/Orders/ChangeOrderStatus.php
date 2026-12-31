@@ -139,7 +139,7 @@ class ChangeOrderStatus
                 }
             }
 
-            if ($to === OrderStatus::Cancelled && BigDecimal::of($locked->paid_amount)->isGreaterThan(0)) {
+            if ($to === OrderStatus::Cancelled && BigDecimal::of($locked->netPaidAmount())->isGreaterThan(0)) {
                 throw new DomainException('Order sudah menerima pembayaran. Lakukan refund terlebih dahulu sebelum membatalkan.');
             }
 

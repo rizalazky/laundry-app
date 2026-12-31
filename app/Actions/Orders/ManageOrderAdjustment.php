@@ -239,8 +239,7 @@ class ManageOrderAdjustment
         OrderAdjustment $adjustment,
         User $user,
         bool $allowExpiredRefundPayout = false,
-    ): array
-    {
+    ): array {
         $actor = User::query()->find($user->getKey());
 
         if ($actor === null || ! $actor->is_active || $actor->tenant_id === null) {
@@ -295,7 +294,8 @@ class ManageOrderAdjustment
         // Aggregate values may be returned as strings or BigDecimal instances depending
         // on the database driver. Keep the entire calculation in decimal arithmetic.
         $reservedAmount = BigDecimal::of((string) ($reserved ?? '0'))->toScale(2);
-        $capacity = BigDecimal::of($order->paid_amount)
+        // paid_amount is gross; refunds already paid out reduce capacity too.
+        $capacity = BigDecimal::of($order->netPaidAmount())
             ->minus($reservedAmount)
             ->toScale(2);
 

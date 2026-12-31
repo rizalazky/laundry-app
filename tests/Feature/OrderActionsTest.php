@@ -22,6 +22,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Services\EnsureTenantPaymentMethods;
 use DomainException;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -217,7 +218,7 @@ class OrderActionsTest extends TestCase
         $this->assertSame(3, $order->payments()->count());
     }
 
-    public function test_ledger_sum_always_matches_the_cached_paid_amount(): void
+    public function test_cached_paid_amount_is_gross_payments_and_net_excludes_refunds(): void
     {
         $order = $this->createOrder();
         $record = app(RecordPayment::class);
@@ -228,12 +229,11 @@ class OrderActionsTest extends TestCase
         $manager->branches()->attach($this->branch);
         $record->handle($order, 5000.25, PaymentMethod::Cash, $manager, PaymentType::Refund);
 
-        $ledger = $order->payments()->get()->sum(
-            fn (Payment $payment) => $payment->type === PaymentType::Refund ? -$payment->amount : $payment->amount
-        );
-
-        $this->assertEqualsWithDelta($ledger, (float) $order->fresh()->paid_amount, 0.001);
-        $this->assertSame('25000.25', $order->fresh()->paid_amount);
+        // UAT-027: refunds are sales returns, so paid_amount stays gross and
+        // the refunded part is tracked separately.
+        $this->assertSame('30000.50', $order->fresh()->paid_amount);
+        $this->assertSame('5000.25', $order->fresh()->refundedAmount());
+        $this->assertSame('25000.25', $order->fresh()->netPaidAmount());
     }
 
     public function test_overpayment_and_invalid_amounts_are_rejected_without_writing_to_the_ledger(): void
@@ -254,7 +254,7 @@ class OrderActionsTest extends TestCase
         $this->assertSame('0.00', $order->fresh()->paid_amount);
     }
 
-    public function test_refund_reduces_paid_amount_and_cannot_exceed_it(): void
+    public function test_refund_keeps_order_paid_and_cannot_exceed_net_paid(): void
     {
         $order = $this->createOrder(initialPayment: ['amount' => 70000, 'method' => PaymentMethod::Cash]);
         $record = app(RecordPayment::class);
@@ -264,14 +264,15 @@ class OrderActionsTest extends TestCase
         $manager = User::factory()->for($this->tenant)->withRole('branch_manager')->create();
         $manager->branches()->attach($this->branch);
         $record->handle($order, 20000, PaymentMethod::Cash, $manager, PaymentType::Refund, notes: 'Salah hitung');
-        $this->assertSame('50000.00', $order->paid_amount);
-        $this->assertSame(PaymentStatus::Partial, $order->payment_status);
+        $this->assertSame('70000.00', $order->paid_amount);
+        $this->assertSame(PaymentStatus::Paid, $order->payment_status);
+        $this->assertSame('50000.00', $order->netPaidAmount());
 
         $this->expectException(DomainException::class);
         $record->handle($order, 50000.01, PaymentMethod::Cash, $manager, PaymentType::Refund);
     }
 
-    public function test_full_refund_returns_the_order_to_unpaid(): void
+    public function test_full_refund_keeps_order_paid_with_zero_net_held(): void
     {
         $order = $this->createOrder(initialPayment: ['amount' => 10000, 'method' => PaymentMethod::Cash]);
 
@@ -279,8 +280,10 @@ class OrderActionsTest extends TestCase
         $manager->branches()->attach($this->branch);
         app(RecordPayment::class)->handle($order, 10000, PaymentMethod::Cash, $manager, PaymentType::Refund);
 
-        $this->assertSame('0.00', $order->paid_amount);
-        $this->assertSame(PaymentStatus::Unpaid, $order->payment_status);
+        $this->assertSame('10000.00', $order->paid_amount);
+        // Status does not move backward to Unpaid after the refund.
+        $this->assertSame(PaymentStatus::Partial, $order->payment_status);
+        $this->assertSame('0.00', $order->netPaidAmount());
     }
 
     public function test_repeating_a_payment_with_the_same_idempotency_key_does_not_double_charge(): void
@@ -342,13 +345,13 @@ class OrderActionsTest extends TestCase
         foreach ([
             fn () => Payment::query()->whereKey($payment->id)->update(['amount' => 1]),
             fn () => Payment::query()->whereKey($payment->id)->delete(),
-            fn () => \Illuminate\Support\Facades\DB::table('payments')->where('id', $payment->id)->update(['amount' => 1]),
-            fn () => \Illuminate\Support\Facades\DB::table('payments')->where('id', $payment->id)->delete(),
+            fn () => DB::table('payments')->where('id', $payment->id)->update(['amount' => 1]),
+            fn () => DB::table('payments')->where('id', $payment->id)->delete(),
         ] as $attempt) {
             try {
                 $attempt();
                 $this->fail('Database-level ledger guards must reject direct updates and deletes.');
-            } catch (\Illuminate\Database\QueryException) {
+            } catch (QueryException) {
                 $this->assertDatabaseHas('payments', [
                     'id' => $payment->id,
                     'amount' => '10000.00',
@@ -359,7 +362,7 @@ class OrderActionsTest extends TestCase
         try {
             $order->delete();
             $this->fail('An order with ledger entries must not be physically deleted.');
-        } catch (\Illuminate\Database\QueryException) {
+        } catch (QueryException) {
             $this->assertDatabaseHas('payments', ['id' => $payment->id]);
         }
     }
@@ -612,7 +615,6 @@ class OrderActionsTest extends TestCase
         app(RecordPayment::class)->handle($order, 1000, PaymentMethod::Cash, $this->cashier, PaymentType::Refund);
     }
 
-
     public function test_workshop_order_can_progress_through_washing_drying_ironing_and_packing(): void
     {
         $order = $this->createOrder();
@@ -742,7 +744,6 @@ class OrderActionsTest extends TestCase
         }
     }
 
-
     public function test_order_creation_records_audit_activity(): void
     {
         $order = $this->createOrder();
@@ -863,5 +864,4 @@ class OrderActionsTest extends TestCase
             $this->assertDatabaseCount('production_logs', 0);
         }
     }
-
 }

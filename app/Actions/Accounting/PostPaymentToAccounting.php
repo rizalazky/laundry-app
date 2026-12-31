@@ -5,8 +5,8 @@ namespace App\Actions\Accounting;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentType;
 use App\Models\ChartOfAccount;
-use App\Models\Order;
 use App\Models\Journal;
+use App\Models\Order;
 use App\Models\Payment;
 use Brick\Math\BigDecimal;
 use DomainException;
@@ -45,19 +45,23 @@ class PostPaymentToAccounting
             PaymentMethod::EdcCredit => $resolver->system((int) $payment->tenant_id, 'edc_clearing'),
         };
 
-        $receivableAccount = $resolver->system((int) $payment->tenant_id, 'trade_receivable');
-
         $amount = BigDecimal::of((string) $payment->amount)->toScale(2);
         $isRefund = $payment->type === PaymentType::Refund;
 
+        // A refund of recognized service revenue is a sales return: debit the
+        // contra-revenue Retur Penjualan account so gross revenue and refunds
+        // stay visible separately, instead of reopening a receivable the
+        // customer no longer owes (UAT-027). Resolve the receivable account
+        // only for regular payments so a conflicting/inactive 1100 cannot
+        // block posting a refund that never touches it.
         $entries = $isRefund
             ? [
-                ['account_code' => $receivableAccount->code, 'debit' => (string) $amount, 'credit' => '0.00'],
+                ['account_code' => $resolver->system((int) $payment->tenant_id, 'sales_return')->code, 'debit' => (string) $amount, 'credit' => '0.00'],
                 ['account_code' => $assetAccount->code, 'debit' => '0.00', 'credit' => (string) $amount],
             ]
             : [
                 ['account_code' => $assetAccount->code, 'debit' => (string) $amount, 'credit' => '0.00'],
-                ['account_code' => $receivableAccount->code, 'debit' => '0.00', 'credit' => (string) $amount],
+                ['account_code' => $resolver->system((int) $payment->tenant_id, 'trade_receivable')->code, 'debit' => '0.00', 'credit' => (string) $amount],
             ];
 
         return app(CreateJournal::class)->handle(
@@ -72,6 +76,7 @@ class PostPaymentToAccounting
             createdBy: $payment->received_by !== null ? (int) $payment->received_by : null,
         );
     }
+
     private function bankAccountAssetAccount(Payment $payment): ChartOfAccount
     {
         $account = ChartOfAccount::query()->withoutGlobalScope('tenant')

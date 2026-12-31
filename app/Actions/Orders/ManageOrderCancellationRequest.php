@@ -196,7 +196,7 @@ class ManageOrderCancellationRequest
             throw new DomainException('Order yang sudah selesai atau dibatalkan tidak dapat dibatalkan.');
         }
 
-        if (BigDecimal::of($order->paid_amount)->isGreaterThan(0)) {
+        if (BigDecimal::of($order->netPaidAmount())->isGreaterThan(0)) {
             throw new DomainException('Order sudah menerima pembayaran. Proses refund terlebih dahulu sebelum pembatalan.');
         }
     }

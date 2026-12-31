@@ -190,6 +190,7 @@
                     <div class="accounting-reports__totals" style="margin-bottom: 1rem;">
                         <div class="accounting-reports__total"><span>Omzet kotor</span><strong>{{ $this->formatMoney($reportData['gross_revenue']) }}</strong></div>
                         <div class="accounting-reports__total"><span>Diskon penjualan</span><strong>{{ $this->formatMoney($reportData['sales_discount_total']) }}</strong></div>
+                        <div class="accounting-reports__total"><span>Retur penjualan (refund)</span><strong>{{ $this->formatMoney($reportData['sales_return_total'] ?? 0) }}</strong></div>
                         <div class="accounting-reports__total"><span>Omzet bersih</span><strong>{{ $this->formatMoney($reportData['total_revenue']) }}</strong></div>
                         <div class="accounting-reports__total"><span>Total biaya</span><strong>{{ $this->formatMoney($reportData['total_expenses']) }}</strong></div>
                         <div class="accounting-reports__total"><span>Laba / rugi bersih</span><strong>{{ $this->formatMoney($reportData['net_income']) }}</strong></div>

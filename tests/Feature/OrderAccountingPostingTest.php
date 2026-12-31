@@ -2,19 +2,26 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Accounting\GenerateFinancialReports;
+use App\Actions\Accounting\PostPaymentToAccounting;
 use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\CreateOrder;
 use App\Actions\Orders\RecordPayment;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
+use App\Enums\PaymentStatus;
 use App\Enums\PaymentType;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Journal;
+use App\Models\Payment;
 use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
+use Carbon\CarbonImmutable;
+use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class OrderAccountingPostingTest extends TestCase
@@ -151,7 +158,7 @@ class OrderAccountingPostingTest extends TestCase
             ->count());
     }
 
-    public function test_refund_reverses_the_original_payment_asset_movement(): void
+    public function test_refund_posts_sales_return_contra_revenue_and_keeps_order_paid(): void
     {
         [$tenant, $branch, $cashier, $customer, $service] = $this->makeOrderSetup();
 
@@ -182,14 +189,166 @@ class OrderAccountingPostingTest extends TestCase
 
         $journal = $this->journalFor($tenant->id, 'payment', $refund->id);
 
+        // UAT-027: a refund of recognized service revenue is a sales return
+        // (contra revenue), not a new receivable. Gross revenue stays intact
+        // and the order does not reopen a balance due.
         $this->assertSame(
             [
-                '1100' => ['debit' => '2000.00', 'credit' => '0.00'],
+                '4060' => ['debit' => '2000.00', 'credit' => '0.00'],
                 $branch->cashAccount()->firstOrFail()->code => ['debit' => '0.00', 'credit' => '2000.00'],
             ],
             $this->journalEntriesByCode($journal),
         );
-        $this->assertSame('12000.00', $order->fresh()->paid_amount);
+        $fresh = $order->fresh();
+        $this->assertSame('14000.00', $fresh->paid_amount);
+        $this->assertSame('0.00', $fresh->balanceDue());
+        $this->assertSame(PaymentStatus::Paid, $fresh->payment_status);
+
+        $income = app(GenerateFinancialReports::class)->incomeStatement(
+            $tenant->id,
+            CarbonImmutable::today()->startOfDay(),
+            CarbonImmutable::today()->endOfDay(),
+            $branch->id,
+        );
+
+        $this->assertSame('14000.00', $income['gross_revenue']);
+        $this->assertSame('2000.00', $income['sales_return_total']);
+        $this->assertSame('12000.00', $income['total_revenue']);
+    }
+
+    public function test_refund_posts_sales_return_even_when_receivable_account_is_unavailable(): void
+    {
+        [$tenant, $branch, $cashier, $customer, $service] = $this->makeOrderSetup();
+
+        $order = app(CreateOrder::class)->handle(
+            branch: $branch,
+            user: $cashier,
+            customerId: $customer->id,
+            items: [['service_id' => $service->id, 'quantity' => 2]],
+        );
+
+        app(RecordPayment::class)->handle(
+            order: $order,
+            amount: '14000.00',
+            method: PaymentMethod::Cash,
+            user: $cashier,
+        );
+
+        // A sales-return refund only needs 4060 and the asset account; a
+        // conflicting/inactive receivable account must not block posting it.
+        DB::table('chart_of_accounts')
+            ->where('tenant_id', $tenant->id)
+            ->where('code', '1100')
+            ->update(['is_active' => false]);
+
+        $refund = Payment::factory()->create([
+            'order_id' => $order->id,
+            'type' => PaymentType::Refund,
+            'method' => PaymentMethod::Cash,
+            'amount' => '2000.00',
+        ]);
+
+        app(PostPaymentToAccounting::class)->handle($refund);
+
+        $journal = $this->journalFor($tenant->id, 'payment', $refund->id);
+
+        $this->assertSame(
+            [
+                '4060' => ['debit' => '2000.00', 'credit' => '0.00'],
+                $branch->cashAccount()->firstOrFail()->code => ['debit' => '0.00', 'credit' => '2000.00'],
+            ],
+            $this->journalEntriesByCode($journal),
+        );
+    }
+
+    public function test_refund_cannot_exceed_amount_paid_net_of_previous_refunds(): void
+    {
+        [$tenant, $branch, $cashier, $customer, $service] = $this->makeOrderSetup();
+
+        $order = app(CreateOrder::class)->handle(
+            branch: $branch,
+            user: $cashier,
+            customerId: $customer->id,
+            items: [['service_id' => $service->id, 'quantity' => 2]],
+        );
+
+        app(RecordPayment::class)->handle(
+            order: $order,
+            amount: '14000.00',
+            method: PaymentMethod::Cash,
+            user: $cashier,
+        );
+
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $this->actingAs($owner);
+
+        app(RecordPayment::class)->handle(
+            order: $order,
+            amount: '14000.00',
+            method: PaymentMethod::Cash,
+            user: $owner,
+            type: PaymentType::Refund,
+        );
+
+        // The order stays paid in full, but nothing is left to refund.
+        $this->assertSame('14000.00', $order->fresh()->paid_amount);
+        $this->assertSame(PaymentStatus::Paid, $order->fresh()->payment_status);
+
+        $this->expectException(DomainException::class);
+        app(RecordPayment::class)->handle(
+            order: $order,
+            amount: '1.00',
+            method: PaymentMethod::Cash,
+            user: $owner,
+            type: PaymentType::Refund,
+        );
+    }
+
+    public function test_cancelling_fully_refunded_order_offsets_sales_return_instead_of_receivable(): void
+    {
+        [$tenant, $branch, $cashier, $customer, $service] = $this->makeOrderSetup();
+
+        $order = app(CreateOrder::class)->handle(
+            branch: $branch,
+            user: $cashier,
+            customerId: $customer->id,
+            items: [['service_id' => $service->id, 'quantity' => 2]],
+        );
+
+        app(RecordPayment::class)->handle(
+            order: $order,
+            amount: '14000.00',
+            method: PaymentMethod::Cash,
+            user: $cashier,
+        );
+
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $this->actingAs($owner);
+
+        app(RecordPayment::class)->handle(
+            order: $order,
+            amount: '14000.00',
+            method: PaymentMethod::Cash,
+            user: $owner,
+            type: PaymentType::Refund,
+        );
+
+        app(ChangeOrderStatus::class)->handle(
+            order: $order,
+            to: OrderStatus::Cancelled,
+            user: $owner,
+        );
+
+        $journal = $this->journalFor($tenant->id, 'order_cancellation', $order->id);
+
+        $this->assertSame(
+            [
+                '4000' => ['debit' => '14000.00', 'credit' => '0.00'],
+                '4060' => ['debit' => '0.00', 'credit' => '14000.00'],
+            ],
+            $this->journalEntriesByCode($journal),
+        );
+        $this->assertSame(OrderStatus::Cancelled, $order->fresh()->status);
     }
 
     public function test_cancelling_an_unpaid_order_reverses_the_revenue_and_receivable(): void

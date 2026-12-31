@@ -219,22 +219,50 @@ class Order extends Model
     }
 
     /**
+     * Total refunds already paid out against this order. Refunds are sales
+     * returns (contra revenue), so they never reduce the paid amount or
+     * reopen a balance due; they only cap further refunds and decide whether
+     * any customer money is still held.
+     */
+    public function refundedAmount(): string
+    {
+        $refunded = $this->payments()
+            ->where('type', PaymentType::Refund->value)
+            ->sum('amount');
+
+        // SQLite returns SUM() as float and BigDecimal::of() drops the fraction of floats.
+        return (string) BigDecimal::of(number_format((float) $refunded, 2, '.', ''))->toScale(2);
+    }
+
+    /**
+     * Customer money still held for this order: gross payments minus refunds
+     * already paid out. Zero means the order can be cancelled safely.
+     */
+    public function netPaidAmount(): string
+    {
+        return (string) BigDecimal::of($this->paid_amount)
+            ->minus($this->refundedAmount())
+            ->toScale(2);
+    }
+
+    /**
      * Rebuild the cached paid amount and payment status from the payment
      * ledger. The ledger stays the source of truth; call inside a transaction
-     * that holds a lock on the order row.
+     * that holds a lock on the order row. Refund entries are excluded: a
+     * refund is a sales return and must not move the payment status backward.
      */
     public function recalculatePayment(): void
     {
-        $netPaid = $this->payments()
-            ->selectRaw('COALESCE(SUM(CASE WHEN type = ? THEN -amount ELSE amount END), 0) as net', [PaymentType::Refund->value])
-            ->value('net');
+        $grossPaid = $this->payments()
+            ->where('type', '!=', PaymentType::Refund->value)
+            ->sum('amount');
 
         // SQLite returns SUM() as float and BigDecimal::of() drops the fraction of floats.
-        $netPaid = BigDecimal::of(number_format((float) $netPaid, 2, '.', ''));
+        $grossPaid = BigDecimal::of(number_format((float) $grossPaid, 2, '.', ''));
 
         $this->forceFill([
-            'paid_amount' => (string) $netPaid,
-            'payment_status' => PaymentStatus::fromAmounts($this->total, $netPaid),
+            'paid_amount' => (string) $grossPaid,
+            'payment_status' => PaymentStatus::fromAmounts($this->total, $grossPaid),
         ])->save();
     }
 }

@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\ChartOfAccount;
 use App\Models\Journal;
 use App\Models\JournalEntry;
+use App\Models\User;
 use Brick\Math\BigDecimal;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -13,7 +14,6 @@ use DomainException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
-use App\Models\User;
 
 class GenerateFinancialReports
 {
@@ -139,6 +139,7 @@ class GenerateFinancialReports
      *   expense_accounts: Collection<int, array{account: ChartOfAccount, amount: string, depth: int}>,
      *   gross_revenue: string,
      *   sales_discount_total: string,
+     *   sales_return_total: string,
      *   total_revenue: string,
      *   total_expenses: string,
      *   net_income: string
@@ -171,30 +172,14 @@ class GenerateFinancialReports
         $totalRevenue = $revenueData['total'];
         $totalExpenses = $expenseData['total'];
 
-        // Account 4050 is a contra-revenue account. Its debit-normal balance is
-        // negative under the revenue sign convention, so add it back to net
-        // revenue to derive gross revenue.
-        $discountAccount = ChartOfAccount::withoutGlobalScope('tenant')
-            ->where('tenant_id', $tenantId)
-            ->where('code', '4050')
-            ->where('account_type', 'revenue')
-            ->where('is_group', false)
-            ->first();
-
-        $discountAmounts = $discountAccount === null
-            ? ['debit' => BigDecimal::zero(), 'credit' => BigDecimal::zero()]
-            : $totals->get($discountAccount->getKey(), [
-                'debit' => BigDecimal::zero(),
-                'credit' => BigDecimal::zero(),
-            ]);
-
-        $discountBalance = $this->accountBalanceFromTotals(
-            'revenue',
-            $discountAmounts['debit'],
-            $discountAmounts['credit'],
-        );
-        $salesDiscountTotal = BigDecimal::zero()->minus($discountBalance);
-        $grossRevenue = $totalRevenue->plus($salesDiscountTotal);
+        // Accounts 4050 (Diskon Penjualan) and 4060 (Retur Penjualan) are
+        // contra-revenue accounts. Their debit-normal balances are negative
+        // under the revenue sign convention, so add them back to net revenue
+        // to derive gross revenue, keeping discounts and refunds visible as
+        // separate lines.
+        $salesDiscountTotal = $this->contraRevenueTotal($tenantId, '4050', $totals);
+        $salesReturnTotal = $this->contraRevenueTotal($tenantId, '4060', $totals);
+        $grossRevenue = $totalRevenue->plus($salesDiscountTotal)->plus($salesReturnTotal);
 
         return [
             'from' => $from->toDateTimeString(),
@@ -203,6 +188,7 @@ class GenerateFinancialReports
             'expense_accounts' => $expenseAccounts,
             'gross_revenue' => $this->money($grossRevenue),
             'sales_discount_total' => $this->money($salesDiscountTotal),
+            'sales_return_total' => $this->money($salesReturnTotal),
             'total_revenue' => $this->money($totalRevenue),
             'total_expenses' => $this->money($totalExpenses),
             'net_income' => $this->money($totalRevenue->minus($totalExpenses)),
@@ -343,6 +329,34 @@ class GenerateFinancialReports
             'reconciliation_difference' => $this->money($reconciliationDifference),
             'is_reconciled' => $reconciliationDifference->isZero(),
         ];
+    }
+
+    /**
+     * Positive total of a contra-revenue account (debit-normal) for the period.
+     *
+     * @param  Collection<int, array{debit: BigDecimal, credit: BigDecimal}>  $totals
+     */
+    private function contraRevenueTotal(int $tenantId, string $code, Collection $totals): BigDecimal
+    {
+        $account = ChartOfAccount::withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenantId)
+            ->where('code', $code)
+            ->where('account_type', 'revenue')
+            ->where('is_group', false)
+            ->first();
+
+        if ($account === null) {
+            return BigDecimal::zero();
+        }
+
+        $amounts = $totals->get($account->getKey(), [
+            'debit' => BigDecimal::zero(),
+            'credit' => BigDecimal::zero(),
+        ]);
+
+        $balance = $this->accountBalanceFromTotals('revenue', $amounts['debit'], $amounts['credit']);
+
+        return BigDecimal::zero()->minus($balance);
     }
 
     /**

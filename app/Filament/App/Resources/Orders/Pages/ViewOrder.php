@@ -826,7 +826,7 @@ class ViewOrder extends ViewRecord
             ->authorize('view')
             ->visible(fn (Order $record): bool => Auth::user()?->hasPermissionTo('orders.cancel.request') === true
                 && ! $record->status->isFinal()
-                && BigDecimal::of($record->paid_amount)->isZero()
+                && BigDecimal::of($record->netPaidAmount())->isZero()
                 && ! $record->cancellationRequests()->where('status', OrderCancellationRequest::STATUS_PENDING)->exists())
             ->modalHeading('Ajukan Pembatalan Order')
             ->modalDescription('Pengajuan akan menunggu persetujuan pemilik atau manajer cabang. Order belum dibatalkan sampai disetujui.')
@@ -932,7 +932,7 @@ class ViewOrder extends ViewRecord
             ->color('danger')
             ->authorize('cancel')
             ->visible(fn (Order $record): bool => ! $record->status->isFinal()
-                && BigDecimal::of($record->paid_amount)->isZero())
+                && BigDecimal::of($record->netPaidAmount())->isZero())
             ->requiresConfirmation()
             ->modalHeading('Batalkan Order')
             ->modalDescription('Order yang dibatalkan tidak dapat diproses kembali. Pastikan alasan pembatalan sudah benar.')
