@@ -110,10 +110,15 @@ class CreateOrder
             $customer = Customer::query()
                 ->withoutGlobalScope('tenant')
                 ->where('tenant_id', $branch->tenant_id)
+                ->lockForUpdate()
                 ->find($customerId);
 
             if ($customer === null) {
                 throw new DomainException('Pelanggan tidak ditemukan.');
+            }
+
+            if (! $customer->hasValidPhone()) {
+                throw new DomainException('Nomor HP pelanggan wajib dilengkapi sebelum membuat pesanan, agar invoice dapat dikirim via WhatsApp.');
             }
 
             $membership = CustomerMembership::query()
