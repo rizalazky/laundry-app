@@ -194,6 +194,7 @@ class PromoVoucherTest extends TestCase
             'code' => 'FOREIGNPROMO',
         ]);
     }
+
     public function test_owner_can_create_fixed_promo_with_localized_rupiah_value(): void
     {
         $tenant = Tenant::factory()->create();
@@ -220,6 +221,54 @@ class PromoVoucherTest extends TestCase
             'name' => 'Potongan Nominal Lokal',
             'reward_value' => '15000.50',
         ]);
+    }
+
+    public function test_promo_form_rejects_percentage_above_100_and_zero_benefit(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $tenant->branches()->create(['code' => 'PUSAT', 'name' => 'Pusat', 'is_active' => true]);
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(CreatePromo::class)
+            ->fillForm([
+                'name' => 'Promo 150 Persen',
+                'category' => Promo::CATEGORY_BASIC,
+                'reward_type' => Promo::REWARD_PERCENT,
+                'reward_value' => 150,
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['reward_value'])
+            ->assertSee('Persentase promo harus lebih dari 0 dan maksimal 100%.');
+
+        Livewire::test(CreatePromo::class)
+            ->fillForm([
+                'name' => 'Promo Nol Persen',
+                'category' => Promo::CATEGORY_BASIC,
+                'reward_type' => Promo::REWARD_PERCENT,
+                'reward_value' => 0,
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['reward_value']);
+
+        Livewire::test(CreatePromo::class)
+            ->fillForm([
+                'name' => 'Promo Nominal Nol',
+                'category' => Promo::CATEGORY_BASIC,
+                'reward_type' => Promo::REWARD_FIXED,
+                'reward_value' => 0,
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['reward_value'])
+            ->assertSee('Nominal promo harus lebih dari 0.');
+
+        $this->assertDatabaseCount('promos', 0);
     }
 
 }
