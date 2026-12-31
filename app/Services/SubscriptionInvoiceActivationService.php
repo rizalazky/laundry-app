@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Subscription;
+use App\Models\SubscriptionEvent;
 use App\Models\SubscriptionInvoice;
 use App\Models\Tenant;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,27 @@ class SubscriptionInvoiceActivationService
                 ->whereKey($lockedInvoice->subscription_id)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            // Activation is recorded per invoice in the same transaction, so
+            // an invoice that already activated must never apply again. The
+            // scheduled reconciliation re-processes every paid invoice in its
+            // period; without this guard a superseded upgrade invoice flips
+            // the plan back and forth against a newer one (UAT-080).
+            $alreadyActivated = SubscriptionEvent::withoutGlobalScopes()
+                ->where('invoice_id', $lockedInvoice->getKey())
+                ->whereIn('event_type', [
+                    'plan_upgraded',
+                    'subscription_activated',
+                    'plan_changed',
+                    'subscription_renewed',
+                ])
+                ->exists();
+
+            if ($alreadyActivated) {
+                app(SubscriptionCheckoutService::class)->markScheduledPlanChangeApplied($lockedInvoice);
+
+                return 'already_activated';
+            }
 
             if (
                 (int) $subscription->plan_id === (int) $lockedInvoice->plan_id
