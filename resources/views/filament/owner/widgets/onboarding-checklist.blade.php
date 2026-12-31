@@ -1,4 +1,5 @@
 <x-filament-widgets::widget>
+    @if ($visible)
     <x-filament::section>
         <x-slot name="heading">
             Mulai dalam beberapa langkah
@@ -76,4 +77,5 @@
             </ol>
         </div>
     </x-filament::section>
+    @endif
 </x-filament-widgets::widget>
