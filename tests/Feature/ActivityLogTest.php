@@ -312,6 +312,41 @@ class ActivityLogTest extends TestCase
         app(ActivityLogger::class)->record($actor, 'staff.updated', $foreignEmployee);
     }
 
+
+    public function test_owner_can_open_activity_log_page(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $employee = User::factory()->for($tenant)->withRole('cashier')->create();
+        $this->actingAs($owner);
+
+        $logger = app(ActivityLogger::class);
+        $logger->record($owner, 'staff.updated', $employee, ['role' => 'cashier']);
+        $logger->record($owner, 'staff.password_changed', $employee);
+        ActivityLog::query()->create([
+            'tenant_id' => $tenant->id,
+            'user_id' => $owner->id,
+            'action' => 'order.created',
+            'subject_type' => Order::class,
+            'subject_id' => 999999,
+            'properties' => null,
+        ]);
+
+        $this->actingAs($owner)
+            ->get('/owner/'.$tenant->slug.'/activity-logs')
+            ->assertOk()
+            ->assertSee('staff.updated')
+            ->assertSee('staff.password_changed')
+            ->assertSee('role');
+
+        $branch = Branch::factory()->for($tenant)->create();
+        $employee->branches()->attach($branch);
+
+        $this->actingAs($employee)
+            ->get('/app/'.$branch->code.'/activity-logs')
+            ->assertForbidden();
+    }
+
     private function foreignContext(): array
     {
         $authenticatedUser = Auth::user();
