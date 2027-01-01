@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Actions\Memberships\RegisterCustomerMembership;
 use App\Filament\App\Resources\CustomerMemberships\Pages\ListCustomerMemberships;
 use App\Models\Branch;
-use App\Models\Customer;
 use App\Models\CustomerMembership;
 use App\Models\MemberTier;
 use App\Models\Permission;
@@ -345,10 +344,18 @@ class CustomerMembershipTest extends TestCase
         );
     }
 
-    public function test_staff_without_customer_management_permission_cannot_activate_memberships(): void
+    public function test_staff_without_membership_management_permission_cannot_activate_memberships(): void
     {
         $tenant = $this->createTenant('membership-permission');
         $branch = $this->createBranch($tenant);
+
+        // Cashiers receive memberships.manage by default; simulate an owner
+        // revoking it from the role permission matrix.
+        RolePermission::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('role', 'cashier')
+            ->whereHas('permission', fn ($query) => $query->where('slug', 'memberships.manage'))
+            ->delete();
         $staff = User::create([
             'tenant_id' => $tenant->id,
             'name' => 'Cashier',
@@ -455,7 +462,7 @@ class CustomerMembershipTest extends TestCase
             ['name' => 'Kelola Membership Pelanggan', 'group' => 'Pelanggan'],
         );
 
-        RolePermission::query()->create([
+        RolePermission::query()->firstOrCreate([
             'tenant_id' => $tenant->id,
             'role' => $role,
             'permission_id' => $permission->id,
