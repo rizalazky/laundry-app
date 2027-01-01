@@ -1100,9 +1100,37 @@ class PointOfSale extends Page implements HasForms
         }
     }
 
+    /**
+     * Automatic promo preview (UAT-026): shown only while no voucher code
+     * is entered, because a voucher code replaces the automatic promo at
+     * checkout. Read-only; CreateOrder resolves and locks it for real.
+     */
+    public function autoPromoPreview(): ?array
+    {
+        if (filled($this->voucherCode) || BigDecimal::of($this->subtotal())->isZero()) {
+            return null;
+        }
+
+        $promotion = app(\App\Actions\Orders\ResolveOrderPromotion::class)->resolveAuto(
+            tenantId: (int) $this->currentBranch()->tenant_id,
+            subtotal: BigDecimal::of($this->subtotal()),
+        );
+
+        if ($promotion === null) {
+            return null;
+        }
+
+        return [
+            'promo_name' => $promotion['promo']->name,
+            'discount' => (string) $promotion['discount'],
+        ];
+    }
+
     public function promoDiscountAmount(): string
     {
-        return $this->voucherPreview()['discount'] ?? '0.00';
+        return $this->voucherPreview()['discount']
+            ?? $this->autoPromoPreview()['discount']
+            ?? '0.00';
     }
 
     public function customerPointsBalance(): int

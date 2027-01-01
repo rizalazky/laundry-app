@@ -221,6 +221,55 @@ class AutoPromoCheckoutTest extends TestCase
         $this->assertSame('70000.00', $order->total);
     }
 
+    public function test_pos_preview_includes_auto_promo_and_drops_it_when_voucher_entered(): void
+    {
+        $this->makePromo(['name' => 'Promo Otomatis POS']);
+        $voucherPromo = $this->makePromo([
+            'name' => 'Promo Voucher POS',
+            'reward_value' => 20,
+            'auto_apply' => false,
+        ]);
+        Voucher::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'promo_id' => $voucherPromo->id,
+            'code' => 'HEMAT20',
+            'voucher_type' => Voucher::TYPE_GENERAL,
+            'quota' => 5,
+            'used_count' => 0,
+            'is_active' => true,
+        ]);
+
+        $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($this->branch);
+        foreach (['orders.view', 'orders.create', 'orders.payment'] as $slug) {
+            $permission = Permission::query()->firstOrCreate(
+                ['slug' => $slug],
+                ['name' => $slug, 'group' => 'Pesanan'],
+            );
+            RolePermission::query()->firstOrCreate([
+                'tenant_id' => $this->tenant->id,
+                'role' => 'cashier',
+                'permission_id' => $permission->id,
+            ]);
+        }
+        $this->actingAs($cashier);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($this->branch);
+
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('continueToSummary')
+            ->assertSee('Promo otomatis diterapkan')
+            ->assertSee('Promo Otomatis POS')
+            ->assertSee('Rp 700')
+            ->set('voucherCode', 'HEMAT20')
+            ->assertDontSee('Promo otomatis diterapkan')
+            ->assertSee('Voucher diterapkan')
+            ->assertSee('Promo Voucher POS')
+            ->assertSee('Rp 1.400');
+    }
+
     public function test_editing_items_rescales_percent_auto_promo_and_revalidates_minimum(): void
     {
         $cashier = $this->cashierWithOrderUpdate();
