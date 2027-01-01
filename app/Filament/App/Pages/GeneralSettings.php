@@ -87,6 +87,7 @@ class GeneralSettings extends Page implements HasSchemas
             'invoicePrefix' => $settings['invoice_prefix'] ?? '',
             'defaultEstimationHours' => (int) $settings['default_estimation_hours'],
             'allowPartialPayment' => (bool) $settings['allow_partial_payment'],
+            'requireTransferPaymentVerification' => (bool) ($settings['require_transfer_payment_verification'] ?? false),
             'reverseCommissionOnRefund' => (bool) ($settings['reverse_commission_on_refund'] ?? true),
         ]);
     }
@@ -145,6 +146,10 @@ class GeneralSettings extends Page implements HasSchemas
                             ->label('Izinkan pembayaran sebagian (DP / cicilan)')
                             ->helperText('Jika dinonaktifkan, order harus dibayar lunas dalam satu pembayaran.')
                             ->required(),
+                        Toggle::make('requireTransferPaymentVerification')
+                            ->label('Wajib verifikasi owner untuk pembayaran transfer')
+                            ->helperText('Jika diaktifkan, kasir mengajukan bukti transfer dan order belum lunas sebelum owner menyetujui pengajuan. Jika dinonaktifkan, pembayaran transfer kasir langsung tercatat.')
+                            ->required(),
                     ]),
                 Section::make('Komisi & Refund')
                     ->schema([
@@ -182,6 +187,7 @@ class GeneralSettings extends Page implements HasSchemas
                 : null,
             'default_estimation_hours' => (int) $validated['defaultEstimationHours'],
             'allow_partial_payment' => (bool) $validated['allowPartialPayment'],
+            'require_transfer_payment_verification' => (bool) $validated['requireTransferPaymentVerification'],
             'reverse_commission_on_refund' => (bool) $validated['reverseCommissionOnRefund'],
         ]);
 
