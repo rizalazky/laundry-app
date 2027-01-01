@@ -6,6 +6,7 @@ use App\Actions\Accounting\PostOrderRevenue;
 use App\Actions\Accounting\ReverseOrderRevenue;
 use App\Actions\Commissions\AwardOrderCommissions;
 use App\Actions\Loyalty\AwardOrderPoints;
+use App\Enums\CodDepositStatus;
 use App\Enums\CourierTaskStatus;
 use App\Enums\CourierTaskType;
 use App\Enums\OrderStatus;
@@ -137,6 +138,14 @@ class ChangeOrderStatus
                 if ($pendingGatewayAttemptExists) {
                     throw new DomainException('Masih ada transaksi QRIS yang menunggu konfirmasi. Selesaikan atau tunggu rekonsiliasi payment gateway sebelum membatalkan order.');
                 }
+            }
+
+            if ($to === OrderStatus::Cancelled && CourierTask::query()->withoutGlobalScopes()
+                ->where('tenant_id', $locked->tenant_id)
+                ->where('order_id', $locked->getKey())
+                ->where('cod_deposit_status', CodDepositStatus::Pending->value)
+                ->exists()) {
+                throw new DomainException('Masih ada setoran COD kurir yang menunggu konfirmasi. Konfirmasi setoran terlebih dahulu sebelum membatalkan order.');
             }
 
             if ($to === OrderStatus::Cancelled && BigDecimal::of($locked->netPaidAmount())->isGreaterThan(0)) {

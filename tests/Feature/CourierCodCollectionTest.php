@@ -175,6 +175,32 @@ class CourierCodCollectionTest extends TestCase
         );
     }
 
+    public function test_cod_cannot_be_collected_on_a_cancelled_order(): void
+    {
+        [, , $order, $courier, $task] = $this->deliveryTask(total: '50000.00', paid: '0.00');
+        $order->forceFill(['status' => OrderStatus::Cancelled])->save();
+
+        $this->expectException(DomainException::class);
+
+        app(UpdateCourierTaskStatus::class)->handle(
+            $task, CourierTaskStatus::Completed, $courier, 'Budi', null, '50000.00',
+        );
+    }
+
+    public function test_absurdly_large_cod_amount_is_rejected_with_a_friendly_message(): void
+    {
+        [, , , $courier, $task] = $this->deliveryTask(total: '50000.00', paid: '0.00');
+
+        try {
+            app(UpdateCourierTaskStatus::class)->handle(
+                $task, CourierTaskStatus::Completed, $courier, 'Budi', null, '50000000000000',
+            );
+            $this->fail('Out-of-range COD amount should be rejected.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('terlalu besar', $exception->getMessage());
+        }
+    }
+
     /** @return array{Tenant, Branch, Order, User, CourierTask} */
     private function deliveryTask(string $total, string $paid): array
     {

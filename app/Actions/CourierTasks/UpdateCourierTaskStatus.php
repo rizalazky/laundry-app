@@ -5,6 +5,7 @@ namespace App\Actions\CourierTasks;
 use App\Enums\CodDepositStatus;
 use App\Enums\CourierTaskStatus;
 use App\Enums\CourierTaskType;
+use App\Enums\OrderStatus;
 use App\Models\CourierTask;
 use App\Models\Order;
 use App\Models\Tenant;
@@ -188,7 +189,7 @@ class UpdateCourierTaskStatus
             }
 
             return $locked->refresh();
-        });
+        }, 3); // retry on deadlock: task->order lock order vs order->task elsewhere
     }
 
     /**
@@ -213,6 +214,10 @@ class UpdateCourierTaskStatus
             if ($collected->isLessThan(0)) {
                 throw new DomainException('Nominal COD diterima tidak boleh negatif.');
             }
+
+            if ($collected->isGreaterThan('9999999999999.99')) {
+                throw new DomainException('Nominal COD diterima terlalu besar.');
+            }
         }
 
         if ($locked->task_type !== CourierTaskType::Delivery) {
@@ -235,6 +240,10 @@ class UpdateCourierTaskStatus
 
         if ($order === null) {
             throw new DomainException('Order tugas kurir tidak ditemukan.');
+        }
+
+        if ($order->status === OrderStatus::Cancelled && $collected !== null && $collected->isGreaterThan(0)) {
+            throw new DomainException('Order sudah dibatalkan, COD tidak dapat dicatat untuk tugas ini.');
         }
 
         $balanceDue = BigDecimal::max($order->balanceDue(), '0.00')->toScale(2);

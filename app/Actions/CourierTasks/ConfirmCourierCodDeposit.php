@@ -129,11 +129,19 @@ class ConfirmCourierCodDeposit
                 ->where('order_id', $order->getKey())
                 ->where('status', TransferPaymentSubmission::STATUS_PENDING)
                 ->sum('amount');
-            $availableBalance = BigDecimal::max(
-                BigDecimal::of($order->balanceDue())->minus(number_format((float) $pendingTransferAmount, 2, '.', '')),
-                '0.00',
-            )->toScale(2);
+            $pendingTransfer = BigDecimal::of(number_format((float) $pendingTransferAmount, 2, '.', ''))->toScale(2);
+            $balanceDue = BigDecimal::max($order->balanceDue(), '0.00')->toScale(2);
+            $availableBalance = BigDecimal::max($balanceDue->minus($pendingTransfer), '0.00')->toScale(2);
             $paymentAmount = BigDecimal::min($deposited, $availableBalance)->toScale(2);
+
+            // A pending transfer is only a provisional reservation: if it is
+            // what caps this deposit below the real balance due, wait for the
+            // transfer decision instead of terminally confirming a short/no
+            // payment that can never be re-confirmed after a rejection.
+            if ($pendingTransfer->isGreaterThan(0)
+                && $paymentAmount->isLessThan(BigDecimal::min($deposited, $balanceDue))) {
+                throw new DomainException('Masih ada pengajuan transfer yang menunggu verifikasi. Selesaikan verifikasi transfer sebelum mengonfirmasi setoran COD.');
+            }
 
             $payment = null;
 
@@ -150,6 +158,9 @@ class ConfirmCourierCodDeposit
                     // even when it is short; the partial-payment setting
                     // governs counter payments, not deposit confirmation.
                     partOfFullSettlement: true,
+                    // Likewise, deactivating the cash method after collection
+                    // must not strand cash the courier already received.
+                    allowInactiveMethod: true,
                 );
             }
 
@@ -175,6 +186,6 @@ class ConfirmCourierCodDeposit
             ]);
 
             return $locked->refresh();
-        });
+        }, 3); // retry on deadlock: task->order lock order vs order->task elsewhere
     }
 }

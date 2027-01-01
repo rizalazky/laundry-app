@@ -4,15 +4,19 @@ namespace Tests\Feature;
 
 use App\Actions\CourierTasks\ConfirmCourierCodDeposit;
 use App\Actions\CourierTasks\UpdateCourierTaskStatus;
+use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\CreateOrder;
 use App\Actions\Orders\RecordPayment;
 use App\Enums\CodDepositStatus;
 use App\Enums\CourierTaskStatus;
 use App\Enums\CourierTaskType;
+use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
 use App\Models\ActivityLog;
+use App\Models\BankAccount;
 use App\Models\Branch;
+use App\Models\ChartOfAccount;
 use App\Models\CourierTask;
 use App\Models\Customer;
 use App\Models\Journal;
@@ -22,6 +26,8 @@ use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\Service;
 use App\Models\Tenant;
+use App\Models\TenantPaymentMethod;
+use App\Models\TransferPaymentSubmission;
 use App\Models\User;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -244,6 +250,74 @@ class CourierCodDepositTest extends TestCase
         $this->actingAs($owner);
         $confirmed2 = app(ConfirmCourierCodDeposit::class)->handle($task2, $owner);
         $this->assertSame(CodDepositStatus::Confirmed, $confirmed2->cod_deposit_status);
+    }
+
+    public function test_pending_transfer_submission_blocks_deposit_confirmation_until_decided(): void
+    {
+        [$tenant, $branch, $order, $cashier, , $task] = $this->collectedCod('50000.00');
+        $transferMethod = TenantPaymentMethod::query()->withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)->where('code', 'transfer')->firstOrFail();
+        $bankCoa = ChartOfAccount::query()->create([
+            'tenant_id' => $tenant->id, 'code' => '1050', 'name' => 'Bank BCA',
+            'account_type' => 'asset', 'is_group' => false, 'is_system' => false, 'is_active' => true,
+        ]);
+        $bankAccount = BankAccount::query()->create([
+            'tenant_id' => $tenant->id, 'coa_id' => $bankCoa->id, 'bank_name' => 'BCA',
+            'account_number' => '1234567890', 'holder_name' => 'Laundry Tenant', 'is_active' => true,
+        ]);
+        TransferPaymentSubmission::query()->create([
+            'tenant_id' => $tenant->id,
+            'branch_id' => $branch->id,
+            'order_id' => $order->id,
+            'payment_method_id' => $transferMethod->id,
+            'bank_account_id' => $bankAccount->id,
+            'bank_coa_id' => $bankCoa->id,
+            'bank_details_snapshot' => ['bank_name' => 'BCA', 'account_number' => '1234567890'],
+            'created_by' => $cashier->id,
+            'amount' => '50000.00',
+            'status' => TransferPaymentSubmission::STATUS_PENDING,
+            'submitted_at' => now(),
+        ]);
+
+        try {
+            app(ConfirmCourierCodDeposit::class)->handle($task, $cashier);
+            $this->fail('Deposit confirmation should wait for the transfer decision.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('transfer', $exception->getMessage());
+        }
+
+        $this->assertSame(CodDepositStatus::Pending, $task->fresh()->cod_deposit_status);
+        $this->assertDatabaseCount('payments', 0);
+    }
+
+    public function test_order_with_pending_cod_deposit_cannot_be_cancelled(): void
+    {
+        [$tenant, , $order, , , $task] = $this->collectedCod('50000.00');
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $this->actingAs($owner);
+
+        try {
+            app(ChangeOrderStatus::class)->handle($order, OrderStatus::Cancelled, $owner);
+            $this->fail('Cancelling with a pending COD deposit should be rejected.');
+        } catch (DomainException $exception) {
+            $this->assertStringContainsString('setoran COD', $exception->getMessage());
+        }
+
+        $this->assertNotSame(OrderStatus::Cancelled, $order->fresh()->status);
+        $this->assertSame(CodDepositStatus::Pending, $task->fresh()->cod_deposit_status);
+    }
+
+    public function test_deposit_is_recorded_even_if_cash_method_was_deactivated_after_collection(): void
+    {
+        [$tenant, , $order, $cashier, , $task] = $this->collectedCod('50000.00');
+        TenantPaymentMethod::query()->withoutGlobalScope('tenant')
+            ->where('tenant_id', $tenant->id)->where('code', 'cash')
+            ->update(['is_active' => false]);
+
+        $confirmed = app(ConfirmCourierCodDeposit::class)->handle($task, $cashier);
+
+        $this->assertSame(CodDepositStatus::Confirmed, $confirmed->cod_deposit_status);
+        $this->assertSame(PaymentStatus::Paid, $order->fresh()->payment_status);
     }
 
     /**
