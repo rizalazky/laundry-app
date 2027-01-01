@@ -1120,9 +1120,26 @@ class PointOfSale extends Page implements HasForms
             return null;
         }
 
+        // Same cap as checkout (Serasi, 2027-01-02): the membership
+        // benefit is kept in full and the automatic promo only fills the
+        // headroom left after the manual, membership, and point
+        // discounts, so the preview matches the order that will be saved.
+        $headroom = BigDecimal::of($this->subtotal())
+            ->minus($this->discountAmount())
+            ->minus($this->membershipDiscountAmount())
+            ->minus($this->pointDiscountAmount());
+
+        if ($headroom->isLessThanOrEqualTo(0)) {
+            return null;
+        }
+
+        $discount = $promotion['discount']->isGreaterThan($headroom)
+            ? $headroom->toScale(2, RoundingMode::HalfUp)
+            : $promotion['discount'];
+
         return [
             'promo_name' => $promotion['promo']->name,
-            'discount' => (string) $promotion['discount'],
+            'discount' => (string) $discount,
         ];
     }
 

@@ -274,6 +274,28 @@ class CreateOrder
                 }
             }
 
+            // Automatic promo cap (Serasi, 2027-01-02): the membership
+            // benefit is kept in full, and the automatic promo only fills
+            // the headroom left after the manual, membership, and point
+            // discounts, so the total discount never exceeds the subtotal
+            // and checkout is never rejected because of a promo the
+            // cashier cannot remove. A voucher entered explicitly is not
+            // capped; its overflow stays an error the cashier can fix by
+            // removing the code.
+            if (blank($voucherCode) && $promotion !== null) {
+                $headroom = $subtotal
+                    ->minus($manualDiscount)
+                    ->minus($membershipDiscount)
+                    ->minus($pointDiscount);
+
+                if ($headroom->isLessThanOrEqualTo(0)) {
+                    $promoDiscount = BigDecimal::zero();
+                    $promotion = null;
+                } elseif ($promoDiscount->isGreaterThan($headroom)) {
+                    $promoDiscount = $headroom->toScale(2, RoundingMode::HalfUp);
+                }
+            }
+
             $totalDiscount = $manualDiscount->plus($membershipDiscount)->plus($promoDiscount)->plus($pointDiscount)->toScale(2, RoundingMode::HalfUp);
 
             if ($totalDiscount->isGreaterThan($subtotal)) {

@@ -270,6 +270,25 @@ class UpdateOrderItems
             $membershipDiscount = $subtotal
                 ->multipliedBy($membershipPercent)
                 ->dividedBy(100, 2, RoundingMode::HalfUp);
+
+            // Automatic promo cap, same rule as checkout (Serasi,
+            // 2027-01-02): an automatic promo (no voucher) only fills the
+            // headroom left after the manual, membership, and point
+            // discounts, so editing items never overflows the subtotal
+            // because of a promo the cashier cannot remove.
+            if ($locked->promo_id !== null && $locked->voucher_id === null) {
+                $headroom = $subtotal
+                    ->minus($manualDiscount)
+                    ->minus($membershipDiscount)
+                    ->minus($pointDiscount);
+
+                if ($headroom->isLessThanOrEqualTo(0)) {
+                    $promoDiscount = BigDecimal::zero();
+                } elseif ($promoDiscount->isGreaterThan($headroom)) {
+                    $promoDiscount = $headroom->toScale(2, RoundingMode::HalfUp);
+                }
+            }
+
             $totalDiscount = $manualDiscount->plus($membershipDiscount)->plus($promoDiscount)->plus($pointDiscount)->toScale(2);
 
             if ($totalDiscount->isGreaterThan($subtotal)) {

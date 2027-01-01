@@ -8,8 +8,11 @@ use App\Actions\Orders\UpdateOrderItems;
 use App\Filament\App\Pages\PointOfSale;
 use App\Models\Branch;
 use App\Models\Customer;
+use App\Models\CustomerMembership;
+use App\Models\MemberTier;
 use App\Models\Order;
 use App\Models\Permission;
+use App\Models\PointReward;
 use App\Models\Promo;
 use App\Models\RolePermission;
 use App\Models\Service;
@@ -62,15 +65,38 @@ class AutoPromoCheckoutTest extends TestCase
         ], $attributes));
     }
 
-    private function createOrder(?string $voucherCode = null, int $quantity = 10, ?User $user = null): Order
+    private function createOrder(?string $voucherCode = null, int $quantity = 10, ?User $user = null, int $discount = 0, ?int $pointRewardId = null): Order
     {
         return app(CreateOrderAction::class)->handle(
             branch: $this->branch,
             user: $user ?? $this->owner,
             customerId: $this->customer->id,
             items: [['service_id' => $this->service->id, 'quantity' => $quantity]],
+            discount: $discount,
             voucherCode: $voucherCode,
+            pointRewardId: $pointRewardId,
         );
+    }
+
+    private function makeMembership(int $discountPercent): void
+    {
+        $tier = MemberTier::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'name' => 'Gold',
+            'price' => 100000,
+            'duration_days' => 30,
+            'discount_percent' => $discountPercent,
+            'is_active' => true,
+        ]);
+
+        CustomerMembership::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'customer_id' => $this->customer->id,
+            'member_tier_id' => $tier->id,
+            'started_at' => now()->subDay(),
+            'expired_at' => now()->addDays(29),
+            'status' => CustomerMembership::STATUS_ACTIVE,
+        ]);
     }
 
     public function test_auto_percent_promo_applies_without_voucher_and_snapshots_without_voucher(): void
@@ -337,6 +363,133 @@ class AutoPromoCheckoutTest extends TestCase
             ->assertSee('Voucher diterapkan')
             ->assertSee('Promo Voucher POS')
             ->assertSee('Rp 1.400');
+    }
+
+    public function test_auto_promo_is_capped_to_headroom_after_membership_discount(): void
+    {
+        // Serasi's decision (2027-01-02): the membership benefit is kept in
+        // full and the automatic promo only fills the remaining headroom,
+        // so checkout is never rejected for discount overflow.
+        $this->makeMembership(60);
+        $promo = $this->makePromo(['reward_value' => 50]);
+
+        $order = $this->createOrder();
+
+        $this->assertSame('70000.00', $order->subtotal);
+        $this->assertSame('42000.00', $order->membership_discount);
+        $this->assertSame('28000.00', $order->promo_discount);
+        $this->assertSame($promo->id, $order->promo_id);
+        $this->assertSame('70000.00', $order->discount);
+        $this->assertSame('0.00', $order->total);
+    }
+
+    public function test_auto_promo_is_capped_to_headroom_after_manual_and_membership_discounts(): void
+    {
+        $this->makeMembership(10);
+        $this->makePromo();
+
+        $order = $this->createOrder(discount: 60000);
+
+        $this->assertSame('60000.00', $order->manual_discount);
+        $this->assertSame('7000.00', $order->membership_discount);
+        $this->assertSame('3000.00', $order->promo_discount);
+        $this->assertSame('70000.00', $order->discount);
+        $this->assertSame('0.00', $order->total);
+    }
+
+    public function test_auto_promo_is_capped_to_headroom_after_point_discount(): void
+    {
+        $this->customer->update(['loyalty_points' => 50]);
+        $reward = PointReward::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'reward_name' => 'Diskon Poin',
+            'points_required' => 50,
+            'discount_amount' => 60000,
+            'stock' => null,
+            'is_active' => true,
+        ]);
+        $this->makePromo(['reward_value' => 50]);
+
+        $order = $this->createOrder(pointRewardId: $reward->id);
+
+        $this->assertSame('60000.00', $order->point_discount);
+        $this->assertSame('10000.00', $order->promo_discount);
+        $this->assertSame('70000.00', $order->discount);
+        $this->assertSame('0.00', $order->total);
+    }
+
+    public function test_auto_promo_with_no_headroom_left_does_not_block_checkout(): void
+    {
+        $this->makeMembership(100);
+        $this->makePromo(['reward_value' => 50]);
+
+        $order = $this->createOrder();
+
+        $this->assertSame('70000.00', $order->membership_discount);
+        $this->assertSame('0.00', $order->promo_discount);
+        $this->assertNull($order->promo_id);
+        $this->assertSame('70000.00', $order->discount);
+        $this->assertSame('0.00', $order->total);
+    }
+
+    public function test_voucher_discount_overflow_is_still_rejected(): void
+    {
+        // Only the automatic promo is capped; a voucher the cashier entered
+        // explicitly can still be removed, so overflow stays an error.
+        $this->makeMembership(60);
+        $voucherPromo = $this->makePromo([
+            'auto_apply' => false,
+            'reward_value' => 50,
+        ]);
+        Voucher::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'promo_id' => $voucherPromo->id,
+            'code' => 'HEMAT50',
+            'voucher_type' => Voucher::TYPE_GENERAL,
+            'quota' => 5,
+            'used_count' => 0,
+            'is_active' => true,
+        ]);
+
+        try {
+            $this->createOrder('HEMAT50');
+            $this->fail('Voucher discount overflow must still be rejected.');
+        } catch (DomainException $exception) {
+            $this->assertSame('Total diskon tidak boleh melebihi subtotal.', $exception->getMessage());
+        }
+    }
+
+    public function test_pos_preview_caps_auto_promo_to_headroom_after_membership(): void
+    {
+        $this->makeMembership(60);
+        $this->makePromo(['name' => 'Promo Otomatis POS', 'reward_value' => 50]);
+
+        $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($this->branch);
+        foreach (['orders.view', 'orders.create', 'orders.payment'] as $slug) {
+            $permission = Permission::query()->firstOrCreate(
+                ['slug' => $slug],
+                ['name' => $slug, 'group' => 'Pesanan'],
+            );
+            RolePermission::query()->firstOrCreate([
+                'tenant_id' => $this->tenant->id,
+                'role' => 'cashier',
+                'permission_id' => $permission->id,
+            ]);
+        }
+        $this->actingAs($cashier);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($this->branch);
+
+        // Subtotal Rp7.000: membership 60% = Rp4.200 kept in full, auto
+        // promo 50% = Rp3.500 capped to the Rp2.800 headroom.
+        Livewire::test(PointOfSale::class)
+            ->call('selectCustomer', $this->customer->id)
+            ->call('addToCart', $this->service->id)
+            ->call('continueToSummary')
+            ->assertSee('Promo otomatis diterapkan')
+            ->assertSee('Rp 2.800')
+            ->assertDontSee('Rp 3.500');
     }
 
     public function test_editing_items_rescales_percent_auto_promo_and_revalidates_minimum(): void
