@@ -98,13 +98,16 @@
             <div class="row"><span>Voucher</span><span>{{ $order->voucher_code_snapshot }}</span></div>
         @endif
         @php
-            $manualDiscount = (float) $order->discount - (float) $order->promo_discount;
+            $manualDiscount = (float) $order->discount - (float) $order->promo_discount - (float) ($order->point_discount ?? 0);
         @endphp
         @if ($manualDiscount > 0)
             <div class="row"><span>Diskon Manual</span><span>-{{ $rp($manualDiscount) }}</span></div>
         @endif
         @if ((float) $order->promo_discount > 0)
             <div class="row"><span>Diskon Promo</span><span>-{{ $rp($order->promo_discount) }}</span></div>
+        @endif
+        @if ((float) ($order->point_discount ?? 0) > 0)
+            <div class="row"><span>Diskon Poin ({{ $order->points_redeemed }} poin)</span><span>-{{ $rp($order->point_discount) }}</span></div>
         @endif
         <div class="row strong"><span>TOTAL</span><span>{{ $rp($order->total) }}</span></div>
 

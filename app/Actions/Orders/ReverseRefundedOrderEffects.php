@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Payroll;
 use App\Models\PointLog;
+use App\Models\PointReward;
 use App\Models\Tenant;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
@@ -39,6 +40,7 @@ class ReverseRefundedOrderEffects
         }
 
         $this->withdrawEarnedPoints($order);
+        $this->returnRedeemedPoints($order);
     }
 
     private function cancelUnpaidCommissions(Order $order): void
@@ -88,6 +90,60 @@ class ReverseRefundedOrderEffects
                 ])->save();
             }
         }
+    }
+
+    private function returnRedeemedPoints(Order $order): void
+    {
+        $redeemedPoints = (int) ($order->points_redeemed ?? 0);
+
+        if ($order->customer_id === null || $redeemedPoints < 1) {
+            return;
+        }
+
+        $description = 'Pengembalian poin redeem refund order '.$order->invoice_no;
+
+        $alreadyReturned = PointLog::query()->withoutGlobalScopes()
+            ->where('tenant_id', $order->tenant_id)
+            ->where('transaction_id', $order->getKey())
+            ->where('type', PointLog::TYPE_REVERSAL)
+            ->where('description', $description)
+            ->exists();
+
+        if ($alreadyReturned) {
+            return;
+        }
+
+        $customer = Customer::query()->withoutGlobalScopes()
+            ->where('tenant_id', $order->tenant_id)
+            ->lockForUpdate()
+            ->find($order->customer_id);
+
+        if ($customer !== null) {
+            $customer->forceFill([
+                'loyalty_points' => (int) $customer->loyalty_points + $redeemedPoints,
+            ])->save();
+        }
+
+        if ($order->point_reward_id !== null) {
+            $reward = PointReward::query()->withoutGlobalScopes()
+                ->where('tenant_id', $order->tenant_id)
+                ->lockForUpdate()
+                ->find($order->point_reward_id);
+
+            if ($reward !== null && $reward->stock !== null) {
+                $reward->stock = (float) $reward->stock + 1;
+                $reward->save();
+            }
+        }
+
+        PointLog::query()->withoutGlobalScopes()->create([
+            'tenant_id' => $order->tenant_id,
+            'customer_id' => $order->customer_id,
+            'transaction_id' => $order->getKey(),
+            'type' => PointLog::TYPE_REVERSAL,
+            'points' => $redeemedPoints,
+            'description' => $description,
+        ]);
     }
 
     private function withdrawEarnedPoints(Order $order): void

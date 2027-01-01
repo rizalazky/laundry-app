@@ -245,6 +245,8 @@ class UpdateOrderItems
             // fixed-amount promos keep their granted amount.
             $manualDiscount = BigDecimal::of((string) $locked->manual_discount)->toScale(2);
             $promoDiscount = BigDecimal::of((string) $locked->promo_discount)->toScale(2);
+            // Redeemed-points discount is a fixed granted snapshot (UAT-025).
+            $pointDiscount = BigDecimal::of((string) ($locked->point_discount ?? '0'))->toScale(2);
 
             if ($locked->promo_id !== null) {
                 $promo = Promo::query()
@@ -268,7 +270,7 @@ class UpdateOrderItems
             $membershipDiscount = $subtotal
                 ->multipliedBy($membershipPercent)
                 ->dividedBy(100, 2, RoundingMode::HalfUp);
-            $totalDiscount = $manualDiscount->plus($membershipDiscount)->plus($promoDiscount)->toScale(2);
+            $totalDiscount = $manualDiscount->plus($membershipDiscount)->plus($promoDiscount)->plus($pointDiscount)->toScale(2);
 
             if ($totalDiscount->isGreaterThan($subtotal)) {
                 throw new DomainException('Total diskon order melebihi subtotal baru. Kurangi diskon atau naikkan jumlah layanan.');

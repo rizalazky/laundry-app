@@ -68,6 +68,10 @@ class Order extends Model
         'promo_name_snapshot',
         'voucher_code_snapshot',
         'promo_discount',
+        'point_reward_id',
+        'point_reward_name_snapshot',
+        'points_redeemed',
+        'point_discount',
         'total',
         'notes',
     ];
@@ -90,6 +94,8 @@ class Order extends Model
             'membership_discount_percent_snapshot' => 'decimal:2',
             'membership_discount' => 'decimal:2',
             'promo_discount' => 'decimal:2',
+            'points_redeemed' => 'integer',
+            'point_discount' => 'decimal:2',
             'total' => 'decimal:2',
             'paid_amount' => 'decimal:2',
         ];

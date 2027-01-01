@@ -92,6 +92,9 @@ class OrderInfolist
                         TextEntry::make('promo_name_snapshot')->label('Promo')->placeholder('—'),
                         TextEntry::make('voucher_code_snapshot')->label('Kode Voucher')->placeholder('—'),
                         TextEntry::make('promo_discount')->label('Diskon Promo')->money('IDR', locale: 'id', decimalPlaces: 2),
+                        TextEntry::make('point_reward_name_snapshot')->label('Hadiah Poin')->placeholder('—'),
+                        TextEntry::make('points_redeemed')->label('Poin Ditukar'),
+                        TextEntry::make('point_discount')->label('Diskon Poin')->money('IDR', locale: 'id', decimalPlaces: 2),
                         TextEntry::make('total')->label('Total')->money('IDR', locale: 'id', decimalPlaces: 2)->weight('bold'),
                         TextEntry::make('paid_amount')->label('Sudah Dibayar')->money('IDR', locale: 'id', decimalPlaces: 2),
                         TextEntry::make('balance_due')

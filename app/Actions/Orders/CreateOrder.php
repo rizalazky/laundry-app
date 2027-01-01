@@ -14,6 +14,8 @@ use App\Models\MemberTier;
 use App\Models\Order;
 use App\Models\OrderPackage;
 use App\Models\OrderStatusLog;
+use App\Models\PointLog;
+use App\Models\PointReward;
 use App\Models\Service;
 use App\Models\TenantPaymentMethod;
 use App\Models\User;
@@ -54,6 +56,7 @@ class CreateOrder
         OrderSource $source = OrderSource::Pos,
         ?int $workshopId = null,
         ?array $packages = null,
+        ?int $pointRewardId = null,
     ): Order {
         if ($items === []) {
             throw new DomainException('Order harus memiliki minimal satu layanan.');
@@ -65,7 +68,7 @@ class CreateOrder
             ['tenant_owner', 'branch_manager', 'cashier'],
         );
 
-        return DB::transaction(function () use ($branch, $user, $customerId, $items, $discount, $notes, $dueAt, $initialPayment, $voucherCode, $source, $workshopId, $packages): Order {
+        return DB::transaction(function () use ($branch, $user, $customerId, $items, $discount, $notes, $dueAt, $initialPayment, $voucherCode, $source, $workshopId, $packages, $pointRewardId): Order {
             // Read the latest outlet configuration while holding a row lock so a
             // concurrent settings change cannot route this order inconsistently.
             $branch = Branch::withoutGlobalScope('tenant')
@@ -230,7 +233,43 @@ class CreateOrder
             }
 
             $promoDiscount = $promotion['discount'] ?? BigDecimal::zero();
-            $totalDiscount = $manualDiscount->plus($membershipDiscount)->plus($promoDiscount)->toScale(2, RoundingMode::HalfUp);
+
+            // Points redemption in POS (UAT-025): a reward with a rupiah
+            // discount value is exchanged for a discount on this order.
+            // Points, stock, and the ledger entry move in this same
+            // transaction, so a rejected order never consumes points.
+            $pointReward = null;
+            $pointDiscount = BigDecimal::zero();
+
+            if ($pointRewardId !== null) {
+                $pointReward = PointReward::query()
+                    ->withoutGlobalScope('tenant')
+                    ->where('tenant_id', $branch->tenant_id)
+                    ->where('is_active', true)
+                    ->lockForUpdate()
+                    ->find($pointRewardId);
+
+                if ($pointReward === null) {
+                    throw new DomainException('Hadiah poin tidak tersedia atau tidak aktif.');
+                }
+
+                $pointDiscount = BigDecimal::of((string) $pointReward->discount_amount)
+                    ->toScale(2, RoundingMode::HalfUp);
+
+                if ($pointDiscount->isLessThanOrEqualTo(0)) {
+                    throw new DomainException('Hadiah poin ini tidak memiliki nilai diskon untuk POS.');
+                }
+
+                if ((int) $customer->loyalty_points < (int) $pointReward->points_required) {
+                    throw new DomainException('Poin pelanggan tidak mencukupi untuk menukarkan hadiah ini.');
+                }
+
+                if ($pointReward->stock !== null && (float) $pointReward->stock < 1) {
+                    throw new DomainException('Stok hadiah poin sudah habis.');
+                }
+            }
+
+            $totalDiscount = $manualDiscount->plus($membershipDiscount)->plus($promoDiscount)->plus($pointDiscount)->toScale(2, RoundingMode::HalfUp);
 
             if ($totalDiscount->isGreaterThan($subtotal)) {
                 throw new DomainException('Total diskon tidak boleh melebihi subtotal.');
@@ -290,6 +329,10 @@ class CreateOrder
                 'promo_name_snapshot' => ($promotion['promo'] ?? null)?->name,
                 'voucher_code_snapshot' => ($promotion['voucher'] ?? null)?->code,
                 'promo_discount' => (string) $promoDiscount,
+                'point_reward_id' => $pointReward?->getKey(),
+                'point_reward_name_snapshot' => $pointReward?->reward_name,
+                'points_redeemed' => $pointReward ? (int) $pointReward->points_required : 0,
+                'point_discount' => (string) $pointDiscount,
                 'notes' => $notes,
             ]);
 
@@ -338,6 +381,10 @@ class CreateOrder
                 $promotion['voucher']->increment('used_count');
             }
 
+            if ($pointReward !== null) {
+                $this->consumeRedeemedPoints($customer, $pointReward, $order);
+            }
+
             app(PostOrderRevenue::class)->handle($order);
 
             OrderStatusLog::query()->create([
@@ -369,6 +416,53 @@ class CreateOrder
 
             return $order->refresh();
         });
+    }
+
+    private function consumeRedeemedPoints(Customer $customer, PointReward $pointReward, Order $order): void
+    {
+        $requiredPoints = (int) $pointReward->points_required;
+
+        // Consume expiring earned points first, same as reward redemption
+        // outside POS. Manual legacy points remain after these lots.
+        $remainingToConsume = $requiredPoints;
+        $lots = DB::table('loyalty_point_lots')
+            ->where('tenant_id', $customer->tenant_id)
+            ->where('customer_id', $customer->getKey())
+            ->where('points_remaining', '>', 0)
+            ->where('expires_at', '>', now())
+            ->orderBy('expires_at')->orderBy('id')
+            ->lockForUpdate()->get();
+
+        foreach ($lots as $lot) {
+            if ($remainingToConsume < 1) {
+                break;
+            }
+
+            $consumed = min($remainingToConsume, (int) $lot->points_remaining);
+            DB::table('loyalty_point_lots')->where('id', $lot->id)->update([
+                'points_remaining' => (int) $lot->points_remaining - $consumed,
+                'updated_at' => now(),
+            ]);
+            $remainingToConsume -= $consumed;
+        }
+
+        $customer->forceFill([
+            'loyalty_points' => (int) $customer->loyalty_points - $requiredPoints,
+        ])->save();
+
+        if ($pointReward->stock !== null) {
+            $pointReward->stock = (float) $pointReward->stock - 1;
+            $pointReward->save();
+        }
+
+        PointLog::query()->create([
+            'tenant_id' => $customer->tenant_id,
+            'customer_id' => $customer->getKey(),
+            'transaction_id' => $order->getKey(),
+            'type' => PointLog::TYPE_REDEEM,
+            'points' => $requiredPoints,
+            'description' => 'Penukaran hadiah di POS: '.$pointReward->reward_name,
+        ]);
     }
 
     /**
