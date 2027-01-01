@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\Orders\CreateOrder as CreateOrderAction;
+use App\Enums\OrderStatus;
 use App\Filament\App\Resources\Orders\Pages\CreateOrder;
 use App\Models\Branch;
 use App\Models\Customer;
@@ -10,8 +11,8 @@ use App\Models\CustomerMembership;
 use App\Models\MemberTier;
 use App\Models\Order;
 use App\Models\Permission;
-use App\Models\RolePermission;
 use App\Models\Promo;
+use App\Models\RolePermission;
 use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
@@ -219,7 +220,6 @@ class PromoVoucherCheckoutTest extends TestCase
         $this->assertSame(1, $voucher->fresh()->used_count);
     }
 
-
     public function test_membership_discount_stacks_with_voucher_and_is_saved_as_immutable_snapshots(): void
     {
         $tier = MemberTier::query()->create([
@@ -259,17 +259,30 @@ class PromoVoucherCheckoutTest extends TestCase
         $this->assertSame(1, $voucher->fresh()->used_count);
     }
 
-    public function test_promotion_financial_snapshots_cannot_be_modified_after_order_creation(): void
+    public function test_promotion_financial_snapshots_cannot_be_modified_once_production_starts(): void
     {
         $promo = $this->makePromo(['rules' => []]);
         $this->makeVoucher($promo);
 
         $order = $this->createOrder('HEMAT10');
 
+        // Promo identity snapshots stay immutable at every stage; the
+        // discount amount itself is only editable before production
+        // through UpdateOrderItems (UAT-052).
+        try {
+            $order->update(['promo_name_snapshot' => 'Altered']);
+            $this->fail('Promo identity snapshots must stay immutable.');
+        } catch (QueryException) {
+            $this->assertSame('Promo Hemat', $order->fresh()->promo_name_snapshot);
+        }
+
+        $order->refresh()->forceFill(['status' => OrderStatus::Washing])->save();
+
         $this->expectException(QueryException::class);
 
         $order->update(['promo_discount' => '1.00']);
     }
+
     public function test_referral_vouchers_and_unsupported_promo_rules_are_not_applied_as_general_discounts(): void
     {
         $promo = $this->makePromo(['rules' => []]);
@@ -297,7 +310,6 @@ class PromoVoucherCheckoutTest extends TestCase
 
         $this->assertSame(0, Order::query()->count());
     }
-
 
     public function test_fixed_amount_promotion_applies_exact_amount_and_never_exceeds_subtotal(): void
     {
@@ -392,7 +404,6 @@ class PromoVoucherCheckoutTest extends TestCase
         $this->assertSame('63000.00', $order->total);
         $this->assertSame(1, $voucher->fresh()->used_count);
     }
-
 
     public function test_checkout_rejects_inactive_and_not_yet_started_vouchers_without_consuming_quota(): void
     {

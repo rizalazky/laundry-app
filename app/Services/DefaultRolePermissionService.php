@@ -49,6 +49,7 @@ class DefaultRolePermissionService
             'dashboard.view',
             'orders.view',
             'orders.create',
+            'orders.update',
             'orders.payment',
             'orders.handover',
             'customers.view',

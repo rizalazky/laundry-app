@@ -49,6 +49,18 @@ class OrderPolicy
         return false;
     }
 
+    /**
+     * Correcting service/quantity before production starts (UAT-052).
+     * The production-stage guard itself lives in UpdateOrderItems so a
+     * stale page cannot bypass it.
+     */
+    public function editItems(User $user, Order $order): bool
+    {
+        return $this->canAccessOrder($user, $order)
+            && in_array($user->role, ['tenant_owner', 'branch_manager', 'cashier'], true)
+            && $user->hasPermissionTo('orders.update');
+    }
+
     public function changeStatus(User $user, Order $order): bool
     {
         return $this->canAccessOrder($user, $order)
