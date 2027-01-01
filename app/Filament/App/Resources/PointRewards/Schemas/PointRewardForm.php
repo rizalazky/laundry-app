@@ -15,6 +15,8 @@ class PointRewardForm
             Section::make('Informasi Hadiah')->columns(2)->schema([
                 TextInput::make('reward_name')->label('Nama Hadiah')->required()->maxLength(255),
                 TextInput::make('points_required')->label('Poin yang Dibutuhkan')->numeric()->integer()->minValue(1)->required(),
+                TextInput::make('discount_amount')->label('Nilai Diskon di POS (Rp)')->numeric()->minValue(0)->default(0)
+                    ->helperText('Isi lebih dari 0 agar hadiah bisa ditukar sebagai diskon di POS. Kosong/0 = hadiah barang saja.'),
                 TextInput::make('stock')->label('Stok')->numeric()->minValue(0)
                     ->helperText('Kosongkan jika stok tidak dibatasi.'),
                 Toggle::make('is_active')->label('Hadiah Aktif')->default(true)->inline(false),
