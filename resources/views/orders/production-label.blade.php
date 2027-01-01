@@ -40,7 +40,10 @@
     <main class="label">
         <div class="center">
             <div class="brand">{{ $order->tenant->name }}</div>
-            <div>{{ $order->workshop?->name ?? $order->branch->name }}</div>
+            <div>Outlet: {{ $order->branch->name }}</div>
+            @if ($order->workshop && $order->workshop->isNot($order->branch))
+                <div>Workshop: {{ $order->workshop->name }}</div>
+            @endif
             <div class="invoice">{{ $order->invoice_no }}</div>
             <div class="package">{{ $package->code }} · {{ $package->name }}</div>
         </div>
