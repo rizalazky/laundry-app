@@ -80,7 +80,25 @@ class LoyaltyPointRuleTest extends TestCase
         $this->assertSame(1, PointLog::query()->where('transaction_id', $order->id)->count());
     }
 
-    public function test_member_does_not_fall_back_to_all_customer_program_when_no_member_program_matches(): void
+    public function test_member_falls_back_to_all_customer_program_when_no_member_program_matches(): void
+    {
+        $gold = $this->createTier('Gold');
+        CustomerMembership::query()->create([
+            'tenant_id' => $this->tenant->id, 'customer_id' => $this->customer->id,
+            'member_tier_id' => $gold->id, 'started_at' => now()->subDay(),
+            'expired_at' => now()->addDays(30), 'status' => CustomerMembership::STATUS_ACTIVE,
+        ]);
+        $rule = $this->createRule(LoyaltyPointRule::TARGET_ALL_CUSTOMERS, 1, null, 10000, 1);
+
+        $order = $this->createPaidCompletedOrder();
+
+        $log = PointLog::query()->where('transaction_id', $order->id)->sole();
+        $this->assertSame($rule->id, $log->loyalty_point_rule_id);
+        $this->assertSame(7, $log->points);
+        $this->assertSame(7, (int) $this->customer->fresh()->loyalty_points);
+    }
+
+    public function test_member_prefers_all_member_program_over_all_customer_fallback_without_double_award(): void
     {
         $gold = $this->createTier('Gold');
         CustomerMembership::query()->create([
@@ -89,11 +107,14 @@ class LoyaltyPointRuleTest extends TestCase
             'expired_at' => now()->addDays(30), 'status' => CustomerMembership::STATUS_ACTIVE,
         ]);
         $this->createRule(LoyaltyPointRule::TARGET_ALL_CUSTOMERS, 1, null, 10000, 1);
+        $memberRule = $this->createRule(LoyaltyPointRule::TARGET_ALL_MEMBERS, 2, null, 10000, 2);
 
         $order = $this->createPaidCompletedOrder();
 
-        $this->assertSame(0, (int) $this->customer->fresh()->loyalty_points);
-        $this->assertDatabaseMissing('point_logs', ['transaction_id' => $order->id]);
+        $log = PointLog::query()->where('transaction_id', $order->id)->sole();
+        $this->assertSame($memberRule->id, $log->loyalty_point_rule_id);
+        $this->assertSame(14, $log->points);
+        $this->assertSame(14, (int) $this->customer->fresh()->loyalty_points);
     }
 
     public function test_overlapping_period_is_rejected_only_for_same_target_and_outlet(): void

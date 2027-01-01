@@ -55,9 +55,13 @@ class AwardOrderPoints
                 ->where('ends_at', '>', now());
 
             if ($membership !== null) {
+                // "Semua Konsumen" includes members: fall back to the
+                // all-customers program when no member/tier program matches
+                // (UAT-095). Only one program ever awards, most specific wins.
                 $rule = (clone $rules)->where('target_type', LoyaltyPointRule::TARGET_MEMBER_TIER)
                     ->where('member_tier_id', $membership->member_tier_id)->first()
-                    ?? (clone $rules)->where('target_type', LoyaltyPointRule::TARGET_ALL_MEMBERS)->first();
+                    ?? (clone $rules)->where('target_type', LoyaltyPointRule::TARGET_ALL_MEMBERS)->first()
+                    ?? (clone $rules)->where('target_type', LoyaltyPointRule::TARGET_ALL_CUSTOMERS)->first();
             } else {
                 $rule = (clone $rules)->where('target_type', LoyaltyPointRule::TARGET_ALL_CUSTOMERS)->first();
             }
