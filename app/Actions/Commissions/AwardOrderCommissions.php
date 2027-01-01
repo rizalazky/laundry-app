@@ -4,6 +4,7 @@ namespace App\Actions\Commissions;
 
 use App\Models\CommissionLog;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\ProductionLog;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
@@ -13,7 +14,14 @@ class AwardOrderCommissions
 {
     public function handle(Order $order, CarbonInterface $earnedAt): void
     {
-        $productionLogs = ProductionLog::query()
+        // withoutGlobalScopes(): commissions are awarded inside the
+        // workshop request, where Filament's panel tenancy scope filters
+        // Order by branch_id = current branch. OrderItem's tenant scope
+        // nests an Order query, so outlet orders handled by a workshop
+        // (branch_id = outlet, workshop_id = workshop) returned no items
+        // and no commission was ever recorded (UAT-050). The tenant
+        // boundary is enforced explicitly from the locked order instead.
+        $productionLogs = ProductionLog::query()->withoutGlobalScopes()
             ->where('tenant_id', $order->tenant_id)
             ->where('order_id', $order->getKey())
             ->whereNotNull('worker_id')
@@ -26,7 +34,13 @@ class AwardOrderCommissions
             return;
         }
 
-        foreach ($order->items()->lockForUpdate()->get() as $item) {
+        $items = OrderItem::query()->withoutGlobalScopes()
+            ->where('order_id', $order->getKey())
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($items as $item) {
             $totalCommission = BigDecimal::of($item->commission_snapshot ?? '0');
 
             if ($totalCommission->isLessThanOrEqualTo(0)) {
@@ -43,7 +57,7 @@ class AwardOrderCommissions
 
                 $allocated = $allocated->plus($amount);
 
-                CommissionLog::query()->firstOrCreate(
+                CommissionLog::query()->withoutGlobalScopes()->firstOrCreate(
                     [
                         'order_item_id' => $item->getKey(),
                         'production_log_id' => $productionLog->getKey(),
