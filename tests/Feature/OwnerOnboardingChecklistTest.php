@@ -104,6 +104,30 @@ class OwnerOnboardingChecklistTest extends TestCase
         $this->assertFalse(OnboardingChecklist::canView());
     }
 
+    public function test_dismiss_hides_checklist_immediately_and_next_interaction_is_not_forbidden(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        Filament::setCurrentPanel(Filament::getPanel('owner'));
+        $this->actingAs($owner);
+        Filament::setTenant($tenant);
+
+        Livewire::test(OnboardingChecklist::class)
+            ->assertSee('Mulai dalam beberapa langkah')
+            ->call('dismiss')
+            // Checklist hilang pada respons yang sama, tanpa reload.
+            ->assertDontSee('Mulai dalam beberapa langkah')
+            ->assertDontSee('Sembunyikan')
+            // Interaksi Livewire berikutnya tidak boleh 403 hanya karena
+            // checklist sudah disembunyikan.
+            ->call('dismiss')
+            ->assertOk()
+            ->assertDontSee('Mulai dalam beberapa langkah');
+
+        $this->assertTrue(OwnerOnboardingChecklist::isDismissed($tenant->refresh(), $owner));
+    }
+
     public function test_checklist_is_not_visible_to_staff(): void
     {
         $tenant = Tenant::factory()->create();
@@ -114,5 +138,7 @@ class OwnerOnboardingChecklistTest extends TestCase
         Filament::setTenant($tenant);
 
         $this->assertFalse(OnboardingChecklist::canView());
+
+        Livewire::test(OnboardingChecklist::class)->assertForbidden();
     }
 }
