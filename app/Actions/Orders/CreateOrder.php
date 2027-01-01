@@ -222,15 +222,20 @@ class CreateOrder
                     ->dividedBy(100, 2, RoundingMode::HalfUp);
             }
 
-            $promotion = null;
-
-            if (filled($voucherCode)) {
-                $promotion = $this->resolveOrderPromotion->handle(
+            // A voucher code always wins over automatic promos (no
+            // stacking); without one, the best eligible auto-apply promo
+            // is resolved inside this transaction (UAT-026).
+            $promotion = filled($voucherCode)
+                ? $this->resolveOrderPromotion->handle(
                     tenantId: (int) $branch->tenant_id,
                     voucherCode: $voucherCode,
                     subtotal: $subtotal,
+                )
+                : $this->resolveOrderPromotion->resolveAuto(
+                    tenantId: (int) $branch->tenant_id,
+                    subtotal: $subtotal,
+                    lock: true,
                 );
-            }
 
             $promoDiscount = $promotion['discount'] ?? BigDecimal::zero();
 
@@ -377,7 +382,7 @@ class CreateOrder
                 );
             }
 
-            if ($promotion !== null) {
+            if (($promotion['voucher'] ?? null) !== null) {
                 $promotion['voucher']->increment('used_count');
             }
 
