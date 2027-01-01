@@ -81,6 +81,7 @@ class Order extends Model
             'order_date' => 'datetime',
             'due_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'voucher_restored_at' => 'datetime',
             'tracking_token' => 'encrypted',
             'tracking_expires_at' => 'datetime',
             'tracking_revoked_at' => 'datetime',

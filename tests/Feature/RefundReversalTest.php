@@ -14,9 +14,11 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderAdjustment;
 use App\Models\ProductionLog;
+use App\Models\Promo;
 use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\Voucher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -145,6 +147,54 @@ class RefundReversalTest extends TestCase
             CommissionLog::query()->where('order_id', $order->id)->sole()->status,
         );
         $this->assertSame('2000.00', $payroll->fresh()->commission_total);
+    }
+
+    public function test_full_refund_restores_voucher_quota_once(): void
+    {
+        [$order, $voucher] = $this->createPaidOrderWithVoucher();
+        $this->assertSame(1, $voucher->fresh()->used_count);
+        $this->assertSame(0, $voucher->fresh()->remainingQuota());
+
+        $this->refund($order, '9000');
+        $this->assertSame(1, $voucher->fresh()->used_count, 'Partial refund must not restore quota.');
+
+        $this->refund($order, '9000');
+        $this->assertSame(0, $voucher->fresh()->used_count);
+        $this->assertSame(1, $voucher->fresh()->remainingQuota());
+        $this->assertNotNull($order->fresh()->voucher_restored_at);
+    }
+
+    private function createPaidOrderWithVoucher(): array
+    {
+        $promo = Promo::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'name' => 'Promo Refund',
+            'category' => Promo::CATEGORY_GENERAL,
+            'reward_type' => Promo::REWARD_PERCENT,
+            'reward_value' => 10,
+            'is_active' => true,
+            'rules' => ['minimum_order' => '0'],
+        ]);
+        $voucher = Voucher::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'promo_id' => $promo->id,
+            'code' => 'REFUND10',
+            'voucher_type' => Voucher::TYPE_GENERAL,
+            'quota' => 1,
+            'used_count' => 0,
+            'is_active' => true,
+        ]);
+
+        $order = app(CreateOrder::class)->handle(
+            branch: $this->branch,
+            user: $this->cashier,
+            customerId: $this->customer->id,
+            items: [['service_id' => $this->service->id, 'quantity' => 2]],
+            voucherCode: 'REFUND10',
+            initialPayment: ['amount' => 18000, 'method' => PaymentMethod::Cash],
+        );
+
+        return [$order->fresh(), $voucher];
     }
 
     private function createCompletedPaidOrder(): Order

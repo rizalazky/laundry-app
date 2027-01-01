@@ -5,6 +5,7 @@ namespace App\Actions\Orders;
 use App\Models\CommissionLog;
 use App\Models\Order;
 use App\Models\Payroll;
+use App\Models\Voucher;
 use Brick\Math\BigDecimal;
 
 /**
@@ -25,6 +26,7 @@ class ReverseRefundedOrderEffects
         }
 
         $this->cancelUnpaidCommissions($order);
+        $this->restoreVoucherQuota($order);
     }
 
     private function cancelUnpaidCommissions(Order $order): void
@@ -66,5 +68,24 @@ class ReverseRefundedOrderEffects
                 ])->save();
             }
         }
+    }
+
+    private function restoreVoucherQuota(Order $order): void
+    {
+        if ($order->voucher_id === null || $order->voucher_restored_at !== null) {
+            return;
+        }
+
+        $voucher = Voucher::query()->withoutGlobalScopes()
+            ->where('tenant_id', $order->tenant_id)
+            ->whereKey($order->voucher_id)
+            ->lockForUpdate()
+            ->first();
+
+        if ($voucher !== null && (int) $voucher->used_count > 0) {
+            $voucher->decrement('used_count');
+        }
+
+        $order->forceFill(['voucher_restored_at' => now()])->save();
     }
 }
