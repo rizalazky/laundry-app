@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\BelongsToTenant;
+use Brick\Math\BigDecimal;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -57,5 +58,49 @@ class MassInvoice extends Model
     public function triggeredBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'triggered_by');
+    }
+
+    /**
+     * Payment progress against the snapshotted balances: payments made after
+     * issue are the order's paid_amount beyond what was already paid when
+     * the balance was snapshotted (total - snapshot), clamped per item.
+     *
+     * @return 'unpaid'|'partial'|'paid'
+     */
+    public function paymentStatus(): string
+    {
+        $items = $this->relationLoaded('items') ? $this->items : $this->items()->with('order')->get();
+
+        $paidTowardInvoice = BigDecimal::zero()->toScale(2);
+
+        foreach ($items as $item) {
+            $order = $item->order;
+
+            if ($order === null) {
+                continue;
+            }
+
+            $snapshot = BigDecimal::of($item->balance_snapshot)->toScale(2);
+            $paidBeforeIssue = BigDecimal::of($order->total)->minus($snapshot);
+            $paidAfterIssue = BigDecimal::of($order->paid_amount)->minus($paidBeforeIssue);
+
+            if ($paidAfterIssue->isLessThan(0)) {
+                $paidAfterIssue = BigDecimal::zero()->toScale(2);
+            }
+
+            if ($paidAfterIssue->isGreaterThan($snapshot)) {
+                $paidAfterIssue = $snapshot;
+            }
+
+            $paidTowardInvoice = $paidTowardInvoice->plus($paidAfterIssue);
+        }
+
+        if ($paidTowardInvoice->isLessThanOrEqualTo(0)) {
+            return 'unpaid';
+        }
+
+        return $paidTowardInvoice->isGreaterThanOrEqualTo(BigDecimal::of($this->total_amount))
+            ? 'paid'
+            : 'partial';
     }
 }
