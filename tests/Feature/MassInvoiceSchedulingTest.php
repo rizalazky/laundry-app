@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\MassInvoices\GenerateMassInvoices;
+use App\Filament\App\Resources\MassInvoiceSchedules\Pages\ListMassInvoiceSchedules;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\MassInvoice;
@@ -11,7 +12,9 @@ use App\Models\MassInvoiceSchedule;
 use App\Models\Order;
 use App\Models\Tenant;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class MassInvoiceSchedulingTest extends TestCase
@@ -243,5 +246,40 @@ class MassInvoiceSchedulingTest extends TestCase
 
         $this->expectException(\DomainException::class);
         app(GenerateMassInvoices::class)->handle($schedule);
+    }
+
+    public function test_owner_can_create_a_schedule_from_the_list_page_create_action(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $customer = Customer::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($tenant);
+
+        Livewire::test(ListMassInvoiceSchedules::class)
+            ->mountAction('create')
+            ->assertHasNoActionErrors()
+            ->setActionData([
+                'name' => 'Pelanggan Korporat',
+                'customers' => [$customer->id],
+                'frequency' => 'monthly',
+                'run_day' => 1,
+                'is_active' => true,
+            ])
+            ->callMountedAction()
+            ->assertHasNoActionErrors();
+
+        $schedule = MassInvoiceSchedule::query()->sole();
+
+        $this->assertSame($tenant->id, $schedule->tenant_id);
+        $this->assertSame('Pelanggan Korporat', $schedule->name);
+        $this->assertSame([$customer->id], $schedule->customers()->pluck('customers.id')->all());
+        $this->assertDatabaseHas('mass_invoice_schedule_customer', [
+            'mass_invoice_schedule_id' => $schedule->id,
+            'customer_id' => $customer->id,
+            'tenant_id' => $tenant->id,
+        ]);
     }
 }
