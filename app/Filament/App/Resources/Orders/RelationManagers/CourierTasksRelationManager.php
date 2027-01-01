@@ -2,7 +2,9 @@
 
 namespace App\Filament\App\Resources\Orders\RelationManagers;
 
+use App\Enums\CodDepositStatus;
 use App\Enums\CourierTaskStatus;
+use App\Models\CourierTask;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -27,7 +29,7 @@ class CourierTasksRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('courier'))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['courier', 'codDepositedBy']))
             ->emptyStateHeading('Belum ada tugas kurir')
             ->emptyStateDescription('Gunakan menu Produksi & Kurir untuk menugaskan kurir antar atau jemput.')
             ->recordTitleAttribute('task_type')
@@ -69,6 +71,36 @@ class CourierTasksRelationManager extends RelationManager
                         ? route('courier-tasks.proof.show', $record)
                         : null)
                     ->openUrlInNewTab()
+                    ->placeholder('—'),
+
+                TextColumn::make('cod_amount')
+                    ->label('COD Diterima')
+                    ->money('IDR', locale: 'id', decimalPlaces: 2)
+                    ->placeholder('—'),
+
+                TextColumn::make('cod_difference')
+                    ->label('Selisih COD')
+                    ->state(fn (CourierTask $record): ?string => $record->codDifferenceLabel())
+                    ->placeholder('—'),
+
+                TextColumn::make('cod_deposit_status')
+                    ->label('Status Setoran COD')
+                    ->badge()
+                    ->color(fn (?CodDepositStatus $state): string => $state?->color() ?? 'gray')
+                    ->formatStateUsing(fn (?CodDepositStatus $state): string => $state?->label() ?? '—'),
+
+                TextColumn::make('cod_deposited_amount')
+                    ->label('Setoran COD')
+                    ->money('IDR', locale: 'id', decimalPlaces: 2)
+                    ->placeholder('—'),
+
+                TextColumn::make('codDepositedBy.name')
+                    ->label('Setoran Dikonfirmasi Oleh')
+                    ->placeholder('—'),
+
+                TextColumn::make('cod_deposited_at')
+                    ->label('Waktu Konfirmasi Setoran')
+                    ->dateTime('d M Y H:i')
                     ->placeholder('—'),
 
                 TextColumn::make('scheduled_at')
