@@ -12,6 +12,13 @@ class Promo extends Model
 
     public const CATEGORY_BASIC = 'basic';
     public const CATEGORY_GENERAL = 'general';
+
+    /**
+     * Snapshot promo created per point redemption; hidden from the
+     * promo management UI so its value cannot be edited after the
+     * customer already paid with points.
+     */
+    public const CATEGORY_POINT_REWARD = 'point_reward';
     public const REWARD_PERCENT = 'percent';
     public const REWARD_FIXED = 'fixed_amount';
 
