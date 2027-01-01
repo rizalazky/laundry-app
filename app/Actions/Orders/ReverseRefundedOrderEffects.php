@@ -64,11 +64,19 @@ class ReverseRefundedOrderEffects
 
             if ($payroll !== null && $payroll->status === 'draft') {
                 $amount = BigDecimal::of($commission->amount);
+                $commissionTotal = BigDecimal::of($payroll->commission_total)->minus($amount);
+                $grossSalary = BigDecimal::of($payroll->base_salary)->plus($commissionTotal);
+                // A loan deduction cannot exceed the remaining pay, otherwise
+                // cancelling commission would leave a negative net salary
+                // that can never be marked paid.
+                $loanDeduction = BigDecimal::of($payroll->loan_deduction);
+                if ($loanDeduction->isGreaterThan($grossSalary)) {
+                    $loanDeduction = $grossSalary->isGreaterThan(0) ? $grossSalary : BigDecimal::zero();
+                }
                 $payroll->forceFill([
-                    'commission_total' => (string) BigDecimal::of($payroll->commission_total)
-                        ->minus($amount)->toScale(2),
-                    'net_salary' => (string) BigDecimal::of($payroll->net_salary)
-                        ->minus($amount)->toScale(2),
+                    'commission_total' => (string) $commissionTotal->toScale(2),
+                    'loan_deduction' => (string) $loanDeduction->toScale(2),
+                    'net_salary' => (string) $grossSalary->minus($loanDeduction)->toScale(2),
                 ])->save();
             }
         }

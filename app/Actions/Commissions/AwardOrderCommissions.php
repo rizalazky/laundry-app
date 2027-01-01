@@ -14,6 +14,14 @@ class AwardOrderCommissions
 {
     public function handle(Order $order, CarbonInterface $earnedAt): void
     {
+        // A fully refunded order earns no commission, even when production
+        // finishes after the refund was realized (UAT-093). Unpaid orders
+        // still earn: paid_amount is zero until the customer pays.
+        if (BigDecimal::of($order->paid_amount)->isGreaterThan(0)
+            && BigDecimal::of($order->netPaidAmount())->isLessThanOrEqualTo(0)) {
+            return;
+        }
+
         // withoutGlobalScopes(): commissions are awarded inside the
         // workshop request, where Filament's panel tenancy scope filters
         // Order by branch_id = current branch. OrderItem's tenant scope

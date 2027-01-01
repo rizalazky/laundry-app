@@ -231,6 +231,53 @@ class RefundReversalTest extends TestCase
         ]);
     }
 
+    public function test_no_commission_or_points_are_awarded_after_a_full_refund(): void
+    {
+        $this->createPointRule();
+        $order = app(CreateOrder::class)->handle(
+            branch: $this->branch,
+            user: $this->cashier,
+            customerId: $this->customer->id,
+            items: [['service_id' => $this->service->id, 'quantity' => 2]],
+            initialPayment: ['amount' => 20000, 'method' => PaymentMethod::Cash],
+        );
+        ProductionLog::factory()->forOrder($order)->forWorker($this->worker)->create([
+            'stage' => 'washer',
+            'finished_at' => now(),
+        ]);
+
+        $this->refund($order, '20000');
+
+        app(ChangeOrderStatus::class)->handle($order->fresh(), OrderStatus::Ready, $this->cashier);
+        app(ChangeOrderStatus::class)->handle($order->fresh(), OrderStatus::Completed, $this->cashier);
+
+        $this->assertSame(0, CommissionLog::query()->where('order_id', $order->id)->count());
+        $this->assertSame(0, (int) $this->customer->fresh()->loyalty_points);
+        $this->assertSame(0, PointLog::query()->where('transaction_id', $order->id)->count());
+    }
+
+    public function test_cancelling_commission_keeps_draft_payroll_net_non_negative(): void
+    {
+        $order = $this->createCompletedPaidOrder();
+        $payroll = app(CreatePayroll::class)->handle(
+            $this->owner,
+            (int) $this->worker->getKey(),
+            now()->format('Y-m'),
+        );
+        // Simulate a loan deduction that consumed base salary + commission.
+        $payroll->forceFill([
+            'loan_deduction' => '3002000.00',
+            'net_salary' => '0.00',
+        ])->save();
+
+        $this->refund($order, '20000');
+
+        $payroll->refresh();
+        $this->assertSame('0.00', $payroll->commission_total);
+        $this->assertSame('3000000.00', $payroll->loan_deduction);
+        $this->assertSame('0.00', $payroll->net_salary);
+    }
+
     private function createPointRule(): LoyaltyPointRule
     {
         return LoyaltyPointRule::query()->create([
