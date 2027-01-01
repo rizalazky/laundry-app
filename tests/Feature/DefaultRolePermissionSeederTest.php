@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\App\Pages\PointOfSale;
 use App\Filament\App\Resources\CourierTasks\CourierTaskResource;
+use App\Filament\App\Resources\CustomerMemberships\CustomerMembershipResource;
 use App\Models\Branch;
 use App\Models\Permission;
 use App\Models\RolePermission;
@@ -110,6 +111,33 @@ class DefaultRolePermissionSeederTest extends TestCase
                 ->pluck('permission_id')
                 ->all(),
         );
+    }
+
+    public function test_cashier_and_branch_manager_defaults_include_membership_management(): void
+    {
+        $this->seed(PermissionSeeder::class);
+
+        $tenant = Tenant::factory()->create();
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
+        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $courier = User::factory()->for($tenant)->withRole('courier')->create();
+
+        // Membership activation lives in the app panel and is guarded by
+        // memberships.view (access) + memberships.manage (activate), so
+        // both front-line roles need the pair by default.
+        foreach ([$cashier, $manager] as $user) {
+            $this->assertTrue($user->hasPermissionTo('memberships.view'), $user->role);
+            $this->assertTrue($user->hasPermissionTo('memberships.manage'), $user->role);
+
+            $this->actingAs($user);
+            $this->assertTrue(CustomerMembershipResource::canAccess(), $user->role);
+            $this->assertTrue(CustomerMembershipResource::canCreate(), $user->role);
+        }
+
+        foreach ([$operator, $courier] as $user) {
+            $this->assertFalse($user->hasPermissionTo('memberships.manage'), $user->role);
+        }
     }
 
     public function test_courier_defaults_are_least_privilege_and_cashier_can_manage_courier_tasks(): void
