@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Accounting\PostPaymentToAccounting;
 use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\CreateOrder;
 use App\Actions\Orders\RecordPayment;
@@ -644,5 +645,36 @@ class OrderEditBeforeProductionTest extends TestCase
         DB::table('orders')
             ->where('id', $order->id)
             ->update(['status' => 'washing', 'total' => '1.00']);
+    }
+
+    public function test_reposting_an_earlier_refund_journal_keeps_the_same_split(): void
+    {
+        $cash = TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->firstOrFail();
+        $order = $this->createOrder(quantity: 4, initialPayment: ['amount' => 28000, 'method' => $cash]);
+        $edited = $this->edit($order, quantity: 1);
+
+        $owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
+        $firstRefund = app(RecordPayment::class)->handle(
+            order: $edited,
+            amount: 21000,
+            method: $cash,
+            user: $owner,
+            type: PaymentType::Refund,
+        );
+        app(RecordPayment::class)->handle(
+            order: $edited->fresh(),
+            amount: 7000,
+            method: $cash,
+            user: $owner,
+            type: PaymentType::Refund,
+        );
+
+        // Idempotency retry / backfill repost of the first refund must
+        // reproduce the stored journal instead of colliding with it.
+        $journal = app(PostPaymentToAccounting::class)->handle($firstRefund);
+
+        $this->assertSame('payment', $journal->reference_type);
+        $this->assertSame('0.00', $this->journalNetForAccount('1100'));
+        $this->assertSame('7000.00', $this->journalNetForAccount('4060'));
     }
 }

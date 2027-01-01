@@ -58,7 +58,16 @@ class PostPaymentToAccounting
         // receivable, so that portion debits the receivable instead of
         // 4060, otherwise the reduction would be counted twice.
         if ($isRefund) {
-            $priorRefunds = BigDecimal::of($order->refundedAmount())->minus($amount);
+            // Only refunds recorded before this one: counting later refunds
+            // would change the split when an old refund journal is reposted
+            // (idempotency retry / accounting backfill) and collide with the
+            // journal already stored for this payment.
+            $priorRefunds = BigDecimal::of(number_format((float) Payment::withoutGlobalScope('tenant')
+                ->where('tenant_id', $payment->tenant_id)
+                ->where('order_id', $order->getKey())
+                ->where('type', PaymentType::Refund->value)
+                ->where('id', '<', $payment->getKey())
+                ->sum('amount'), 2, '.', ''));
             $netPaidBeforeRefund = BigDecimal::of((string) $order->paid_amount)->minus($priorRefunds);
             $overpayment = $netPaidBeforeRefund->minus(BigDecimal::of((string) $order->total));
             $receivablePortion = $overpayment->isGreaterThan(0)
