@@ -17,10 +17,13 @@ class MassInvoiceResource extends Resource
 {
     protected static ?string $model = MassInvoice::class;
     protected static bool $isScopedToTenant = false;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-document-text';
     protected static string|UnitEnum|null $navigationGroup = 'Keuangan & Laporan';
+
     protected static ?int $navigationSort = 36;
     protected static ?string $navigationLabel = 'Riwayat Faktur Massal';
+
     protected static ?string $modelLabel = 'Faktur Massal';
     protected static ?string $pluralModelLabel = 'Riwayat Faktur Massal';
 
@@ -35,7 +38,7 @@ class MassInvoiceResource extends Resource
     {
         return parent::getEloquentQuery()
             ->where('tenant_id', Auth::user()?->tenant_id)
-            ->with(['customer', 'schedule'])
+            ->with(['customer', 'schedule', 'items.order'])
             ->withCount('items');
     }
 
@@ -53,6 +56,19 @@ class MassInvoiceResource extends Resource
                 TextColumn::make('customer.name')->label('Pelanggan')->searchable(),
                 TextColumn::make('total_amount')->label('Total Tagihan')->money('IDR', locale: 'id', decimalPlaces: 2)->sortable(),
                 TextColumn::make('items_count')->label('Jumlah Nota')->badge(),
+                TextColumn::make('payment_status')->label('Status Bayar')
+                    ->state(fn (MassInvoice $record): string => $record->paymentStatus())
+                    ->formatStateUsing(fn (string $state): string => match ($state) {
+                        'paid' => 'Lunas',
+                        'partial' => 'Sebagian',
+                        default => 'Belum Lunas',
+                    })
+                    ->badge()
+                    ->color(fn (string $state): string => match ($state) {
+                        'paid' => 'success',
+                        'partial' => 'warning',
+                        default => 'danger',
+                    }),
                 TextColumn::make('billing_period_start')->label('Periode')
                     ->formatStateUsing(fn ($state, MassInvoice $record): string => $record->billing_period_start->format('d/m/Y').' - '.$record->billing_period_end->format('d/m/Y')),
                 TextColumn::make('trigger_type')->label('Pemicu')

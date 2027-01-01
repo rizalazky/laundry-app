@@ -209,4 +209,30 @@ class ManualMassInvoiceTest extends TestCase
         $this->assertSame('20000.00', (string) $invoice->total_amount);
         $this->assertNull($invoice->mass_invoice_schedule_id);
     }
+
+    public function test_invoice_payment_status_reflects_order_payments_after_issue(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $customer = Customer::factory()->for($tenant)->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')->create();
+        $order = Order::factory()->for($branch)->create([
+            'customer_id' => $customer->id,
+            'total' => '50000.00',
+            'paid_amount' => '10000.00',
+            'payment_status' => 'partial',
+        ]);
+
+        $this->actingAs($owner);
+        $invoice = app(CreateManualMassInvoice::class)->handle($owner, $customer->id, [$order->id]);
+
+        $this->assertSame('unpaid', $invoice->fresh()->paymentStatus());
+
+        $order->forceFill(['paid_amount' => '30000.00'])->save();
+        $this->assertSame('partial', $invoice->fresh()->paymentStatus());
+
+        $order->forceFill(['paid_amount' => '50000.00', 'payment_status' => 'paid'])->save();
+        $this->assertSame('paid', $invoice->fresh()->paymentStatus());
+    }
+}
 }
