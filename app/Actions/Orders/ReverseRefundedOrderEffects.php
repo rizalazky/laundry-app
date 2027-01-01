@@ -11,6 +11,7 @@ use App\Models\PointReward;
 use App\Models\Tenant;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 /**
  * Reverse the side effects of an order once a realized refund returns all
@@ -103,6 +104,13 @@ class ReverseRefundedOrderEffects
      */
     public function returnRedeemedPoints(Order $order, string $context = 'refund'): void
     {
+        // The idempotency guard below only recognizes these two contexts in
+        // the PointLog description; an unknown context would write a log
+        // the guard cannot see and allow a double return.
+        if (! in_array($context, ['refund', 'pembatalan'], true)) {
+            throw new InvalidArgumentException('Konteks pengembalian poin tidak dikenal: '.$context);
+        }
+
         $redeemedPoints = (int) ($order->points_redeemed ?? 0);
 
         if ($order->customer_id === null || $redeemedPoints < 1) {

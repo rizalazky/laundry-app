@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\CreateOrder as CreateOrderAction;
 use App\Actions\Orders\ManageOrderAdjustment;
+use App\Actions\Orders\ReverseRefundedOrderEffects;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Models\Branch;
@@ -17,6 +18,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use InvalidArgumentException;
 use Tests\TestCase;
 
 class PosPointsRedeemTest extends TestCase
@@ -178,6 +180,34 @@ class PosPointsRedeemTest extends TestCase
             ->where('transaction_id', $order->id)
             ->where('type', PointLog::TYPE_REVERSAL)
             ->count());
+    }
+
+    public function test_unknown_point_return_context_is_rejected_without_returning_points(): void
+    {
+        $customer = Customer::factory()->for($this->tenant)->create(['loyalty_points' => 50]);
+        $reward = $this->reward(['stock' => 1]);
+
+        $order = app(CreateOrderAction::class)->handle(
+            branch: $this->branch,
+            user: $this->cashier,
+            customerId: $customer->id,
+            items: [['service_id' => $this->service->id, 'quantity' => 1]],
+            pointRewardId: $reward->id,
+        );
+
+        try {
+            app(ReverseRefundedOrderEffects::class)->returnRedeemedPoints($order, 'tukar');
+            $this->fail('Expected unknown point-return context rejection.');
+        } catch (InvalidArgumentException $exception) {
+            $this->assertStringContainsString('Konteks pengembalian poin tidak dikenal: tukar', $exception->getMessage());
+        }
+
+        $this->assertSame(0, (int) $customer->fresh()->loyalty_points);
+        $this->assertSame('0.00', $reward->fresh()->stock);
+        $this->assertDatabaseMissing('point_logs', [
+            'transaction_id' => $order->id,
+            'type' => PointLog::TYPE_REVERSAL,
+        ]);
     }
 
     public function test_redeem_above_balance_is_rejected_without_mutation(): void
