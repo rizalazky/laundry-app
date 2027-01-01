@@ -136,6 +136,28 @@ class OrderProductionPackageTest extends TestCase
             ->assertSee('Cuci Sepatu');
     }
 
+    public function test_package_label_shows_origin_outlet_and_workshop(): void
+    {
+        $this->branch->update(['name' => 'Outlet Asal UAT']);
+        $workshop = Branch::factory()->for($this->tenant)->create([
+            'code' => 'WSH',
+            'name' => 'Workshop Bersama UAT',
+            'is_workshop' => true,
+        ]);
+
+        ['order' => $order] = $this->makeOrder();
+        $order->forceFill(['workshop_id' => $workshop->getKey()])->save();
+
+        $package = $order->packages()->sole();
+        $operator = $this->staff('operator', 'orders.view');
+
+        $this->actingAs($operator)
+            ->get(route('orders.packages.label', ['order' => $order, 'package' => $package]))
+            ->assertOk()
+            ->assertSee('Outlet: Outlet Asal UAT')
+            ->assertSee('Workshop: Workshop Bersama UAT');
+    }
+
     public function test_order_can_be_grouped_into_multiple_packages_and_each_label_only_shows_its_items(): void
     {
         ['order' => $order, 'items' => $items] = $this->makeOrder();
