@@ -5,6 +5,7 @@ namespace App\Actions\Orders;
 use App\Models\Promo;
 use App\Models\Voucher;
 use Brick\Math\BigDecimal;
+use Brick\Math\Exception\MathException;
 use Brick\Math\RoundingMode;
 use DomainException;
 
@@ -76,9 +77,11 @@ class ResolveOrderPromotion
      * (UAT-026). Only promos the owner marked auto_apply participate; the
      * single largest eligible discount wins (lowest id on a tie) and
      * ineligible or invalid promos are skipped silently so they can never
-     * block checkout. With $lock the selected promo row is locked and
-     * revalidated, for use inside the CreateOrder transaction; without it
-     * this is a read-only preview for POS.
+     * block checkout. With $lock every candidate row is locked before the
+     * winner is picked, for use inside the CreateOrder transaction, so the
+     * winner cannot change between selection and checkout and an ineligible
+     * candidate simply falls back to the next eligible one; without it this
+     * is a read-only preview for POS.
      *
      * @return array{promo: Promo, voucher: null, discount: BigDecimal}|null
      */
@@ -96,6 +99,7 @@ class ResolveOrderPromotion
             ->where(fn ($query) => $query->whereNull('start_at')->orWhere('start_at', '<=', now()))
             ->where(fn ($query) => $query->whereNull('end_at')->orWhere('end_at', '>=', now()))
             ->orderBy('id')
+            ->when($lock, fn ($query) => $query->lockForUpdate())
             ->get();
 
         $best = null;
@@ -116,32 +120,7 @@ class ResolveOrderPromotion
             }
         }
 
-        if ($best === null || ! $lock) {
-            return $best;
-        }
-
-        $lockedPromo = Promo::query()
-            ->withoutGlobalScope('tenant')
-            ->where('tenant_id', $tenantId)
-            ->whereKey($best['promo']->getKey())
-            ->lockForUpdate()
-            ->first();
-
-        if ($lockedPromo === null || ! $lockedPromo->auto_apply) {
-            return null;
-        }
-
-        try {
-            $discount = $this->promoDiscount($lockedPromo, $subtotal);
-        } catch (DomainException) {
-            return null;
-        }
-
-        if ($discount->isLessThanOrEqualTo(0)) {
-            return null;
-        }
-
-        return ['promo' => $lockedPromo, 'voucher' => null, 'discount' => $discount];
+        return $best;
     }
 
     /**
@@ -177,12 +156,24 @@ class ResolveOrderPromotion
 
         $minimumOrder = $rules['minimum_order'] ?? null;
 
+        if (is_string($minimumOrder)) {
+            $minimumOrder = trim($minimumOrder);
+        }
+
         if ($minimumOrder !== null && (! is_numeric($minimumOrder) || (float) $minimumOrder < 0)) {
             throw new DomainException('Minimum transaksi promo tidak valid.');
         }
 
-        if ($minimumOrder !== null && $subtotal->isLessThan(BigDecimal::of((string) $minimumOrder))) {
-            throw new DomainException('Subtotal belum memenuhi minimum transaksi promo.');
+        if ($minimumOrder !== null) {
+            try {
+                $minimum = BigDecimal::of((string) $minimumOrder);
+            } catch (MathException) {
+                throw new DomainException('Minimum transaksi promo tidak valid.');
+            }
+
+            if ($subtotal->isLessThan($minimum)) {
+                throw new DomainException('Subtotal belum memenuhi minimum transaksi promo.');
+            }
         }
 
         $rewardValue = BigDecimal::of((string) $promo->reward_value)->toScale(2, RoundingMode::HalfUp);

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\Orders\CreateOrder as CreateOrderAction;
+use App\Actions\Orders\ResolveOrderPromotion;
 use App\Actions\Orders\UpdateOrderItems;
 use App\Filament\App\Pages\PointOfSale;
 use App\Models\Branch;
@@ -15,6 +16,7 @@ use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\Voucher;
+use Brick\Math\BigDecimal;
 use DomainException;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -85,6 +87,73 @@ class AutoPromoCheckoutTest extends TestCase
         $this->assertSame('Promo Otomatis', $order->promo_name_snapshot);
         $this->assertNull($order->voucher_id);
         $this->assertNull($order->voucher_code_snapshot);
+    }
+
+    public function test_auto_promo_with_whitespace_minimum_order_applies_without_crashing(): void
+    {
+        $promo = $this->makePromo(['rules' => ['minimum_order' => ' 50000 ']]);
+
+        $preview = app(ResolveOrderPromotion::class)->resolveAuto($this->tenant->id, BigDecimal::of(70000));
+        $this->assertNotNull($preview);
+        $this->assertSame($promo->id, $preview['promo']->id);
+        $this->assertSame('7000.00', (string) $preview['discount']);
+
+        $order = $this->createOrder();
+        $this->assertSame($promo->id, $order->promo_id);
+        $this->assertSame('7000.00', $order->promo_discount);
+        $this->assertSame('63000.00', $order->total);
+
+        $belowMinimum = $this->createOrder(quantity: 5);
+        $this->assertSame('0.00', $belowMinimum->promo_discount);
+        $this->assertNull($belowMinimum->promo_id);
+        $this->assertSame('35000.00', $belowMinimum->total);
+    }
+
+    public function test_voucher_promo_with_whitespace_minimum_order_applies_without_crashing(): void
+    {
+        $promo = $this->makePromo([
+            'auto_apply' => false,
+            'rules' => ['minimum_order' => ' 50000'],
+        ]);
+        Voucher::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'promo_id' => $promo->id,
+            'code' => 'SPASI10',
+            'voucher_type' => Voucher::TYPE_GENERAL,
+            'quota' => 5,
+            'used_count' => 0,
+            'is_active' => true,
+        ]);
+
+        $order = $this->createOrder('SPASI10');
+
+        $this->assertSame($promo->id, $order->promo_id);
+        $this->assertSame('7000.00', $order->promo_discount);
+        $this->assertSame('63000.00', $order->total);
+    }
+
+    public function test_voucher_promo_with_invalid_minimum_order_throws_domain_exception(): void
+    {
+        $promo = $this->makePromo([
+            'auto_apply' => false,
+            'rules' => ['minimum_order' => 'bukan-angka'],
+        ]);
+        Voucher::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'promo_id' => $promo->id,
+            'code' => 'RUSAK10',
+            'voucher_type' => Voucher::TYPE_GENERAL,
+            'quota' => 5,
+            'used_count' => 0,
+            'is_active' => true,
+        ]);
+
+        try {
+            $this->createOrder('RUSAK10');
+            $this->fail('Invalid voucher promo minimum must be rejected.');
+        } catch (DomainException $exception) {
+            $this->assertSame('Minimum transaksi promo tidak valid.', $exception->getMessage());
+        }
     }
 
     public function test_promo_without_auto_apply_does_not_apply_without_voucher(): void

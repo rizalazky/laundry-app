@@ -256,7 +256,7 @@ class UpdateOrderItems
                 $minimumOrder = $promo?->rules['minimum_order'] ?? null;
 
                 if ($minimumOrder !== null && is_numeric($minimumOrder)
-                    && $subtotal->isLessThan(BigDecimal::of((string) $minimumOrder))) {
+                    && $subtotal->isLessThan(BigDecimal::of(trim((string) $minimumOrder)))) {
                     throw new DomainException('Subtotal baru tidak lagi memenuhi minimum transaksi promo.');
                 }
 
