@@ -11,8 +11,12 @@ class PointLog extends Model
     use BelongsToTenant;
 
     public const TYPE_EARN = 'earn';
+
     public const TYPE_REDEEM = 'redeem';
+
     public const TYPE_EXPIRED = 'expired';
+
+    public const TYPE_REVERSAL = 'reversal';
 
     protected $fillable = [
         'tenant_id', 'customer_id', 'transaction_id', 'loyalty_point_rule_id',

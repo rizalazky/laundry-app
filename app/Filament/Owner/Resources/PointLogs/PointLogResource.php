@@ -17,12 +17,19 @@ use UnitEnum;
 class PointLogResource extends Resource
 {
     protected static ?string $model = PointLog::class;
+
     protected static bool $isScopedToTenant = false;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-clipboard-document-list';
+
     protected static string|UnitEnum|null $navigationGroup = 'Pelanggan & CRM';
+
     protected static ?int $navigationSort = 34;
+
     protected static ?string $navigationLabel = 'Riwayat Poin';
+
     protected static ?string $modelLabel = 'Riwayat Poin';
+
     protected static ?string $pluralModelLabel = 'Riwayat Poin';
 
     public static function canAccess(): bool
@@ -57,6 +64,7 @@ class PointLogResource extends Resource
                 PointLog::TYPE_EARN => 'Poin Masuk',
                 PointLog::TYPE_REDEEM => 'Penukaran',
                 PointLog::TYPE_EXPIRED => 'Kedaluwarsa',
+                PointLog::TYPE_REVERSAL => 'Penarikan Refund',
                 default => $state,
             }),
             TextColumn::make('points')->label('Poin')->numeric(),
@@ -67,6 +75,7 @@ class PointLogResource extends Resource
                 PointLog::TYPE_EARN => 'Poin Masuk',
                 PointLog::TYPE_REDEEM => 'Penukaran',
                 PointLog::TYPE_EXPIRED => 'Kedaluwarsa',
+                PointLog::TYPE_REVERSAL => 'Penarikan Refund',
             ]),
         ]);
     }

@@ -3,10 +3,13 @@
 namespace App\Actions\Orders;
 
 use App\Models\CommissionLog;
+use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Payroll;
+use App\Models\PointLog;
 use App\Models\Voucher;
 use Brick\Math\BigDecimal;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Reverse the side effects of an order once a realized refund returns all
@@ -27,6 +30,7 @@ class ReverseRefundedOrderEffects
 
         $this->cancelUnpaidCommissions($order);
         $this->restoreVoucherQuota($order);
+        $this->withdrawEarnedPoints($order);
     }
 
     private function cancelUnpaidCommissions(Order $order): void
@@ -87,5 +91,76 @@ class ReverseRefundedOrderEffects
         }
 
         $order->forceFill(['voucher_restored_at' => now()])->save();
+    }
+
+    private function withdrawEarnedPoints(Order $order): void
+    {
+        if ($order->customer_id === null) {
+            return;
+        }
+
+        $earnLogs = PointLog::query()->withoutGlobalScopes()
+            ->where('tenant_id', $order->tenant_id)
+            ->where('transaction_id', $order->getKey())
+            ->where('type', PointLog::TYPE_EARN)
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($earnLogs as $earnLog) {
+            $alreadyReversed = PointLog::query()->withoutGlobalScopes()
+                ->where('tenant_id', $order->tenant_id)
+                ->where('transaction_id', $order->getKey())
+                ->where('type', PointLog::TYPE_REVERSAL)
+                ->where('loyalty_point_rule_id', $earnLog->loyalty_point_rule_id)
+                ->exists();
+
+            if ($alreadyReversed) {
+                continue;
+            }
+
+            $lot = DB::table('loyalty_point_lots')
+                ->where('tenant_id', $order->tenant_id)
+                ->where('transaction_id', $order->getKey())
+                ->where('loyalty_point_rule_id', $earnLog->loyalty_point_rule_id)
+                ->lockForUpdate()
+                ->first();
+
+            // Points that already expired were subtracted from the balance
+            // by the expiry job; withdraw only the rest. Points already
+            // redeemed still come back, so the balance may go negative and
+            // the same points cannot be redeemed twice.
+            $expiredPoints = $lot === null ? 0 : (int) ($lot->points_expired ?? 0);
+            $withdrawnPoints = max(0, (int) $earnLog->points - $expiredPoints);
+
+            if ($lot !== null) {
+                DB::table('loyalty_point_lots')->where('id', $lot->id)->update([
+                    'points_remaining' => 0,
+                    'updated_at' => now(),
+                ]);
+            }
+
+            if ($withdrawnPoints > 0) {
+                $customer = Customer::query()->withoutGlobalScopes()
+                    ->where('tenant_id', $order->tenant_id)
+                    ->lockForUpdate()
+                    ->find($order->customer_id);
+
+                if ($customer !== null) {
+                    $customer->forceFill([
+                        'loyalty_points' => (int) $customer->loyalty_points - $withdrawnPoints,
+                    ])->save();
+                }
+            }
+
+            PointLog::query()->withoutGlobalScopes()->create([
+                'tenant_id' => $order->tenant_id,
+                'customer_id' => $order->customer_id,
+                'transaction_id' => $order->getKey(),
+                'loyalty_point_rule_id' => $earnLog->loyalty_point_rule_id,
+                'type' => PointLog::TYPE_REVERSAL,
+                'points' => $withdrawnPoints,
+                'description' => 'Penarikan poin refund order '.$order->invoice_no,
+            ]);
+        }
     }
 }

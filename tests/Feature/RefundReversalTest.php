@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Loyalty\RedeemCustomerReward;
 use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\CreateOrder;
 use App\Actions\Orders\ManageOrderAdjustment;
@@ -11,8 +12,11 @@ use App\Enums\PaymentMethod;
 use App\Models\Branch;
 use App\Models\CommissionLog;
 use App\Models\Customer;
+use App\Models\LoyaltyPointRule;
 use App\Models\Order;
 use App\Models\OrderAdjustment;
+use App\Models\PointLog;
+use App\Models\PointReward;
 use App\Models\ProductionLog;
 use App\Models\Promo;
 use App\Models\Service;
@@ -162,6 +166,85 @@ class RefundReversalTest extends TestCase
         $this->assertSame(0, $voucher->fresh()->used_count);
         $this->assertSame(1, $voucher->fresh()->remainingQuota());
         $this->assertNotNull($order->fresh()->voucher_restored_at);
+    }
+
+    public function test_points_earned_on_completion_are_withdrawn_on_full_refund(): void
+    {
+        $this->createPointRule();
+        $order = $this->createCompletedPaidOrder();
+
+        // Earn is recorded when the paid order completes (UAT-025 leg).
+        $this->assertSame(2, (int) $this->customer->fresh()->loyalty_points);
+        $this->assertDatabaseHas('point_logs', [
+            'transaction_id' => $order->id, 'type' => PointLog::TYPE_EARN, 'points' => 2,
+        ]);
+        $this->assertDatabaseHas('loyalty_point_lots', [
+            'transaction_id' => $order->id, 'points_remaining' => 2,
+        ]);
+
+        $this->refund($order, '5000');
+        $this->assertSame(2, (int) $this->customer->fresh()->loyalty_points);
+
+        $this->refund($order, '15000');
+        $this->assertSame(0, (int) $this->customer->fresh()->loyalty_points);
+        $this->assertDatabaseHas('point_logs', [
+            'transaction_id' => $order->id, 'type' => PointLog::TYPE_REVERSAL, 'points' => 2,
+        ]);
+        $this->assertDatabaseHas('loyalty_point_lots', [
+            'transaction_id' => $order->id, 'points_remaining' => 0,
+        ]);
+
+        // Expiry after reversal must not subtract the same points twice.
+        $this->travel(31)->days();
+        $this->artisan('loyalty:expire-points')->assertExitCode(0);
+        $this->assertSame(0, (int) $this->customer->fresh()->loyalty_points);
+    }
+
+    public function test_points_already_redeemed_still_come_back_as_negative_balance_on_full_refund(): void
+    {
+        $this->createPointRule();
+        $order = $this->createCompletedPaidOrder();
+        $this->assertSame(2, (int) $this->customer->fresh()->loyalty_points);
+
+        $reward = PointReward::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'reward_name' => 'Gratis Cuci',
+            'points_required' => 2,
+            'stock' => null,
+            'is_active' => true,
+        ]);
+        $this->actingAs($this->owner);
+        app(RedeemCustomerReward::class)->handle($this->owner, $this->customer->id, $reward->id);
+        $this->assertSame(0, (int) $this->customer->fresh()->loyalty_points);
+        auth()->logout();
+
+        $this->refund($order, '20000');
+
+        // The redeemed benefit is not free: balance goes negative so the
+        // same points cannot be redeemed twice.
+        $this->assertSame(-2, (int) $this->customer->fresh()->loyalty_points);
+        $this->assertDatabaseHas('point_logs', [
+            'transaction_id' => $order->id, 'type' => PointLog::TYPE_REVERSAL, 'points' => 2,
+        ]);
+        $this->assertDatabaseHas('loyalty_point_lots', [
+            'transaction_id' => $order->id, 'points_remaining' => 0,
+        ]);
+    }
+
+    private function createPointRule(): LoyaltyPointRule
+    {
+        return LoyaltyPointRule::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'name' => 'Program Refund',
+            'target_type' => LoyaltyPointRule::TARGET_ALL_CUSTOMERS,
+            'member_tier_id' => null,
+            'amount_step' => 10000,
+            'points_per_step' => 1,
+            'starts_at' => now()->subDay(),
+            'ends_at' => now()->addDays(30),
+            'is_active' => true,
+        ]);
     }
 
     private function createPaidOrderWithVoucher(): array
