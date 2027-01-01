@@ -127,6 +127,18 @@ class PointOfSaleTest extends TestCase
             ->firstOrFail();
     }
 
+    public function test_clearing_customer_resets_point_reward_selection(): void
+    {
+        $this->actAsCashier();
+
+        Livewire::test(PointOfSale::class)
+            ->set('customerId', $this->customer->id)
+            ->set('pointRewardId', 123)
+            ->call('clearCustomer')
+            ->assertSet('customerId', null)
+            ->assertSet('pointRewardId', null);
+    }
+
     public function test_pos_checkout_uses_dedicated_stages_and_preserves_order_state_between_them(): void
     {
         $this->actAsCashier();
