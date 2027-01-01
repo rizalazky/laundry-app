@@ -9,11 +9,11 @@ class PostOrderRevenue
 {
     public function handle(Order $order): ?Journal
     {
-        // An existing revenue journal stays authoritative even after a
-        // pre-production edit changed the order totals: UpdateOrderItems
-        // posts the difference as an order_edit delta journal, so
-        // re-posting the new totals here would collide with the original
-        // journal reference and block payments/refunds/cancellation.
+        // An existing revenue journal stays authoritative: orders edited
+        // before order editing was removed carry their difference in an
+        // order_edit delta journal, so re-posting the totals here would
+        // collide with the original journal reference and block
+        // payments/refunds/cancellation.
         $existing = Journal::withoutGlobalScope('tenant')
             ->where('tenant_id', $order->tenant_id)
             ->where('reference_type', 'order')
