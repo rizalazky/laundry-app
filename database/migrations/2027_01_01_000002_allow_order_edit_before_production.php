@@ -40,6 +40,7 @@ return new class extends Migration
                       OR OLD.total IS NOT NEW.total)
                     AND (
                       OLD.status != 'received'
+                      OR NEW.status != 'received'
                       OR EXISTS (
                         SELECT 1 FROM order_item_progress
                         WHERE order_id = OLD.id AND status != 'received'
@@ -63,6 +64,7 @@ return new class extends Migration
                     OLD.promo_discount IS NOT NEW.promo_discount
                     AND (
                       OLD.status != 'received'
+                      OR NEW.status != 'received'
                       OR EXISTS (
                         SELECT 1 FROM order_item_progress
                         WHERE order_id = OLD.id AND status != 'received'
@@ -116,6 +118,7 @@ return new class extends Migration
                                 OR NOT (OLD.total <=> NEW.total))
                             AND (
                                 OLD.status != 'received'
+                                OR NEW.status != 'received'
                                 OR EXISTS (
                                     SELECT 1 FROM order_item_progress
                                     WHERE order_id = OLD.id AND status != 'received'
@@ -143,6 +146,7 @@ return new class extends Migration
                             NOT (OLD.promo_discount <=> NEW.promo_discount)
                             AND (
                                 OLD.status != 'received'
+                                OR NEW.status != 'received'
                                 OR EXISTS (
                                     SELECT 1 FROM order_item_progress
                                     WHERE order_id = OLD.id AND status != 'received'

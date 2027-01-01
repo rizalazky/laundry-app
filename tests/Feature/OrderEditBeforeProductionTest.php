@@ -8,6 +8,7 @@ use App\Actions\Orders\RecordPayment;
 use App\Actions\Orders\UpdateOrderItems;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\PaymentType;
 use App\Enums\ServiceUnit;
 use App\Filament\App\Resources\Orders\Pages\ViewOrder;
 use App\Models\ActivityLog;
@@ -30,7 +31,9 @@ use App\Models\User;
 use App\Models\Voucher;
 use DomainException;
 use Filament\Facades\Filament;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -535,5 +538,111 @@ class OrderEditBeforeProductionTest extends TestCase
         $edited = $this->edit($order, quantity: 3);
 
         $this->assertTrue($edited->due_at->equalTo($customDueAt));
+    }
+
+    public function test_refunding_the_overpayment_after_editing_down_clears_the_receivable_not_revenue(): void
+    {
+        $cash = TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->firstOrFail();
+        $order = $this->createOrder(quantity: 4, initialPayment: ['amount' => 28000, 'method' => $cash]);
+        $edited = $this->edit($order, quantity: 1);
+        $this->assertSame('-21000.00', $edited->balanceDue());
+
+        $owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
+        $method = TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->firstOrFail();
+
+        // Refund the Rp21.000 overpayment: the edit delta already reduced
+        // revenue, so this refund must clear the customer credit on the
+        // receivable instead of debiting sales returns (4060) again.
+        app(RecordPayment::class)->handle(
+            order: $edited,
+            amount: 21000,
+            method: $method,
+            user: $owner,
+            type: PaymentType::Refund,
+        );
+
+        $this->assertSame('0.00', $this->journalNetForAccount('1100'));
+        $this->assertSame('-7000.00', $this->journalNetForAccount('4000'));
+        $this->assertSame('0.00', $this->journalNetForAccount('4060'));
+
+        // Refund the rest and cancel: cancellation must still book cleanly.
+        app(RecordPayment::class)->handle(
+            order: $edited->fresh(),
+            amount: 7000,
+            method: $method,
+            user: $owner,
+            type: PaymentType::Refund,
+        );
+        $manager = User::factory()->for($this->tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($this->branch);
+        app(ChangeOrderStatus::class)->handle($edited->fresh(), OrderStatus::Cancelled, $manager);
+
+        $this->assertSame(OrderStatus::Cancelled, $edited->fresh()->status);
+        $this->assertSame('0.00', $this->journalNetForAccount('1100'));
+        $this->assertSame('0.00', $this->journalNetForAccount('4000'));
+        $this->assertSame('0.00', $this->journalNetForAccount('4060'));
+    }
+
+    public function test_edit_is_rejected_after_a_refund_was_recorded(): void
+    {
+        $cash = TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->firstOrFail();
+        $order = $this->createOrder(quantity: 2, initialPayment: ['amount' => 14000, 'method' => $cash]);
+        $owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
+        $method = TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->firstOrFail();
+        app(RecordPayment::class)->handle(
+            order: $order,
+            amount: 7000,
+            method: $method,
+            user: $owner,
+            type: PaymentType::Refund,
+        );
+
+        $this->expectException(DomainException::class);
+        $this->edit($order->fresh(), quantity: 3);
+    }
+
+    public function test_edit_is_blocked_by_a_legacy_ambiguous_qris_attempt(): void
+    {
+        $order = $this->createOrder(quantity: 2);
+        $method = TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->firstOrFail();
+        OrderGatewayPaymentAttempt::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'order_id' => $order->id,
+            'payment_method_id' => $method->id,
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'provider_reference' => 'uat052-legacy-'.Str::ulid(),
+            'amount' => $order->balanceDue(),
+            'currency' => 'IDR',
+            'status' => OrderGatewayPaymentAttempt::STATUS_FAILED,
+            'failure_reason' => 'QRIS transaction creation failed.',
+            'payment_type' => 'qris',
+            'expires_at' => now()->addMinutes(10),
+        ]);
+
+        $this->expectException(DomainException::class);
+        $this->edit($order, quantity: 3);
+    }
+
+    public function test_quantity_correction_still_works_when_the_original_service_was_deactivated(): void
+    {
+        $order = $this->createOrder(quantity: 2);
+        $this->service->update(['is_active' => false]);
+
+        $edited = $this->edit($order, quantity: 3);
+
+        $this->assertSame('21000.00', $edited->total);
+    }
+
+    public function test_snapshot_trigger_rejects_combined_status_and_total_update(): void
+    {
+        $order = $this->createOrder(quantity: 2);
+
+        $this->expectException(QueryException::class);
+
+        DB::table('orders')
+            ->where('id', $order->id)
+            ->update(['status' => 'washing', 'total' => '1.00']);
     }
 }

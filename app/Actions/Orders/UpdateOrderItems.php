@@ -82,10 +82,18 @@ class UpdateOrderItems
                 ->withoutGlobalScope('tenant')
                 ->where('tenant_id', $locked->tenant_id)
                 ->where('order_id', $locked->getKey())
-                ->whereIn('status', [
-                    OrderGatewayPaymentAttempt::STATUS_CREATING,
-                    OrderGatewayPaymentAttempt::STATUS_PENDING,
-                ])
+                ->where(function ($query): void {
+                    $query->whereIn('status', [
+                        OrderGatewayPaymentAttempt::STATUS_CREATING,
+                        OrderGatewayPaymentAttempt::STATUS_PENDING,
+                    ])->orWhere(function ($legacyQuery): void {
+                        // A failed create request may still have created a
+                        // pending provider transaction (same guard as
+                        // order cancellation).
+                        $legacyQuery->where('status', OrderGatewayPaymentAttempt::STATUS_FAILED)
+                            ->where('failure_reason', 'QRIS transaction creation failed.');
+                    });
+                })
                 ->exists();
 
             $pendingTransfer = TransferPaymentSubmission::query()
@@ -97,6 +105,14 @@ class UpdateOrderItems
                     TransferPaymentSubmission::STATUS_VERIFYING,
                 ])
                 ->exists();
+
+            if (BigDecimal::of($locked->refundedAmount())->isGreaterThan(0)) {
+                // A refund already took the returned amount out of net
+                // revenue via 4060; editing afterwards would double-count
+                // the change in the delta journal and could block
+                // cancellation in ReverseOrderRevenue.
+                throw new DomainException('Order yang sudah pernah di-refund tidak dapat diubah lagi.');
+            }
 
             if ($pendingGatewayAttempt || $pendingTransfer) {
                 throw new DomainException('Masih ada pembayaran yang menunggu konfirmasi. Selesaikan atau tunggu kedaluwarsa sebelum mengubah order.');
@@ -145,7 +161,6 @@ class UpdateOrderItems
             $services = Service::query()
                 ->withoutGlobalScope('tenant')
                 ->where('tenant_id', $locked->tenant_id)
-                ->where('is_active', true)
                 ->whereIn('id', collect($items)->pluck('service_id')->unique()->all())
                 ->with(['branchPrices' => fn ($query) => $query->where('branch_id', $branch->getKey())])
                 ->get()
@@ -189,6 +204,12 @@ class UpdateOrderItems
                 }
 
                 $existingItem = $existingItems->get((int) $item['item_id']);
+
+                if (! $service->is_active
+                    && (int) $existingItem->service_id !== (int) $service->getKey()) {
+                    throw new DomainException('Layanan tidak tersedia atau tidak aktif.');
+                }
+
                 // Keep the snapshot price when the service itself is not
                 // changed, so correcting one line never reprices the rest
                 // of the order at today's prices.

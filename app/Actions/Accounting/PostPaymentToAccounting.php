@@ -51,18 +51,38 @@ class PostPaymentToAccounting
         // A refund of recognized service revenue is a sales return: debit the
         // contra-revenue Retur Penjualan account so gross revenue and refunds
         // stay visible separately, instead of reopening a receivable the
-        // customer no longer owes (UAT-027). Resolve the receivable account
-        // only for regular payments so a conflicting/inactive 1100 cannot
-        // block posting a refund that never touches it.
-        $entries = $isRefund
-            ? [
-                ['account_code' => $resolver->system((int) $payment->tenant_id, 'sales_return')->code, 'debit' => (string) $amount, 'credit' => '0.00'],
-                ['account_code' => $assetAccount->code, 'debit' => '0.00', 'credit' => (string) $amount],
-            ]
-            : [
+        // customer no longer owes (UAT-027). The exception is refunding an
+        // overpayment created by a pre-production edit that lowered the
+        // total below the amount already paid (UAT-052): the edit delta
+        // already reduced revenue and left a customer credit on the
+        // receivable, so that portion debits the receivable instead of
+        // 4060, otherwise the reduction would be counted twice.
+        if ($isRefund) {
+            $priorRefunds = BigDecimal::of($order->refundedAmount())->minus($amount);
+            $netPaidBeforeRefund = BigDecimal::of((string) $order->paid_amount)->minus($priorRefunds);
+            $overpayment = $netPaidBeforeRefund->minus(BigDecimal::of((string) $order->total));
+            $receivablePortion = $overpayment->isGreaterThan(0)
+                ? ($overpayment->isGreaterThan($amount) ? $amount : $overpayment->toScale(2))
+                : BigDecimal::zero()->toScale(2);
+            $salesReturnPortion = $amount->minus($receivablePortion)->toScale(2);
+
+            $entries = [];
+
+            if ($salesReturnPortion->isGreaterThan(0)) {
+                $entries[] = ['account_code' => $resolver->system((int) $payment->tenant_id, 'sales_return')->code, 'debit' => (string) $salesReturnPortion, 'credit' => '0.00'];
+            }
+
+            if ($receivablePortion->isGreaterThan(0)) {
+                $entries[] = ['account_code' => $resolver->system((int) $payment->tenant_id, 'trade_receivable')->code, 'debit' => (string) $receivablePortion, 'credit' => '0.00'];
+            }
+
+            $entries[] = ['account_code' => $assetAccount->code, 'debit' => '0.00', 'credit' => (string) $amount];
+        } else {
+            $entries = [
                 ['account_code' => $assetAccount->code, 'debit' => (string) $amount, 'credit' => '0.00'],
                 ['account_code' => $resolver->system((int) $payment->tenant_id, 'trade_receivable')->code, 'debit' => '0.00', 'credit' => (string) $amount],
             ];
+        }
 
         return app(CreateJournal::class)->handle(
             tenantId: (int) $payment->tenant_id,
