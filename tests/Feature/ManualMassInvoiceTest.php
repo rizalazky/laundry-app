@@ -208,6 +208,10 @@ class ManualMassInvoiceTest extends TestCase
         $invoice = MassInvoice::query()->sole();
         $this->assertSame('20000.00', (string) $invoice->total_amount);
         $this->assertNull($invoice->mass_invoice_schedule_id);
+
+        Livewire::test(ListMassInvoices::class)
+            ->assertSee($invoice->invoice_no)
+            ->assertSee('Belum Lunas');
     }
 
     public function test_invoice_payment_status_reflects_order_payments_after_issue(): void
@@ -234,5 +238,4 @@ class ManualMassInvoiceTest extends TestCase
         $order->forceFill(['paid_amount' => '50000.00', 'payment_status' => 'paid'])->save();
         $this->assertSame('paid', $invoice->fresh()->paymentStatus());
     }
-}
 }

@@ -61,6 +61,10 @@ class ListMassInvoices extends ListRecords
                         ->helperText('Total faktur adalah jumlah sisa tagihan order terpilih saat faktur dibuat.'),
                 ])
                 ->action(function (array $data): void {
+                    if (Auth::user() === null) {
+                        return;
+                    }
+
                     try {
                         $invoice = app(CreateManualMassInvoice::class)->handle(
                             Auth::user(),
