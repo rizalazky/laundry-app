@@ -61,7 +61,7 @@ class AutoPromoCheckoutTest extends TestCase
             'reward_value' => 10,
             'is_active' => true,
             'auto_apply' => true,
-            'rules' => [],
+            'minimum_order_amount' => null,
         ], $attributes));
     }
 
@@ -101,7 +101,7 @@ class AutoPromoCheckoutTest extends TestCase
 
     public function test_auto_percent_promo_applies_without_voucher_and_snapshots_without_voucher(): void
     {
-        $promo = $this->makePromo(['rules' => ['minimum_order' => '50000']]);
+        $promo = $this->makePromo(['minimum_order_amount' => 50000]);
 
         $order = $this->createOrder();
 
@@ -115,9 +115,9 @@ class AutoPromoCheckoutTest extends TestCase
         $this->assertNull($order->voucher_code_snapshot);
     }
 
-    public function test_auto_promo_with_whitespace_minimum_order_applies_without_crashing(): void
+    public function test_auto_promo_respects_structured_minimum_order_amount(): void
     {
-        $promo = $this->makePromo(['rules' => ['minimum_order' => ' 50000 ']]);
+        $promo = $this->makePromo(['minimum_order_amount' => 50000]);
 
         $preview = app(ResolveOrderPromotion::class)->resolveAuto($this->tenant->id, BigDecimal::of(70000));
         $this->assertNotNull($preview);
@@ -135,11 +135,11 @@ class AutoPromoCheckoutTest extends TestCase
         $this->assertSame('35000.00', $belowMinimum->total);
     }
 
-    public function test_voucher_promo_with_whitespace_minimum_order_applies_without_crashing(): void
+    public function test_voucher_promo_respects_structured_minimum_order_amount(): void
     {
         $promo = $this->makePromo([
             'auto_apply' => false,
-            'rules' => ['minimum_order' => ' 50000'],
+            'minimum_order_amount' => 50000,
         ]);
         Voucher::query()->create([
             'tenant_id' => $this->tenant->id,
@@ -158,11 +158,11 @@ class AutoPromoCheckoutTest extends TestCase
         $this->assertSame('63000.00', $order->total);
     }
 
-    public function test_voucher_promo_with_invalid_minimum_order_throws_domain_exception(): void
+    public function test_voucher_promo_with_negative_minimum_order_throws_domain_exception(): void
     {
         $promo = $this->makePromo([
             'auto_apply' => false,
-            'rules' => ['minimum_order' => 'bukan-angka'],
+            'minimum_order_amount' => -1000,
         ]);
         Voucher::query()->create([
             'tenant_id' => $this->tenant->id,
@@ -200,9 +200,8 @@ class AutoPromoCheckoutTest extends TestCase
             'inactive' => ['is_active' => false],
             'expired' => ['end_at' => now()->subDay()],
             'not yet started' => ['start_at' => now()->addDay()],
-            'minimum not met' => ['rules' => ['minimum_order' => '100000']],
-            'unsupported rules' => ['rules' => ['minimum_order' => '1000', 'service_ids' => [1]]],
-            'invalid minimum' => ['rules' => ['minimum_order' => 'bukan-angka']],
+            'minimum not met' => ['minimum_order_amount' => 100000],
+            'negative minimum' => ['minimum_order_amount' => -1000],
             'percent above 100' => ['reward_value' => 150],
             'zero fixed reward' => ['reward_type' => Promo::REWARD_FIXED, 'reward_value' => 0],
             'unknown reward type' => ['reward_type' => 'free_item'],
@@ -495,7 +494,7 @@ class AutoPromoCheckoutTest extends TestCase
     public function test_editing_items_rescales_percent_auto_promo_and_revalidates_minimum(): void
     {
         $cashier = $this->cashierWithOrderUpdate();
-        $this->makePromo(['rules' => ['minimum_order' => '50000']]);
+        $this->makePromo(['minimum_order_amount' => 50000]);
 
         $order = $this->createOrder(user: $cashier);
         $this->assertSame('7000.00', $order->promo_discount);

@@ -16,7 +16,7 @@ class Promo extends Model
     public const REWARD_FIXED = 'fixed_amount';
 
     protected $fillable = [
-        'tenant_id', 'name', 'category', 'reward_type', 'reward_value',
+        'tenant_id', 'name', 'category', 'reward_type', 'reward_value', 'minimum_order_amount',
         'start_at', 'end_at', 'is_active', 'auto_apply', 'rules',
     ];
 
@@ -24,6 +24,7 @@ class Promo extends Model
     {
         return [
             'reward_value' => 'decimal:2',
+            'minimum_order_amount' => 'decimal:2',
             'start_at' => 'datetime',
             'end_at' => 'datetime',
             'is_active' => 'boolean',

@@ -142,27 +142,11 @@ class ResolveOrderPromotion
             throw new DomainException('Promo belum berlaku atau sudah berakhir.');
         }
 
-        $rules = $promo->rules ?? [];
-
-        if (! is_array($rules)) {
-            throw new DomainException('Promo memiliki ketentuan yang belum didukung pada checkout.');
-        }
-
-        $unsupportedRules = array_diff(array_keys($rules), ['minimum_order']);
-
-        if ($unsupportedRules !== []) {
-            throw new DomainException('Promo memiliki ketentuan yang belum didukung pada checkout.');
-        }
-
-        $minimumOrder = $rules['minimum_order'] ?? null;
-
-        if (is_string($minimumOrder)) {
-            $minimumOrder = trim($minimumOrder);
-        }
-
-        if ($minimumOrder !== null && (! is_numeric($minimumOrder) || (float) $minimumOrder < 0)) {
-            throw new DomainException('Minimum transaksi promo tidak valid.');
-        }
+        // Structured minimum (UAT-077): null means no minimum. Legacy
+        // free-text Ketentuan in $promo->rules is intentionally ignored so
+        // it can never block checkout again; valid legacy minimums were
+        // backfilled into this column by migration.
+        $minimumOrder = $promo->minimum_order_amount;
 
         if ($minimumOrder !== null) {
             try {
@@ -171,8 +155,15 @@ class ResolveOrderPromotion
                 throw new DomainException('Minimum transaksi promo tidak valid.');
             }
 
+            if ($minimum->isLessThan(0)) {
+                throw new DomainException('Minimum transaksi promo tidak valid.');
+            }
+
             if ($subtotal->isLessThan($minimum)) {
-                throw new DomainException('Subtotal belum memenuhi minimum transaksi promo.');
+                throw new DomainException(
+                    'Subtotal belum memenuhi minimum transaksi promo Rp'
+                    .number_format((float) $minimumOrder, 0, ',', '.').'.'
+                );
             }
         }
 

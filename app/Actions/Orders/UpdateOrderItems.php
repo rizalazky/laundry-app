@@ -253,10 +253,10 @@ class UpdateOrderItems
                     ->withoutGlobalScope('tenant')
                     ->where('tenant_id', $locked->tenant_id)
                     ->find($locked->promo_id);
-                $minimumOrder = $promo?->rules['minimum_order'] ?? null;
+                $minimumOrder = $promo?->minimum_order_amount;
 
                 if ($minimumOrder !== null && is_numeric($minimumOrder)
-                    && $subtotal->isLessThan(BigDecimal::of(trim((string) $minimumOrder)))) {
+                    && $subtotal->isLessThan(BigDecimal::of((string) $minimumOrder))) {
                     throw new DomainException('Subtotal baru tidak lagi memenuhi minimum transaksi promo.');
                 }
 

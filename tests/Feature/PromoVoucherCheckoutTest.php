@@ -58,7 +58,7 @@ class PromoVoucherCheckoutTest extends TestCase
             'reward_type' => Promo::REWARD_PERCENT,
             'reward_value' => 10,
             'is_active' => true,
-            'rules' => ['minimum_order' => '50000'],
+            'minimum_order_amount' => 50000,
         ], $attributes));
     }
 
@@ -166,14 +166,14 @@ class PromoVoucherCheckoutTest extends TestCase
             $this->assertSame('Voucher tidak ditemukan atau tidak aktif.', $exception->getMessage());
         }
 
-        $promo->update(['rules' => ['minimum_order' => '100000']]);
+        $promo->update(['minimum_order_amount' => 100000]);
         $this->makeVoucher($promo, ['code' => 'MINIMUM']);
 
         try {
             $this->createOrder('MINIMUM');
             $this->fail('A promo minimum order must be enforced.');
         } catch (DomainException $exception) {
-            $this->assertSame('Subtotal belum memenuhi minimum transaksi promo.', $exception->getMessage());
+            $this->assertSame('Subtotal belum memenuhi minimum transaksi promo Rp100.000.', $exception->getMessage());
         }
 
         $this->assertSame(0, Order::query()->count());
@@ -182,7 +182,7 @@ class PromoVoucherCheckoutTest extends TestCase
 
     public function test_order_creation_form_passes_the_voucher_code_to_checkout(): void
     {
-        $promo = $this->makePromo(['rules' => []]);
+        $promo = $this->makePromo(['minimum_order_amount' => null]);
         $voucher = $this->makeVoucher($promo);
         $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create();
         $cashier->branches()->attach($this->branch);
@@ -261,7 +261,7 @@ class PromoVoucherCheckoutTest extends TestCase
 
     public function test_promotion_financial_snapshots_cannot_be_modified_once_production_starts(): void
     {
-        $promo = $this->makePromo(['rules' => []]);
+        $promo = $this->makePromo(['minimum_order_amount' => null]);
         $this->makeVoucher($promo);
 
         $order = $this->createOrder('HEMAT10');
@@ -283,9 +283,9 @@ class PromoVoucherCheckoutTest extends TestCase
         $order->update(['promo_discount' => '1.00']);
     }
 
-    public function test_referral_vouchers_and_unsupported_promo_rules_are_not_applied_as_general_discounts(): void
+    public function test_referral_vouchers_are_rejected_and_free_text_rules_do_not_block_checkout(): void
     {
-        $promo = $this->makePromo(['rules' => []]);
+        $promo = $this->makePromo(['minimum_order_amount' => null]);
         $this->makeVoucher($promo, [
             'code' => 'REFERRAL',
             'voucher_type' => Voucher::TYPE_REFERRAL,
@@ -298,17 +298,15 @@ class PromoVoucherCheckoutTest extends TestCase
             $this->assertSame('Voucher referral belum dapat digunakan pada checkout umum.', $exception->getMessage());
         }
 
-        $promo->update(['rules' => ['minimum_order' => '50000', 'first_order_only' => 'true']]);
-        $this->makeVoucher($promo, ['code' => 'UNSUPPORTED']);
+        // Legacy free-text Ketentuan (UAT-077) no longer blocks checkout:
+        // only the structured minimum_order_amount is enforced.
+        $promo->update(['rules' => ['minimum_order' => '999999', 'first_order_only' => 'true']]);
+        $this->makeVoucher($promo, ['code' => 'FREETEXT']);
 
-        try {
-            $this->createOrder('UNSUPPORTED');
-            $this->fail('Unsupported promotion rules must not be silently ignored.');
-        } catch (DomainException $exception) {
-            $this->assertSame('Promo memiliki ketentuan yang belum didukung pada checkout.', $exception->getMessage());
-        }
+        $order = $this->createOrder('FREETEXT');
 
-        $this->assertSame(0, Order::query()->count());
+        $this->assertSame('7000.00', $order->promo_discount);
+        $this->assertSame('63000.00', $order->total);
     }
 
     public function test_fixed_amount_promotion_applies_exact_amount_and_never_exceeds_subtotal(): void
@@ -316,7 +314,7 @@ class PromoVoucherCheckoutTest extends TestCase
         $promo = $this->makePromo([
             'reward_type' => Promo::REWARD_FIXED,
             'reward_value' => 15000,
-            'rules' => [],
+            'minimum_order_amount' => null,
         ]);
         $this->makeVoucher($promo, ['code' => 'FIXED15']);
 
@@ -330,7 +328,7 @@ class PromoVoucherCheckoutTest extends TestCase
             'name' => 'Promo Gratis',
             'reward_type' => Promo::REWARD_FIXED,
             'reward_value' => 100000,
-            'rules' => [],
+            'minimum_order_amount' => null,
         ]);
         $this->makeVoucher($cappedPromo, ['code' => 'FREEORDER']);
 
@@ -347,7 +345,7 @@ class PromoVoucherCheckoutTest extends TestCase
 
         $promo = $this->makePromo([
             'reward_value' => 12.35,
-            'rules' => [],
+            'minimum_order_amount' => null,
         ]);
         $this->makeVoucher($promo, ['code' => 'ROUND1235']);
 
@@ -362,7 +360,7 @@ class PromoVoucherCheckoutTest extends TestCase
     {
         $invalidPercentage = $this->makePromo([
             'reward_value' => 100.01,
-            'rules' => [],
+            'minimum_order_amount' => null,
         ]);
         $percentageVoucher = $this->makeVoucher($invalidPercentage, ['code' => 'TOOMUCH']);
 
@@ -376,7 +374,7 @@ class PromoVoucherCheckoutTest extends TestCase
         $zeroFixedPromo = $this->makePromo([
             'reward_type' => Promo::REWARD_FIXED,
             'reward_value' => 0,
-            'rules' => [],
+            'minimum_order_amount' => null,
         ]);
         $fixedVoucher = $this->makeVoucher($zeroFixedPromo, ['code' => 'ZEROAMOUNT']);
 
@@ -394,7 +392,7 @@ class PromoVoucherCheckoutTest extends TestCase
 
     public function test_promotion_minimum_order_accepts_subtotal_equal_to_the_threshold(): void
     {
-        $promo = $this->makePromo(['rules' => ['minimum_order' => '70000']]);
+        $promo = $this->makePromo(['minimum_order_amount' => 70000]);
         $voucher = $this->makeVoucher($promo, ['code' => 'EXACTMIN']);
 
         $order = $this->createOrder('EXACTMIN');
@@ -407,7 +405,7 @@ class PromoVoucherCheckoutTest extends TestCase
 
     public function test_checkout_rejects_inactive_and_not_yet_started_vouchers_without_consuming_quota(): void
     {
-        $promo = $this->makePromo(['rules' => []]);
+        $promo = $this->makePromo(['minimum_order_amount' => null]);
 
         $inactiveVoucher = $this->makeVoucher($promo, [
             'code' => 'INACTIVE',
@@ -463,7 +461,7 @@ class PromoVoucherCheckoutTest extends TestCase
         foreach ($cases as $case) {
             $promo = $this->makePromo(array_merge([
                 'name' => $case['name'],
-                'rules' => [],
+                'minimum_order_amount' => null,
             ], $case['attributes']));
 
             $vouchers[] = $this->makeVoucher($promo, [
@@ -487,7 +485,7 @@ class PromoVoucherCheckoutTest extends TestCase
 
     public function test_voucher_expiring_at_the_current_time_is_still_valid_only_before_the_boundary(): void
     {
-        $promo = $this->makePromo(['rules' => []]);
+        $promo = $this->makePromo(['minimum_order_amount' => null]);
         $voucher = $this->makeVoucher($promo, [
             'code' => 'BOUNDARY',
             'expires_at' => now()->subSecond(),

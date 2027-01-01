@@ -493,7 +493,7 @@ class OrderEditBeforeProductionTest extends TestCase
             'reward_type' => Promo::REWARD_PERCENT,
             'reward_value' => 10,
             'is_active' => true,
-            'rules' => ['minimum_order' => '50000'],
+            'minimum_order_amount' => 50000,
         ]);
         Voucher::query()->create([
             'tenant_id' => $this->tenant->id,
