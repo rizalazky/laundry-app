@@ -2,16 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Commissions\AwardOrderCommissions;
+use App\Actions\Orders\ChangeOrderItemsStatus;
 use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\CreateOrder as CreateOrderAction;
 use App\Enums\OrderStatus;
 use App\Models\Branch;
+use App\Models\CommissionLog;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\ProductionLog;
 use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -90,7 +94,7 @@ class EmployeeCommissionTest extends TestCase
             user: $owner,
         );
 
-        $commissions = \App\Models\CommissionLog::query()->where('order_id', $order->id)->get();
+        $commissions = CommissionLog::query()->where('order_id', $order->id)->get();
 
         $this->assertCount(3, $commissions);
         $this->assertSame('5000.00', number_format((float) $commissions->sum('amount'), 2, '.', ''));
@@ -99,7 +103,7 @@ class EmployeeCommissionTest extends TestCase
             $commissions->sortBy('production_log_id')->pluck('amount')->values()->all(),
         );
 
-        app(\App\Actions\Commissions\AwardOrderCommissions::class)->handle($order->fresh(), now());
+        app(AwardOrderCommissions::class)->handle($order->fresh(), now());
 
         $this->assertDatabaseCount('commission_logs', 3);
     }
@@ -133,6 +137,71 @@ class EmployeeCommissionTest extends TestCase
         );
 
         $this->assertDatabaseCount('commission_logs', 0);
+    }
+
+    public function test_commission_is_awarded_for_outlet_order_produced_in_workshop_context(): void
+    {
+        // Regression (UAT-050): in a real Filament request the panel
+        // registers its tenancy global scope on Order (branch_id = current
+        // branch). When a workshop operator advances an outlet order, that
+        // scope hides the order inside OrderItem's tenant scope, so the
+        // commission award saw no items and recorded nothing. Register an
+        // equivalent scope here, gated to this test's workshop code so it
+        // cannot leak into other tests in the same process.
+        Order::addGlobalScope('app_tenancy', function ($query): void {
+            $tenant = Filament::getTenant();
+
+            if ($tenant instanceof Branch && $tenant->code === 'WSH-50') {
+                $query->where('branch_id', $tenant->getKey());
+            }
+        });
+
+        $tenant = Tenant::factory()->create();
+        $outlet = Branch::factory()->for($tenant)->create(['code' => 'OUT-50', 'is_workshop' => false]);
+        $workshop = Branch::factory()->for($tenant)->create(['code' => 'WSH-50', 'is_workshop' => true]);
+        $outlet->syncWorkshops([$workshop->id]);
+        $customer = Customer::factory()->for($tenant)->create();
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $cashier->branches()->attach($outlet);
+        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $operator->branches()->attach($workshop);
+        $service = Service::factory()->for($tenant)->create([
+            'price' => 15000,
+            'commission_method' => 'fixed',
+            'commission_value' => 1000,
+        ]);
+
+        $this->actingAs($cashier);
+        $order = app(CreateOrderAction::class)->handle(
+            branch: $outlet,
+            user: $cashier,
+            customerId: $customer->id,
+            items: [['service_id' => $service->id, 'quantity' => 2]],
+        );
+        $this->assertSame($workshop->id, $order->workshop_id);
+
+        $this->actingAs($operator);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($workshop);
+
+        foreach ([OrderStatus::Washing, OrderStatus::Drying, OrderStatus::Ironing, OrderStatus::Packing, OrderStatus::Ready] as $stage) {
+            app(ChangeOrderItemsStatus::class)->handle(
+                order: Order::query()->withoutGlobalScopes()->findOrFail($order->id),
+                to: $stage,
+                user: $operator,
+                workerId: (int) $operator->getKey(),
+            );
+        }
+
+        $commissions = CommissionLog::query()->withoutGlobalScopes()
+            ->where('order_id', $order->id)
+            ->get();
+
+        $this->assertNotEmpty($commissions);
+        $this->assertSame('2000.00', number_format((float) $commissions->sum('amount'), 2, '.', ''));
+        $this->assertTrue($commissions->every(
+            fn (CommissionLog $log): bool => (int) $log->user_id === (int) $operator->getKey()
+        ));
     }
 
     /**
