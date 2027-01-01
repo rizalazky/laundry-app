@@ -7,6 +7,7 @@ use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\CreateOrder;
 use App\Actions\Orders\ManageOrderAdjustment;
 use App\Actions\Payroll\CreatePayroll;
+use App\Filament\App\Resources\Vouchers\Pages\CreateVoucher;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Models\Branch;
@@ -23,7 +24,9 @@ use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\Voucher;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class RefundReversalTest extends TestCase
@@ -209,19 +212,30 @@ public function test_commission_reversal_on_refund_defaults_to_on(): void
         );
     }
 
-    public function test_full_refund_restores_voucher_quota_once(): void
+    public function test_full_refund_does_not_restore_voucher_quota(): void
     {
         [$order, $voucher] = $this->createPaidOrderWithVoucher();
         $this->assertSame(1, $voucher->fresh()->used_count);
         $this->assertSame(0, $voucher->fresh()->remainingQuota());
 
         $this->refund($order, '9000');
-        $this->assertSame(1, $voucher->fresh()->used_count, 'Partial refund must not restore quota.');
+        $this->assertSame(1, $voucher->fresh()->used_count);
 
+        // Revised UAT-093 decision: voucher quota is NOT restored on a
+        // full refund; the consumed quota is the customer's risk.
         $this->refund($order, '9000');
-        $this->assertSame(0, $voucher->fresh()->used_count);
-        $this->assertSame(1, $voucher->fresh()->remainingQuota());
-        $this->assertNotNull($order->fresh()->voucher_restored_at);
+        $this->assertSame(1, $voucher->fresh()->used_count);
+        $this->assertSame(0, $voucher->fresh()->remainingQuota());
+    }
+
+    public function test_voucher_form_states_quota_is_not_restored_on_refund(): void
+    {
+        $this->actingAs($this->owner);
+        Filament::setCurrentPanel('owner');
+        Filament::setTenant($this->tenant);
+
+        Livewire::test(CreateVoucher::class)
+            ->assertSee('Kuota voucher tidak kembali bila order direfund');
     }
 
     public function test_points_earned_on_completion_are_withdrawn_on_full_refund(): void

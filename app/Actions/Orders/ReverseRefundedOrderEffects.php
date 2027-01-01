@@ -8,14 +8,15 @@ use App\Models\Order;
 use App\Models\Payroll;
 use App\Models\PointLog;
 use App\Models\Tenant;
-use App\Models\Voucher;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Reverse the side effects of an order once a realized refund returns all
  * customer money (UAT-093). Partial refunds keep the effects: the customer
- * still paid for part of the order. Every leg is idempotent, so calling this
+ * still paid for part of the order. Voucher quota is intentionally NOT
+ * restored (revised UAT-093 decision: consumed quota is the customer's
+ * risk). Every leg is idempotent, so calling this
  * again after another refund realization changes nothing twice.
  *
  * Runs inside the refund payout transaction with the order row locked.
@@ -37,7 +38,6 @@ class ReverseRefundedOrderEffects
             $this->cancelUnpaidCommissions($order);
         }
 
-        $this->restoreVoucherQuota($order);
         $this->withdrawEarnedPoints($order);
     }
 
@@ -88,25 +88,6 @@ class ReverseRefundedOrderEffects
                 ])->save();
             }
         }
-    }
-
-    private function restoreVoucherQuota(Order $order): void
-    {
-        if ($order->voucher_id === null || $order->voucher_restored_at !== null) {
-            return;
-        }
-
-        $voucher = Voucher::query()->withoutGlobalScopes()
-            ->where('tenant_id', $order->tenant_id)
-            ->whereKey($order->voucher_id)
-            ->lockForUpdate()
-            ->first();
-
-        if ($voucher !== null && (int) $voucher->used_count > 0) {
-            $voucher->decrement('used_count');
-        }
-
-        $order->forceFill(['voucher_restored_at' => now()])->save();
     }
 
     private function withdrawEarnedPoints(Order $order): void
