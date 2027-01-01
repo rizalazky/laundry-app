@@ -59,6 +59,32 @@ class GeneralSettingsTest extends TestCase
         $this->assertFalse($tenant->allowsPartialPayment());
     }
 
+    public function test_owner_can_toggle_transfer_payment_verification_requirement(): void
+    {
+        $tenant = $this->createTenant('settings-transfer-verification');
+        $owner = $this->createUser($tenant, 'tenant_owner');
+
+        $this->assertFalse($tenant->requiresTransferPaymentVerification());
+
+        Livewire::actingAs($owner)
+            ->test(GeneralSettings::class)
+            ->assertSet('data.requireTransferPaymentVerification', false)
+            ->set('data.requireTransferPaymentVerification', true)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertTrue($tenant->fresh()->requiresTransferPaymentVerification());
+
+        Livewire::actingAs($owner)
+            ->test(GeneralSettings::class)
+            ->assertSet('data.requireTransferPaymentVerification', true)
+            ->set('data.requireTransferPaymentVerification', false)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertFalse($tenant->fresh()->requiresTransferPaymentVerification());
+    }
+
 public function test_only_owner_can_change_commission_reversal_setting(): void
     {
         $tenant = $this->createTenant('settings-commission-reversal');
