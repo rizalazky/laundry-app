@@ -266,9 +266,7 @@ class PromoVoucherCheckoutTest extends TestCase
 
         $order = $this->createOrder('HEMAT10');
 
-        // Promo identity snapshots stay immutable at every stage; the
-        // discount amount itself is only editable before production
-        // through UpdateOrderItems (UAT-052).
+        // Promo identity snapshots stay immutable at every stage.
         try {
             $order->update(['promo_name_snapshot' => 'Altered']);
             $this->fail('Promo identity snapshots must stay immutable.');

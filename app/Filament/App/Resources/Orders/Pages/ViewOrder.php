@@ -12,7 +12,6 @@ use App\Actions\Orders\ManageOrderCancellationRequest;
 use App\Actions\Orders\ManageOrderPackages;
 use App\Actions\Orders\RecordPayment;
 use App\Actions\Orders\SubmitTransferPayment;
-use App\Actions\Orders\UpdateOrderItems;
 use App\Enums\CourierTaskType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
@@ -25,8 +24,6 @@ use App\Models\Order;
 use App\Models\OrderAdjustment;
 use App\Models\OrderCancellationRequest;
 use App\Models\OrderGatewayPaymentAttempt;
-use App\Models\OrderItemProgress;
-use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
 use App\Models\TransferPaymentSubmission;
@@ -66,7 +63,6 @@ class ViewOrder extends ViewRecord
             $this->printReceiptAction(),
             $this->whatsappReadyForPickupAction(),
             $this->recordPaymentAction(),
-            $this->editOrderItemsAction(),
             $this->reconcileGatewayPaymentAction(),
             $this->showQrisPaymentAction(),
             $this->completeHandoverAction(),
@@ -97,88 +93,6 @@ class ViewOrder extends ViewRecord
                 ->icon('heroicon-o-ellipsis-horizontal')
                 ->button(),
         ];
-    }
-
-    private function editOrderItemsAction(): Action
-    {
-        $canEdit = fn (Order $record): bool => in_array(Auth::user()?->role, ['tenant_owner', 'branch_manager', 'cashier'], true)
-            && Auth::user()?->hasPermissionTo('orders.update') === true
-            && $record->status === OrderStatus::Received
-            && ! OrderItemProgress::query()
-                ->withoutGlobalScopes()
-                ->where('order_id', $record->getKey())
-                ->where('status', '!=', OrderStatus::Received->value)
-                ->exists();
-
-        return Action::make('editOrderItems')
-            ->label('Ubah Layanan')
-            ->icon('heroicon-o-pencil-square')
-            ->color('warning')
-            ->authorize('editItems')
-            ->visible($canEdit)
-            ->modalHeading('Ubah Layanan Order')
-            ->modalDescription('Hanya sebelum produksi dimulai. Total dan sisa tagihan dihitung ulang; selisih pembayaran yang sudah masuk akan terlihat sebagai sisa atau kelebihan bayar.')
-            ->fillForm(fn (Order $record): array => [
-                'items' => $record->items()->orderBy('id')->get()
-                    ->map(fn ($item): array => [
-                        'item_id' => $item->getKey(),
-                        'service_id' => $item->service_id,
-                        'quantity' => (string) $item->quantity,
-                    ])->all(),
-            ])
-            ->schema(fn (Order $record): array => [
-                Repeater::make('items')
-                    ->label('Layanan')
-                    ->addable(false)
-                    ->deletable(false)
-                    ->reorderable(false)
-                    ->schema([
-                        Hidden::make('item_id'),
-                        Select::make('service_id')
-                            ->label('Layanan')
-                            ->options(fn (): array => Service::query()
-                                ->where('tenant_id', $record->tenant_id)
-                                ->where('is_active', true)
-                                ->orderBy('name')
-                                ->pluck('name', 'id')
-                                ->all())
-                            ->searchable()
-                            ->native(false)
-                            ->required(),
-                        TextInput::make('quantity')
-                            ->label('Berat / Jumlah')
-                            ->numeric()
-                            ->minValue(0.01)
-                            ->step(0.01)
-                            ->required(),
-                    ])
-                    ->columns(2),
-            ])
-            ->action(function (array $data, Order $record): void {
-                try {
-                    $edited = app(UpdateOrderItems::class)->handle(
-                        order: $record,
-                        user: Auth::user(),
-                        items: $data['items'] ?? [],
-                    );
-                } catch (DomainException $exception) {
-                    Notification::make()->danger()->title('Gagal')->body($exception->getMessage())->send();
-
-                    return;
-                }
-
-                $this->record->refresh();
-
-                $balance = BigDecimal::of($edited->balanceDue());
-                $body = 'Total baru Rp '.MoneyFormatter::format($edited->total).'. '
-                    .($balance->isGreaterThan(0)
-                        ? 'Sisa tagihan Rp '.MoneyFormatter::format((string) $balance).'.'
-                        : ($balance->isLessThan(0)
-                            ? 'Kelebihan bayar Rp '.MoneyFormatter::format((string) $balance->abs()).' — kembalikan ke pelanggan atau catat refund.'
-                            : 'Order lunas.'));
-
-                Notification::make()->success()->title('Layanan order diperbarui')->body($body)->send();
-            });
     }
 
     private function printReceiptAction(): Action
