@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Actions\Memberships\RegisterCustomerMembership;
+use App\Filament\App\Resources\CustomerMemberships\Pages\ListCustomerMemberships;
 use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\CustomerMembership;
@@ -12,11 +13,13 @@ use App\Models\RolePermission;
 use App\Models\Tenant;
 use App\Models\User;
 use DomainException;
+use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -368,6 +371,39 @@ class CustomerMembershipTest extends TestCase
             $tier->id,
             paymentConfirmed: true,
         );
+    }
+
+    public function test_owner_can_activate_membership_from_the_list_page_header_action(): void
+    {
+        $tenant = $this->createTenant('membership-list-action');
+        $owner = $this->createOwner($tenant);
+        $branch = $this->createBranch($tenant);
+        $customer = $tenant->customers()->create(['name' => 'Pelanggan Member']);
+        $tier = $this->createTier($tenant, 'Gold', 30);
+        $this->actingAs($owner);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($branch);
+
+        Livewire::test(ListCustomerMemberships::class)
+            ->mountTableAction('registerMembership')
+            ->assertHasNoTableActionErrors()
+            ->setTableActionData([
+                'customer_id' => $customer->id,
+                'member_tier_id' => $tier->id,
+                'started_at' => Carbon::parse('2026-11-23 09:00:00')->toDateTimeString(),
+                'payment_confirmed' => true,
+            ])
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+
+        $this->assertDatabaseHas('customer_memberships', [
+            'tenant_id' => $tenant->id,
+            'customer_id' => $customer->id,
+            'member_tier_id' => $tier->id,
+            'status' => CustomerMembership::STATUS_ACTIVE,
+            'activated_by' => $owner->id,
+            'activated_at_branch_id' => $branch->id,
+        ]);
     }
 
     private function createTenant(string $slug): Tenant
