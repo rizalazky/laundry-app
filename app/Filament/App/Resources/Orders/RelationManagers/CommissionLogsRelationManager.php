@@ -2,6 +2,7 @@
 
 namespace App\Filament\App\Resources\Orders\RelationManagers;
 
+use App\Models\CommissionLog;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -44,6 +45,14 @@ class CommissionLogsRelationManager extends RelationManager
                 TextColumn::make('amount')
                     ->label('Komisi')
                     ->money('IDR', locale: 'id', decimalPlaces: 2),
+
+                TextColumn::make('status')
+                    ->label('Status')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => $state === CommissionLog::STATUS_CANCELLED
+                        ? 'Dibatalkan (refund)'
+                        : 'Diperoleh')
+                    ->color(fn (?string $state): string => $state === CommissionLog::STATUS_CANCELLED ? 'danger' : 'success'),
 
                 TextColumn::make('earned_at')
                     ->label('Diperoleh')

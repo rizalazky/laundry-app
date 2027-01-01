@@ -11,6 +11,10 @@ class CommissionLog extends Model
 {
     use BelongsToTenant, HasFactory;
 
+    public const STATUS_EARNED = 'earned';
+
+    public const STATUS_CANCELLED = 'cancelled';
+
     protected $fillable = [
         'tenant_id',
         'user_id',
@@ -19,7 +23,10 @@ class CommissionLog extends Model
         'production_log_id',
         'service_id',
         'amount',
+        'status',
+        'payroll_id',
         'earned_at',
+        'cancelled_at',
     ];
 
     protected function casts(): array
@@ -27,6 +34,7 @@ class CommissionLog extends Model
         return [
             'amount' => 'decimal:2',
             'earned_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 
@@ -48,6 +56,11 @@ class CommissionLog extends Model
     public function productionLog(): BelongsTo
     {
         return $this->belongsTo(ProductionLog::class);
+    }
+
+    public function payroll(): BelongsTo
+    {
+        return $this->belongsTo(Payroll::class);
     }
 
     public function service(): BelongsTo

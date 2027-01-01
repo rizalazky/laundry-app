@@ -2,8 +2,8 @@
 
 namespace App\Filament\Owner\Resources\CommissionLogs;
 
-use App\Models\CommissionLog;
 use App\Filament\Owner\Resources\CommissionLogs\Pages\ListCommissionLogs;
+use App\Models\CommissionLog;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
@@ -16,12 +16,19 @@ use UnitEnum;
 class CommissionLogResource extends Resource
 {
     protected static ?string $model = CommissionLog::class;
+
     protected static bool $isScopedToTenant = false;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-receipt-percent';
+
     protected static string|UnitEnum|null $navigationGroup = 'Karyawan & SDM';
+
     protected static ?int $navigationSort = 35;
+
     protected static ?string $navigationLabel = 'Riwayat Komisi';
+
     protected static ?string $modelLabel = 'Riwayat Komisi';
+
     protected static ?string $pluralModelLabel = 'Riwayat Komisi';
 
     public static function canAccess(): bool
@@ -57,6 +64,11 @@ class CommissionLogResource extends Resource
                 TextColumn::make('order.branch.name')->label('Outlet')->sortable(),
                 TextColumn::make('service.name')->label('Layanan')->placeholder('—'),
                 TextColumn::make('amount')->label('Komisi')->money('IDR', locale: 'id', decimalPlaces: 2)->sortable(),
+                TextColumn::make('status')->label('Status')->badge()
+                    ->formatStateUsing(fn (?string $state): string => $state === CommissionLog::STATUS_CANCELLED
+                        ? 'Dibatalkan (refund)'
+                        : 'Diperoleh')
+                    ->color(fn (?string $state): string => $state === CommissionLog::STATUS_CANCELLED ? 'danger' : 'success'),
                 TextColumn::make('earned_at')->label('Diperoleh')->dateTime('d M Y H:i')->sortable(),
             ]);
     }

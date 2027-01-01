@@ -1,0 +1,180 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Actions\Orders\ChangeOrderStatus;
+use App\Actions\Orders\CreateOrder;
+use App\Actions\Orders\ManageOrderAdjustment;
+use App\Actions\Payroll\CreatePayroll;
+use App\Enums\OrderStatus;
+use App\Enums\PaymentMethod;
+use App\Models\Branch;
+use App\Models\CommissionLog;
+use App\Models\Customer;
+use App\Models\Order;
+use App\Models\OrderAdjustment;
+use App\Models\ProductionLog;
+use App\Models\Service;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class RefundReversalTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Tenant $tenant;
+
+    private Branch $branch;
+
+    private User $owner;
+
+    private User $cashier;
+
+    private User $worker;
+
+    private Customer $customer;
+
+    private Service $service;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->tenant = Tenant::factory()->create();
+        $this->branch = Branch::factory()->for($this->tenant)->create(['code' => 'MAIN']);
+        $this->owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
+        $this->cashier = User::factory()->for($this->tenant)->withRole('cashier')->create();
+        $this->cashier->branches()->attach($this->branch);
+        $this->worker = User::factory()->for($this->tenant)->withRole('operator')->create([
+            'monthly_base_salary' => '3000000.00',
+        ]);
+        $this->worker->branches()->attach($this->branch);
+        $this->customer = Customer::factory()->for($this->tenant)->create();
+        $this->service = Service::factory()->for($this->tenant)->create([
+            'price' => 10000,
+            'commission_method' => 'fixed',
+            'commission_value' => 1000,
+        ]);
+    }
+
+    public function test_full_refund_cancels_unpaid_commission_and_payroll_excludes_it(): void
+    {
+        $order = $this->createCompletedPaidOrder();
+        $commission = CommissionLog::query()->where('order_id', $order->id)->sole();
+        $this->assertSame('2000.00', $commission->amount);
+        $this->assertSame(CommissionLog::STATUS_EARNED, $commission->status);
+
+        $this->refund($order, '20000');
+
+        $commission->refresh();
+        // Audit trail stays: the original entry remains, marked cancelled.
+        $this->assertSame('2000.00', $commission->amount);
+        $this->assertSame(CommissionLog::STATUS_CANCELLED, $commission->status);
+        $this->assertNotNull($commission->cancelled_at);
+
+        $payroll = app(CreatePayroll::class)->handle(
+            $this->owner,
+            (int) $this->worker->getKey(),
+            now()->format('Y-m'),
+        );
+        $this->assertSame('0.00', $payroll->commission_total);
+        $this->assertSame('3000000.00', $payroll->net_salary);
+    }
+
+    public function test_partial_refund_does_not_cancel_commission_until_fully_refunded(): void
+    {
+        $order = $this->createCompletedPaidOrder();
+
+        $this->refund($order, '5000');
+        $this->assertSame(
+            CommissionLog::STATUS_EARNED,
+            CommissionLog::query()->where('order_id', $order->id)->sole()->status,
+        );
+
+        $this->refund($order, '15000');
+        $this->assertSame(
+            CommissionLog::STATUS_CANCELLED,
+            CommissionLog::query()->where('order_id', $order->id)->sole()->status,
+        );
+    }
+
+    public function test_full_refund_adjusts_draft_payroll_that_already_includes_the_commission(): void
+    {
+        $order = $this->createCompletedPaidOrder();
+
+        $payroll = app(CreatePayroll::class)->handle(
+            $this->owner,
+            (int) $this->worker->getKey(),
+            now()->format('Y-m'),
+        );
+        $this->assertSame('2000.00', $payroll->commission_total);
+        $this->assertSame('3002000.00', $payroll->net_salary);
+        $this->assertSame(
+            $payroll->id,
+            CommissionLog::query()->where('order_id', $order->id)->sole()->payroll_id,
+        );
+
+        $this->refund($order, '20000');
+
+        $payroll->refresh();
+        $this->assertSame('0.00', $payroll->commission_total);
+        $this->assertSame('3000000.00', $payroll->net_salary);
+        $this->assertSame(
+            CommissionLog::STATUS_CANCELLED,
+            CommissionLog::query()->where('order_id', $order->id)->sole()->status,
+        );
+    }
+
+    public function test_full_refund_does_not_cancel_commission_already_paid_through_payroll(): void
+    {
+        $order = $this->createCompletedPaidOrder();
+
+        $payroll = app(CreatePayroll::class)->handle(
+            $this->owner,
+            (int) $this->worker->getKey(),
+            now()->format('Y-m'),
+        );
+        $payroll->forceFill(['status' => 'paid', 'paid_at' => now()])->save();
+
+        $this->refund($order, '20000');
+
+        $this->assertSame(
+            CommissionLog::STATUS_EARNED,
+            CommissionLog::query()->where('order_id', $order->id)->sole()->status,
+        );
+        $this->assertSame('2000.00', $payroll->fresh()->commission_total);
+    }
+
+    private function createCompletedPaidOrder(): Order
+    {
+        $order = app(CreateOrder::class)->handle(
+            branch: $this->branch,
+            user: $this->cashier,
+            customerId: $this->customer->id,
+            items: [['service_id' => $this->service->id, 'quantity' => 2]],
+            initialPayment: ['amount' => 20000, 'method' => PaymentMethod::Cash],
+        );
+
+        ProductionLog::factory()->forOrder($order)->forWorker($this->worker)->create([
+            'stage' => 'washer',
+            'finished_at' => now(),
+        ]);
+
+        app(ChangeOrderStatus::class)->handle($order->fresh(), OrderStatus::Ready, $this->cashier);
+        app(ChangeOrderStatus::class)->handle($order->fresh(), OrderStatus::Completed, $this->cashier);
+
+        return $order->fresh();
+    }
+
+    private function refund(Order $order, string $amount): void
+    {
+        $action = app(ManageOrderAdjustment::class);
+        $adjustment = $action->request(
+            $order->fresh(), OrderAdjustment::TYPE_REFUND, $amount, 'Refund penuh UAT-093', $this->cashier,
+        );
+        $approved = $action->approve($adjustment, $amount, $this->owner);
+        $action->markPaid($approved, $this->owner, PaymentMethod::Cash);
+    }
+}
