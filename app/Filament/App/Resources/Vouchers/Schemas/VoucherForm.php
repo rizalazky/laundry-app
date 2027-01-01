@@ -30,7 +30,7 @@ class VoucherForm
                     ->orderBy('name')->pluck('name', 'id')->all())
                     ->searchable()->preload()->placeholder('Tanpa promo'),
                 TextInput::make('quota')->label('Kuota Penggunaan')->numeric()->integer()->minValue(1)
-                    ->helperText('Kosongkan jika kuota tidak dibatasi.'),
+                    ->helperText('Kosongkan jika kuota tidak dibatasi. Kuota voucher tidak kembali bila order direfund, termasuk refund penuh.'),
                 DateTimePicker::make('starts_at')->label('Mulai Berlaku')->seconds(false),
                 DateTimePicker::make('expires_at')->label('Akhir Berlaku')->seconds(false)->afterOrEqual('starts_at')
                     ->validationMessages(['after_or_equal' => 'Akhir Berlaku tidak boleh sebelum Mulai Berlaku.']),

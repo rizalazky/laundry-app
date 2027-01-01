@@ -27,6 +27,7 @@ class Tenant extends Model implements HasName, HasCurrentTenantLabel
         'default_estimation_hours' => 24,
         'allow_partial_payment' => true,
         'require_transfer_payment_verification' => false,
+        'reverse_commission_on_refund' => true,
     ];
 
     protected $fillable = [
@@ -123,6 +124,16 @@ class Tenant extends Model implements HasName, HasCurrentTenantLabel
     public function requiresTransferPaymentVerification(): bool
     {
         return (bool) $this->getGeneralSetting('require_transfer_payment_verification', false);
+    }
+
+    /**
+     * Whether a full refund cancels unpaid commission (UAT-093). Defaults
+     * to true so refunded sales do not pay commission unless the owner
+     * explicitly opts to keep paying it.
+     */
+    public function reversesCommissionOnRefund(): bool
+    {
+        return (bool) $this->getGeneralSetting('reverse_commission_on_refund', true);
     }
 
     public function branches(): HasMany

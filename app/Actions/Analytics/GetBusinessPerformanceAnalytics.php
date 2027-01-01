@@ -215,6 +215,7 @@ class GetBusinessPerformanceAnalytics
             ->where('commission_logs.tenant_id', $tenantId)
             ->where('orders.tenant_id', $tenantId)
             ->where('users.tenant_id', $tenantId)
+            ->where('commission_logs.status', 'earned')
             ->whereBetween('commission_logs.earned_at', [$from, $to])
             ->when($branchId !== null, fn ($query) => $query->where('orders.branch_id', $branchId))
             ->select('users.id as user_id', 'users.name as employee_name')

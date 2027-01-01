@@ -43,6 +43,7 @@ class ExpireLoyaltyPoints extends Command
 
                         DB::table('loyalty_point_lots')->where('id', $lockedLot->id)->update([
                             'points_remaining' => 0,
+                            'points_expired' => $points,
                             'expired_at' => now(),
                             'updated_at' => now(),
                         ]);

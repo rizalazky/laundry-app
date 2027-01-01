@@ -52,6 +52,11 @@ class Payroll extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function commissionLogs(): HasMany
+    {
+        return $this->hasMany(CommissionLog::class);
+    }
+
     public function loanRepayments(): HasMany
     {
         return $this->hasMany(EmployeeLoanRepayment::class);

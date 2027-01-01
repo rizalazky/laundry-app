@@ -45,13 +45,22 @@ class CreatePayroll
             $baseSalary = $this->toCents($employee->monthly_base_salary ?? '0');
             $periodEnd = $periodStart->endOfMonth();
 
-            $commission = CommissionLog::query()
+            // Only earned commission is payable: entries cancelled by a full
+            // refund (UAT-093) stay in the audit trail but never reach
+            // payroll. Claiming the entries with payroll_id lets a later
+            // refund tell draft payroll apart from already-paid commission.
+            $commissionLogs = CommissionLog::query()
                 ->where('tenant_id', $actor->tenant_id)
                 ->where('user_id', $employee->getKey())
+                ->where('status', CommissionLog::STATUS_EARNED)
                 ->whereBetween('earned_at', [$periodStart, $periodEnd])
-                ->sum('amount');
+                ->lockForUpdate()
+                ->get(['id', 'amount']);
 
-            $commissionCents = $this->toCents((string) $commission);
+            $commissionCents = 0;
+            foreach ($commissionLogs as $commissionLog) {
+                $commissionCents += $this->toCents((string) $commissionLog->amount);
+            }
             $deductionCents = $this->toCents($loanDeduction);
 
             if ($deductionCents < 0) {
@@ -80,7 +89,7 @@ class CreatePayroll
                 throw new DomainException('Gaji bersih tidak boleh bernilai negatif.');
             }
 
-            return Payroll::query()->create([
+            $payroll = Payroll::query()->create([
                 'tenant_id' => $actor->tenant_id,
                 'user_id' => $employee->getKey(),
                 'created_by' => $actor->getKey(),
@@ -91,6 +100,12 @@ class CreatePayroll
                 'net_salary' => $this->fromCents($netSalaryCents),
                 'status' => 'draft',
             ]);
+
+            CommissionLog::query()
+                ->whereIn('id', $commissionLogs->pluck('id'))
+                ->update(['payroll_id' => $payroll->getKey()]);
+
+            return $payroll;
         });
     }
 

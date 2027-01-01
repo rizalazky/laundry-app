@@ -87,6 +87,7 @@ class GeneralSettings extends Page implements HasSchemas
             'invoicePrefix' => $settings['invoice_prefix'] ?? '',
             'defaultEstimationHours' => (int) $settings['default_estimation_hours'],
             'allowPartialPayment' => (bool) $settings['allow_partial_payment'],
+            'reverseCommissionOnRefund' => (bool) ($settings['reverse_commission_on_refund'] ?? true),
         ]);
     }
 
@@ -145,6 +146,13 @@ class GeneralSettings extends Page implements HasSchemas
                             ->helperText('Jika dinonaktifkan, order harus dibayar lunas dalam satu pembayaran.')
                             ->required(),
                     ]),
+                Section::make('Komisi & Refund')
+                    ->schema([
+                        Toggle::make('reverseCommissionOnRefund')
+                            ->label('Balik komisi saat refund penuh')
+                            ->helperText('Aktif (default): komisi yang belum dibayar dibatalkan bila order direfund penuh, termasuk yang sudah masuk draft payroll. Nonaktifkan bila komisi tetap ingin dibayarkan meski order direfund. Komisi yang sudah dibayar lewat payroll tidak pernah ditarik kembali.')
+                            ->required(),
+                    ]),
             ])
             ->statePath('data');
     }
@@ -174,6 +182,7 @@ class GeneralSettings extends Page implements HasSchemas
                 : null,
             'default_estimation_hours' => (int) $validated['defaultEstimationHours'],
             'allow_partial_payment' => (bool) $validated['allowPartialPayment'],
+            'reverse_commission_on_refund' => (bool) $validated['reverseCommissionOnRefund'],
         ]);
 
         Notification::make()

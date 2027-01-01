@@ -7,6 +7,7 @@ use App\Models\CustomerMembership;
 use App\Models\LoyaltyPointRule;
 use App\Models\Order;
 use App\Models\PointLog;
+use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
 
 class AwardOrderPoints
@@ -19,6 +20,13 @@ class AwardOrderPoints
 
             if ($lockedOrder === null || $lockedOrder->status->value !== 'completed'
                 || $lockedOrder->payment_status->value !== 'paid' || $lockedOrder->customer_id === null) {
+                return null;
+            }
+
+            // Payment status stays "paid" after a refund (sales return), so
+            // check the money actually held: a fully refunded order earns
+            // no points even when it completes after the refund (UAT-093).
+            if (BigDecimal::of($lockedOrder->netPaidAmount())->isLessThanOrEqualTo(0)) {
                 return null;
             }
 

@@ -195,6 +195,12 @@ class ManageOrderAdjustment
                     idempotencyKey: 'order-adjustment-'.$locked->getKey(),
                 );
                 $locked->payment_id = $payment->getKey();
+
+                // A realized refund that returns all customer money reverses
+                // the order's side effects (unpaid commission unless the
+                // tenant disabled reversal, and loyalty points; voucher
+                // quota is not restored) in the same transaction (UAT-093).
+                app(ReverseRefundedOrderEffects::class)->handle($order);
             } else {
                 if ($expenseAccountId === null) {
                     throw new DomainException('Pilih akun beban untuk pencatatan kompensasi.');

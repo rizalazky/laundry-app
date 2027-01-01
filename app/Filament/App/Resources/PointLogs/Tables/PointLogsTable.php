@@ -29,6 +29,7 @@ class PointLogsTable
                     PointLog::TYPE_EARN => 'Poin Masuk',
                     PointLog::TYPE_REDEEM => 'Penukaran',
                     PointLog::TYPE_EXPIRED => 'Kedaluwarsa',
+                    PointLog::TYPE_REVERSAL => 'Penarikan Refund',
                     default => $state,
                 }),
             TextColumn::make('points')->label('Poin')->numeric(),
@@ -38,6 +39,7 @@ class PointLogsTable
                 PointLog::TYPE_EARN => 'Poin Masuk',
                 PointLog::TYPE_REDEEM => 'Penukaran',
                 PointLog::TYPE_EXPIRED => 'Kedaluwarsa',
+                PointLog::TYPE_REVERSAL => 'Penarikan Refund',
             ]),
         ])->headerActions([
             Action::make('awardPoints')
