@@ -92,7 +92,16 @@ class ReverseRefundedOrderEffects
         }
     }
 
-    private function returnRedeemedPoints(Order $order): void
+    /**
+     * Return points redeemed on an order (and the reward stock) when the
+     * order will not be fulfilled: a full refund, or a cancellation. A
+     * cancelled pay-later or Rp0-total order never reaches the refund path
+     * (handle() early-returns when nothing was paid), so ChangeOrderStatus
+     * calls this directly inside its transaction with the order locked.
+     * Idempotent across both contexts: whichever runs first wins, the
+     * other is a no-op.
+     */
+    public function returnRedeemedPoints(Order $order, string $context = 'refund'): void
     {
         $redeemedPoints = (int) ($order->points_redeemed ?? 0);
 
@@ -100,13 +109,16 @@ class ReverseRefundedOrderEffects
             return;
         }
 
-        $description = 'Pengembalian poin redeem refund order '.$order->invoice_no;
+        $description = 'Pengembalian poin redeem '.$context.' order '.$order->invoice_no;
 
         $alreadyReturned = PointLog::query()->withoutGlobalScopes()
             ->where('tenant_id', $order->tenant_id)
             ->where('transaction_id', $order->getKey())
             ->where('type', PointLog::TYPE_REVERSAL)
-            ->where('description', $description)
+            ->whereIn('description', [
+                'Pengembalian poin redeem refund order '.$order->invoice_no,
+                'Pengembalian poin redeem pembatalan order '.$order->invoice_no,
+            ])
             ->exists();
 
         if ($alreadyReturned) {
