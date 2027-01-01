@@ -95,6 +95,25 @@ class CourierTask extends Model
             ->toScale(2);
     }
 
+    public function codDifferenceLabel(): ?string
+    {
+        $difference = $this->codDifference();
+
+        if ($difference === null) {
+            return null;
+        }
+
+        $amount = BigDecimal::of($difference);
+
+        if ($amount->isZero()) {
+            return 'Sesuai';
+        }
+
+        $formatted = 'Rp'.number_format(abs((float) $difference), 2, ',', '.');
+
+        return $amount->isLessThan(0) ? "Kurang {$formatted}" : "Lebih {$formatted}";
+    }
+
     /**
      * Cash the courier is expected to deposit: what was collected, capped at
      * the balance due because any excess is change returned to the customer.
