@@ -17,7 +17,7 @@ class Promo extends Model
 
     protected $fillable = [
         'tenant_id', 'name', 'category', 'reward_type', 'reward_value',
-        'start_at', 'end_at', 'is_active', 'rules',
+        'start_at', 'end_at', 'is_active', 'auto_apply', 'rules',
     ];
 
     protected function casts(): array
@@ -27,6 +27,7 @@ class Promo extends Model
             'start_at' => 'datetime',
             'end_at' => 'datetime',
             'is_active' => 'boolean',
+            'auto_apply' => 'boolean',
             'rules' => 'array',
         ];
     }

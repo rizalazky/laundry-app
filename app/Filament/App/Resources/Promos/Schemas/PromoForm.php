@@ -50,6 +50,8 @@ class PromoForm
                 DateTimePicker::make('end_at')->label('Akhir Promo')->seconds(false)->afterOrEqual('start_at')
                     ->validationMessages(['after_or_equal' => 'Akhir Promo tidak boleh sebelum Mulai Promo.']),
                 Toggle::make('is_active')->label('Promo Aktif')->default(true)->inline(false),
+                Toggle::make('auto_apply')->label('Terapkan otomatis di POS')->default(false)->inline(false)
+                    ->helperText('Promo otomatis langsung terpasang di POS tanpa kode voucher. Jika beberapa promo otomatis memenuhi syarat, hanya diskon terbesar yang diterapkan. Kode voucher yang dimasukkan kasir menggantikan promo otomatis.'),
             ]),
             Section::make('Ketentuan')->schema([
                 KeyValue::make('rules')->label('Ketentuan Promo')
