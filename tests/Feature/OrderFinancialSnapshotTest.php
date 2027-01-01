@@ -39,9 +39,7 @@ class OrderFinancialSnapshotTest extends TestCase
 
         $item = $order->items()->sole();
 
-        // Invoice numbers and deletes stay guarded at every stage, even
-        // before production (UAT-052 only opens pre-production edits,
-        // which go through UpdateOrderItems with journal + audit log).
+        // Invoice numbers and deletes stay guarded at every stage.
         $attempts = [
             fn () => DB::table('orders')->where('id', $order->getKey())->update(['invoice_no' => 'ALTERED']),
             fn () => DB::table('order_items')->where('id', $item->getKey())->delete(),
