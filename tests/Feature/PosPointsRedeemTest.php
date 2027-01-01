@@ -13,10 +13,15 @@ use App\Models\PointReward;
 use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
-use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
+/**
+ * Direct POS point redemption was replaced by the Tukar Poin menu
+ * (Serasi decision 2027-01-02, see PointRedemptionMenuTest). Orders
+ * created before that change still carry point snapshots, and their
+ * refund must keep returning the redeemed points and reward stock.
+ */
 class PosPointsRedeemTest extends TestCase
 {
     use RefreshDatabase;
@@ -40,66 +45,62 @@ class PosPointsRedeemTest extends TestCase
         $this->service = Service::factory()->for($this->tenant)->create(['price' => 20000]);
     }
 
-    private function reward(array $attributes = []): PointReward
+    public function test_new_orders_no_longer_redeem_points_directly(): void
     {
-        return PointReward::query()->create(array_merge([
+        $customer = Customer::factory()->for($this->tenant)->create(['loyalty_points' => 100]);
+        PointReward::query()->create([
             'tenant_id' => $this->tenant->id,
-            'reward_name' => 'Diskon Poin Rp5.000',
+            'reward_name' => 'Voucher Diskon Rp5.000',
             'points_required' => 50,
             'discount_amount' => 5000,
             'stock' => null,
             'is_active' => true,
-        ], $attributes));
-    }
-
-    public function test_cashier_redeems_points_as_pos_discount_with_exact_balance(): void
-    {
-        $customer = Customer::factory()->for($this->tenant)->create(['loyalty_points' => 50]);
-        $reward = $this->reward(['stock' => 3]);
+        ]);
 
         $order = app(CreateOrderAction::class)->handle(
             branch: $this->branch,
             user: $this->cashier,
             customerId: $customer->id,
             items: [['service_id' => $this->service->id, 'quantity' => 1]],
-            pointRewardId: $reward->id,
         );
 
-        $this->assertSame('20000.00', $order->subtotal);
-        $this->assertSame('5000.00', $order->point_discount);
-        $this->assertSame('5000.00', $order->discount);
-        $this->assertSame('15000.00', $order->total);
-        $this->assertSame($reward->id, $order->point_reward_id);
-        $this->assertSame('Diskon Poin Rp5.000', $order->point_reward_name_snapshot);
-        $this->assertSame(50, $order->points_redeemed);
-        $this->assertSame(0, (int) $customer->fresh()->loyalty_points);
-        $this->assertSame('2.00', $reward->fresh()->stock);
-        $this->assertDatabaseHas('point_logs', [
-            'tenant_id' => $this->tenant->id,
-            'customer_id' => $customer->id,
-            'transaction_id' => $order->id,
-            'type' => PointLog::TYPE_REDEEM,
-            'points' => 50,
-        ]);
+        $this->assertSame('20000.00', $order->total);
+        $this->assertNull($order->point_reward_id);
+        $this->assertSame(0, (int) $order->points_redeemed);
+        $this->assertSame('0.00', $order->point_discount);
+        $this->assertSame(100, (int) $customer->fresh()->loyalty_points);
+        $this->assertDatabaseCount('point_logs', 0);
     }
 
-    public function test_full_refund_returns_redeemed_points_and_reward_stock(): void
+    public function test_full_refund_returns_redeemed_points_and_reward_stock_for_legacy_order(): void
     {
         $owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
-        $customer = Customer::factory()->for($this->tenant)->create(['loyalty_points' => 50]);
-        $reward = $this->reward(['stock' => 1]);
+        $customer = Customer::factory()->for($this->tenant)->create(['loyalty_points' => 0]);
+        $reward = PointReward::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'reward_name' => 'Diskon Poin Rp5.000',
+            'points_required' => 50,
+            'discount_amount' => 5000,
+            'stock' => 0,
+            'is_active' => true,
+        ]);
 
+        // Legacy order shape from direct POS redemption: discount already
+        // applied, points already debited, snapshots recorded.
         $order = app(CreateOrderAction::class)->handle(
             branch: $this->branch,
             user: $this->cashier,
             customerId: $customer->id,
             items: [['service_id' => $this->service->id, 'quantity' => 1]],
-            pointRewardId: $reward->id,
+            discount: 5000,
             initialPayment: ['amount' => 15000, 'method' => PaymentMethod::Cash],
         );
-
-        $this->assertSame(0, (int) $customer->fresh()->loyalty_points);
-        $this->assertSame('0.00', $reward->fresh()->stock);
+        $order->forceFill([
+            'point_reward_id' => $reward->id,
+            'point_reward_name_snapshot' => $reward->reward_name,
+            'points_redeemed' => 50,
+            'point_discount' => '5000.00',
+        ])->save();
 
         $action = app(ManageOrderAdjustment::class);
         $adjustment = $action->request($order->fresh(), OrderAdjustment::TYPE_REFUND, '15000', 'Refund penuh UAT-025', $this->cashier);
@@ -114,105 +115,5 @@ class PosPointsRedeemTest extends TestCase
             'type' => PointLog::TYPE_REVERSAL,
             'points' => 50,
         ]);
-    }
-
-    public function test_redeem_above_balance_is_rejected_without_mutation(): void
-    {
-        $customer = Customer::factory()->for($this->tenant)->create(['loyalty_points' => 49]);
-        $reward = $this->reward();
-
-        try {
-            app(CreateOrderAction::class)->handle(
-                branch: $this->branch,
-                user: $this->cashier,
-                customerId: $customer->id,
-                items: [['service_id' => $this->service->id, 'quantity' => 1]],
-                pointRewardId: $reward->id,
-            );
-            $this->fail('Expected insufficient points rejection.');
-        } catch (DomainException $exception) {
-            $this->assertStringContainsString('Poin pelanggan tidak mencukupi', $exception->getMessage());
-        }
-
-        $this->assertSame(49, (int) $customer->fresh()->loyalty_points);
-        $this->assertDatabaseCount('orders', 0);
-        $this->assertDatabaseCount('point_logs', 0);
-    }
-
-    public function test_reward_without_discount_value_cannot_be_redeemed_in_pos(): void
-    {
-        $customer = Customer::factory()->for($this->tenant)->create(['loyalty_points' => 100]);
-        $reward = $this->reward(['discount_amount' => 0]);
-
-        $this->expectException(DomainException::class);
-
-        try {
-            app(CreateOrderAction::class)->handle(
-                branch: $this->branch,
-                user: $this->cashier,
-                customerId: $customer->id,
-                items: [['service_id' => $this->service->id, 'quantity' => 1]],
-                pointRewardId: $reward->id,
-            );
-        } finally {
-            $this->assertSame(100, (int) $customer->fresh()->loyalty_points);
-            $this->assertDatabaseCount('orders', 0);
-        }
-    }
-
-    public function test_point_discount_cannot_exceed_subtotal(): void
-    {
-        $customer = Customer::factory()->for($this->tenant)->create(['loyalty_points' => 100]);
-        $reward = $this->reward(['discount_amount' => 25000]);
-
-        try {
-            app(CreateOrderAction::class)->handle(
-                branch: $this->branch,
-                user: $this->cashier,
-                customerId: $customer->id,
-                items: [['service_id' => $this->service->id, 'quantity' => 1]],
-                pointRewardId: $reward->id,
-            );
-            $this->fail('Expected discount-over-subtotal rejection.');
-        } catch (DomainException $exception) {
-            $this->assertStringContainsString('Total diskon tidak boleh melebihi subtotal', $exception->getMessage());
-        }
-
-        $this->assertSame(100, (int) $customer->fresh()->loyalty_points);
-        $this->assertDatabaseCount('orders', 0);
-        $this->assertDatabaseCount('point_logs', 0);
-    }
-
-    public function test_inactive_or_cross_tenant_reward_is_rejected(): void
-    {
-        $customer = Customer::factory()->for($this->tenant)->create(['loyalty_points' => 100]);
-        $inactive = $this->reward(['is_active' => false]);
-
-        $otherTenant = Tenant::factory()->create();
-        $foreign = PointReward::query()->create([
-            'tenant_id' => $otherTenant->id,
-            'reward_name' => 'Diskon Asing',
-            'points_required' => 10,
-            'discount_amount' => 1000,
-            'is_active' => true,
-        ]);
-
-        foreach ([$inactive, $foreign] as $reward) {
-            try {
-                app(CreateOrderAction::class)->handle(
-                    branch: $this->branch,
-                    user: $this->cashier,
-                    customerId: $customer->id,
-                    items: [['service_id' => $this->service->id, 'quantity' => 1]],
-                    pointRewardId: $reward->id,
-                );
-                $this->fail('Expected unavailable reward rejection.');
-            } catch (DomainException $exception) {
-                $this->assertStringContainsString('Hadiah poin tidak tersedia', $exception->getMessage());
-            }
-        }
-
-        $this->assertSame(100, (int) $customer->fresh()->loyalty_points);
-        $this->assertDatabaseCount('orders', 0);
     }
 }
