@@ -46,6 +46,10 @@
                 <p class="mx-auto mt-3 max-w-2xl text-sm leading-6 text-gray-500 dark:text-gray-400">Sesuaikan paket dengan kebutuhan outlet dan tim Anda. Anda dapat mengubah paket kapan saja.</p>
             </div>
 
+            @php
+                $yearlySavingsLabel = \App\Models\Plan::yearlySavingsLabel($plans);
+            @endphp
+
             <div class="mb-8 flex flex-col items-center gap-3">
                 <p class="text-sm font-medium text-gray-600 dark:text-gray-300">Pilih periode pembayaran</p>
                 <div class="inline-flex rounded-full bg-gray-100 p-1.5 shadow-inner dark:bg-gray-800" role="group" aria-label="Periode berlangganan">
@@ -60,7 +64,7 @@
                         wire:click="$set('billingInterval', 'yearly')"
                         aria-pressed="{{ $billingInterval === 'yearly' ? 'true' : 'false' }}"
                         class="flex items-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold transition {{ $billingInterval === 'yearly' ? 'bg-white text-gray-950 shadow-sm dark:bg-gray-700 dark:text-white' : 'text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white' }}"
-                    >Tahunan <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">Lebih hemat</span></button>
+                    >Tahunan @if ($yearlySavingsLabel) <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">{{ $yearlySavingsLabel }}</span> @endif</button>
                 </div>
             </div>
 

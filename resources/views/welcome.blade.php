@@ -227,6 +227,7 @@
                     $plans = $plans ?? collect();
 
                     $hasYearlyPricing = $plans->contains(fn ($plan) => $plan->yearly_price !== null);
+                    $yearlySavingsLabel = \App\Models\Plan::yearlySavingsLabel($plans);
                 @endphp
 
                 @if ($hasYearlyPricing)
@@ -234,7 +235,7 @@
                         <p class="text-sm font-medium text-slate-600">Pilih periode pembayaran</p>
                         <div class="inline-flex rounded-full bg-slate-100 p-1.5 shadow-inner" role="group" aria-label="Periode berlangganan">
                             <button type="button" data-billing-toggle="monthly" aria-pressed="true" class="rounded-full bg-white px-6 py-2.5 text-sm font-semibold text-slate-950 shadow-sm transition">Bulanan</button>
-                            <button type="button" data-billing-toggle="yearly" aria-pressed="false" class="flex items-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold text-slate-500 transition hover:text-slate-900">Tahunan <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">Lebih hemat</span></button>
+                            <button type="button" data-billing-toggle="yearly" aria-pressed="false" class="flex items-center gap-2 rounded-full px-6 py-2.5 text-sm font-semibold text-slate-500 transition hover:text-slate-900">Tahunan @if ($yearlySavingsLabel) <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">{{ $yearlySavingsLabel }}</span> @endif</button>
                         </div>
                     </div>
                 @endif
