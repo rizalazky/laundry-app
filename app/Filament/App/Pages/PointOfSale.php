@@ -519,6 +519,7 @@ class PointOfSale extends Page implements HasForms
     public function clearCustomer(): void
     {
         $this->customerId = null;
+        $this->pointRewardId = null;
         $this->customerForm['customerId'] = null;
         $this->checkoutStep = 'customer';
     }

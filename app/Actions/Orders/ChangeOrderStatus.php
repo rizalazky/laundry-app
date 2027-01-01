@@ -186,6 +186,10 @@ class ChangeOrderStatus
                 app(ReverseOrderRevenue::class)->handle(
                     order: $locked, cancelledAt: $transitionedAt, createdBy: (int) $actor->getKey(),
                 );
+                // Redeemed points/stock come back on cancellation too, not
+                // only on full refund: a pay-later or Rp0-total order has
+                // no payment to refund, so the refund path never runs.
+                app(ReverseRefundedOrderEffects::class)->returnRedeemedPoints($locked, 'pembatalan');
             }
 
             if ($to === OrderStatus::Completed && $locked->payment_status === PaymentStatus::Paid) {
