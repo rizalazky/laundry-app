@@ -2,12 +2,19 @@
 
 namespace App\Actions\CourierTasks;
 
+use App\Enums\CodDepositStatus;
 use App\Enums\CourierTaskStatus;
+use App\Enums\CourierTaskType;
 use App\Models\CourierTask;
+use App\Models\Order;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\ActivityLogger;
 use App\Services\EntitlementService;
 use App\Services\OrderItemPhotoProcessor;
+use Brick\Math\BigDecimal;
+use Brick\Math\Exception\NumberFormatException;
+use Brick\Math\Exception\RoundingNecessaryException;
 use DomainException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -17,7 +24,7 @@ use Illuminate\Support\Str;
 
 class UpdateCourierTaskStatus
 {
-    public function handle(CourierTask $task, CourierTaskStatus $to, User $user, ?string $recipientName = null, ?UploadedFile $proofPhoto = null): CourierTask
+    public function handle(CourierTask $task, CourierTaskStatus $to, User $user, ?string $recipientName = null, ?UploadedFile $proofPhoto = null, string|int|float|null $codAmount = null): CourierTask
     {
         if (Auth::hasUser() && (int) Auth::id() !== (int) $user->getKey()) {
             throw new DomainException('Anda tidak memiliki akses ke tugas kurir ini.');
@@ -37,7 +44,7 @@ class UpdateCourierTaskStatus
 
         app(EntitlementService::class)->assertCanWrite($tenant);
 
-        return DB::transaction(function () use ($task, $to, $actor, $recipientName, $proofPhoto): CourierTask {
+        return DB::transaction(function () use ($task, $to, $actor, $recipientName, $proofPhoto, $codAmount): CourierTask {
             $locked = CourierTask::query()->withoutGlobalScope('tenant')
                 ->where('tenant_id', $actor->tenant_id)
                 ->whereKey($task->getKey())
@@ -120,6 +127,12 @@ class UpdateCourierTaskStatus
                     : 'Nama pemberi wajib diisi saat menyelesaikan tugas pickup.');
             }
 
+            $codFields = [];
+
+            if ($to === CourierTaskStatus::Completed) {
+                $codFields = $this->resolveCodCollection($locked, $codAmount);
+            }
+
             $proofPhotoPath = $locked->proof_photo_path;
             $proofThumbnailPath = $locked->proof_thumbnail_path;
             $storedPaths = [];
@@ -153,6 +166,7 @@ class UpdateCourierTaskStatus
 
             $now = now();
             $locked->forceFill([
+                ...$codFields,
                 'status' => $to,
                 'started_at' => $to === CourierTaskStatus::InProgress ? $now : $locked->started_at,
                 'completed_at' => $to === CourierTaskStatus::Completed ? $now : null,
@@ -161,7 +175,86 @@ class UpdateCourierTaskStatus
                 'proof_thumbnail_path' => $proofThumbnailPath,
             ])->save();
 
+            if (($codFields['cod_amount'] ?? null) !== null
+                && BigDecimal::of($codFields['cod_balance_due'])->isGreaterThan(0)) {
+                app(ActivityLogger::class)->recordForAuthorizedActor($actor, 'courier_task.cod_collected', $locked, [
+                    'order_id' => $locked->order_id,
+                    'courier_id' => $locked->courier_id,
+                    'cod_amount' => $codFields['cod_amount'],
+                    'cod_balance_due' => $codFields['cod_balance_due'],
+                    'cod_difference' => $locked->codDifference(),
+                    'cod_deposit_status' => $codFields['cod_deposit_status']->value,
+                ]);
+            }
+
             return $locked->refresh();
         });
+    }
+
+    /**
+     * COD collection on delivery completion (UAT-055). The balance due is
+     * snapshotted under an order row lock so the short/over difference stays
+     * auditable even if the order is paid through another channel later.
+     * Pickup tasks never collect COD.
+     *
+     * @return array{cod_amount: ?string, cod_balance_due: ?string, cod_deposit_status: CodDepositStatus}
+     */
+    private function resolveCodCollection(CourierTask $locked, string|int|float|null $codAmount): array
+    {
+        $collected = null;
+
+        if ($codAmount !== null && $codAmount !== '') {
+            try {
+                $collected = BigDecimal::of((string) $codAmount)->toScale(2);
+            } catch (RoundingNecessaryException|NumberFormatException) {
+                throw new DomainException('Nominal COD tidak valid. Gunakan angka dengan maksimal 2 desimal.');
+            }
+
+            if ($collected->isLessThan(0)) {
+                throw new DomainException('Nominal COD diterima tidak boleh negatif.');
+            }
+        }
+
+        if ($locked->task_type !== CourierTaskType::Delivery) {
+            if ($collected !== null && $collected->isGreaterThan(0)) {
+                throw new DomainException('COD hanya dapat dicatat pada tugas delivery, bukan pickup.');
+            }
+
+            return [
+                'cod_amount' => null,
+                'cod_balance_due' => null,
+                'cod_deposit_status' => CodDepositStatus::NotRequired,
+            ];
+        }
+
+        $order = Order::query()->withoutGlobalScope('tenant')
+            ->where('tenant_id', $locked->tenant_id)
+            ->whereKey($locked->order_id)
+            ->lockForUpdate()
+            ->first();
+
+        if ($order === null) {
+            throw new DomainException('Order tugas kurir tidak ditemukan.');
+        }
+
+        $balanceDue = BigDecimal::max($order->balanceDue(), '0.00')->toScale(2);
+
+        if ($balanceDue->isGreaterThan(0) && $collected === null) {
+            throw new DomainException('Nominal COD diterima wajib diisi karena order masih memiliki sisa tagihan.');
+        }
+
+        $collected ??= BigDecimal::zero()->toScale(2);
+
+        if ($balanceDue->isZero() && $collected->isGreaterThan(0)) {
+            throw new DomainException('Order sudah lunas, COD tidak perlu dicatat untuk tugas ini.');
+        }
+
+        return [
+            'cod_amount' => (string) $collected,
+            'cod_balance_due' => (string) $balanceDue,
+            'cod_deposit_status' => $collected->isGreaterThan(0)
+                ? CodDepositStatus::Pending
+                : CodDepositStatus::NotRequired,
+        ];
     }
 }
