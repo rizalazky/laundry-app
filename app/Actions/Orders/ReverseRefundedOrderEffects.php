@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Payroll;
 use App\Models\PointLog;
+use App\Models\Tenant;
 use App\Models\Voucher;
 use Brick\Math\BigDecimal;
 use Illuminate\Support\Facades\DB;
@@ -28,7 +29,14 @@ class ReverseRefundedOrderEffects
             return;
         }
 
-        $this->cancelUnpaidCommissions($order);
+        // Commission reversal is a tenant setting (default ON, UAT-093
+        // revised decision): owners who still want to pay commission on
+        // refunded orders can turn it off in Pengaturan Umum.
+        $tenant = Tenant::query()->find($order->tenant_id);
+        if ($tenant === null || $tenant->reversesCommissionOnRefund()) {
+            $this->cancelUnpaidCommissions($order);
+        }
+
         $this->restoreVoucherQuota($order);
         $this->withdrawEarnedPoints($order);
     }

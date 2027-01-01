@@ -153,6 +153,62 @@ class RefundReversalTest extends TestCase
         $this->assertSame('2000.00', $payroll->fresh()->commission_total);
     }
 
+public function test_commission_reversal_on_refund_defaults_to_on(): void
+    {
+        // Legacy tenants without the setting keep the reversal behaviour.
+        $this->assertTrue($this->tenant->reversesCommissionOnRefund());
+    }
+
+    public function test_full_refund_keeps_commission_when_tenant_disabled_reversal(): void
+    {
+        $this->tenant->updateGeneralSettings(['reverse_commission_on_refund' => false]);
+        $order = $this->createCompletedPaidOrder();
+
+        $payroll = app(CreatePayroll::class)->handle(
+            $this->owner,
+            (int) $this->worker->getKey(),
+            now()->format('Y-m'),
+        );
+        $this->assertSame('2000.00', $payroll->commission_total);
+
+        $this->refund($order, '20000');
+
+        // Toggle OFF: commission stays earned and the draft payroll that
+        // already includes it is not adjusted.
+        $commission = CommissionLog::query()->where('order_id', $order->id)->sole();
+        $this->assertSame(CommissionLog::STATUS_EARNED, $commission->status);
+        $this->assertNull($commission->cancelled_at);
+        $payroll->refresh();
+        $this->assertSame('2000.00', $payroll->commission_total);
+        $this->assertSame('3002000.00', $payroll->net_salary);
+    }
+
+    public function test_commission_is_still_awarded_after_refund_when_reversal_disabled(): void
+    {
+        $this->tenant->updateGeneralSettings(['reverse_commission_on_refund' => false]);
+        $order = app(CreateOrder::class)->handle(
+            branch: $this->branch,
+            user: $this->cashier,
+            customerId: $this->customer->id,
+            items: [['service_id' => $this->service->id, 'quantity' => 2]],
+            initialPayment: ['amount' => 20000, 'method' => PaymentMethod::Cash],
+        );
+        ProductionLog::factory()->forOrder($order)->forWorker($this->worker)->create([
+            'stage' => 'washer',
+            'finished_at' => now(),
+        ]);
+
+        $this->refund($order, '20000');
+
+        app(ChangeOrderStatus::class)->handle($order->fresh(), OrderStatus::Ready, $this->cashier);
+        app(ChangeOrderStatus::class)->handle($order->fresh(), OrderStatus::Completed, $this->cashier);
+
+        $this->assertSame(
+            CommissionLog::STATUS_EARNED,
+            CommissionLog::query()->where('order_id', $order->id)->sole()->status,
+        );
+    }
+
     public function test_full_refund_restores_voucher_quota_once(): void
     {
         [$order, $voucher] = $this->createPaidOrderWithVoucher();

@@ -6,6 +6,7 @@ use App\Models\CommissionLog;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\ProductionLog;
+use App\Models\Tenant;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Carbon\CarbonInterface;
@@ -16,10 +17,14 @@ class AwardOrderCommissions
     {
         // A fully refunded order earns no commission, even when production
         // finishes after the refund was realized (UAT-093). Unpaid orders
-        // still earn: paid_amount is zero until the customer pays.
+        // still earn: paid_amount is zero until the customer pays. Tenants
+        // that disabled commission reversal keep awarding commission.
         if (BigDecimal::of($order->paid_amount)->isGreaterThan(0)
             && BigDecimal::of($order->netPaidAmount())->isLessThanOrEqualTo(0)) {
-            return;
+            $tenant = Tenant::query()->find($order->tenant_id);
+            if ($tenant === null || $tenant->reversesCommissionOnRefund()) {
+                return;
+            }
         }
 
         // withoutGlobalScopes(): commissions are awarded inside the

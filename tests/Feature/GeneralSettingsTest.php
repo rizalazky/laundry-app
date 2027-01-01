@@ -24,6 +24,7 @@ class GeneralSettingsTest extends TestCase
         $this->assertNull($tenant->getInvoicePrefix());
         $this->assertSame(24, $tenant->getDefaultEstimationHours());
         $this->assertTrue($tenant->allowsPartialPayment());
+        $this->assertTrue($tenant->reversesCommissionOnRefund());
     }
 
     public function test_display_date_format_does_not_override_eloquent_database_date_format(): void
@@ -56,6 +57,34 @@ class GeneralSettingsTest extends TestCase
         $this->assertSame('LAUNDRY01', $tenant->getInvoicePrefix());
         $this->assertSame(36, $tenant->getDefaultEstimationHours());
         $this->assertFalse($tenant->allowsPartialPayment());
+    }
+
+public function test_only_owner_can_change_commission_reversal_setting(): void
+    {
+        $tenant = $this->createTenant('settings-commission-reversal');
+        $owner = $this->createUser($tenant, 'tenant_owner');
+        $manager = $this->createUser($tenant, 'branch_manager');
+
+        // Default ON for tenants that never touched the setting.
+        $this->assertTrue($tenant->reversesCommissionOnRefund());
+
+        Livewire::actingAs($owner)
+            ->test(GeneralSettings::class)
+            ->assertSet('data.reverseCommissionOnRefund', true)
+            ->set('data.reverseCommissionOnRefund', false)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertFalse($tenant->fresh()->reversesCommissionOnRefund());
+
+        // Staff cannot open the page at all, so they cannot flip the toggle.
+        $this->actingAs($manager);
+        $this->assertFalse(GeneralSettings::canAccess());
+        Livewire::actingAs($manager)
+            ->test(GeneralSettings::class)
+            ->assertForbidden();
+
+        $this->assertFalse($tenant->fresh()->reversesCommissionOnRefund());
     }
 
     public function test_read_only_tenant_owner_cannot_update_general_settings(): void
