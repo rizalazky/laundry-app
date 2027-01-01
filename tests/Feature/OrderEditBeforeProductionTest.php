@@ -2,27 +2,36 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\CreateOrder;
+use App\Actions\Orders\RecordPayment;
 use App\Actions\Orders\UpdateOrderItems;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\ServiceUnit;
 use App\Filament\App\Resources\Orders\Pages\ViewOrder;
 use App\Models\ActivityLog;
+use App\Models\BankAccount;
 use App\Models\Branch;
+use App\Models\ChartOfAccount;
 use App\Models\Customer;
 use App\Models\Journal;
 use App\Models\Order;
+use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\OrderItemProgress;
 use App\Models\Permission;
+use App\Models\Promo;
 use App\Models\RolePermission;
 use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\TenantPaymentMethod;
+use App\Models\TransferPaymentSubmission;
 use App\Models\User;
+use App\Models\Voucher;
 use DomainException;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -265,7 +274,8 @@ class OrderEditBeforeProductionTest extends TestCase
         $item = $edited->items()->sole();
         $this->assertSame('Express Satuan', $item->service_name);
         $this->assertSame('15000.00', $item->unit_price);
-        $this->assertTrue($edited->due_at->equalTo($edited->order_date->copy()->addHours(6)));
+        // A custom/existing due date is preserved across edits.
+        $this->assertTrue($edited->due_at->equalTo($order->due_at));
     }
 
     public function test_manual_discount_is_kept_and_cannot_exceed_the_new_subtotal(): void
@@ -336,5 +346,194 @@ class OrderEditBeforeProductionTest extends TestCase
 
         Livewire::test(ViewOrder::class, ['record' => $order->getRouteKey()])
             ->assertActionHidden('editOrderItems');
+    }
+
+    public function test_order_can_be_edited_twice_and_then_paid(): void
+    {
+        $order = $this->createOrder(quantity: 2);
+
+        $this->edit($order, quantity: 3);
+        $edited = $this->edit($order->fresh(), quantity: 4);
+
+        $this->assertSame('28000.00', $edited->total);
+
+        $method = TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->firstOrFail();
+        app(RecordPayment::class)->handle(
+            order: $edited,
+            amount: 28000,
+            method: $method,
+            user: $this->cashier,
+        );
+
+        $this->assertSame(PaymentStatus::Paid, $edited->fresh()->payment_status);
+        $this->assertSame('0.00', $this->journalNetForAccount('1100'));
+        $this->assertSame('-28000.00', $this->journalNetForAccount('4000'));
+    }
+
+    public function test_cancelling_an_edited_order_reverses_the_delta_journal_too(): void
+    {
+        $order = $this->createOrder(quantity: 2);
+        $edited = $this->edit($order, quantity: 3);
+
+        $manager = User::factory()->for($this->tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($this->branch);
+        app(ChangeOrderStatus::class)->handle($edited, OrderStatus::Cancelled, $manager);
+
+        $this->assertSame(OrderStatus::Cancelled, $edited->fresh()->status);
+        $this->assertSame('0.00', $this->journalNetForAccount('1100'));
+        $this->assertSame('0.00', $this->journalNetForAccount('4000'));
+    }
+
+    public function test_zero_total_order_edited_up_is_not_recognised_twice_on_payment(): void
+    {
+        // 100% manual discount: no revenue journal at creation.
+        $order = $this->createOrder(quantity: 2, discount: 14000);
+        $this->assertSame('0.00', $order->total);
+
+        // Discount snapshot stays Rp14.000, so 4 kg leaves Rp14.000 payable.
+        $edited = $this->edit($order, quantity: 4);
+        $this->assertSame('14000.00', $edited->total);
+
+        $method = TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->firstOrFail();
+        app(RecordPayment::class)->handle(
+            order: $edited,
+            amount: 14000,
+            method: $method,
+            user: $this->cashier,
+        );
+
+        $this->assertSame('0.00', $this->journalNetForAccount('1100'));
+        $this->assertSame('-28000.00', $this->journalNetForAccount('4000'));
+        $this->assertSame('14000.00', $this->journalNetForAccount('4050'));
+    }
+
+    public function test_edit_is_blocked_while_a_gateway_payment_is_pending(): void
+    {
+        $order = $this->createOrder(quantity: 2);
+        $method = TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'cash')->firstOrFail();
+        OrderGatewayPaymentAttempt::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'order_id' => $order->id,
+            'payment_method_id' => $method->id,
+            'provider' => 'midtrans',
+            'environment' => 'sandbox',
+            'provider_reference' => 'uat052-'.Str::ulid(),
+            'amount' => $order->balanceDue(),
+            'currency' => 'IDR',
+            'status' => OrderGatewayPaymentAttempt::STATUS_PENDING,
+            'payment_type' => 'qris',
+            'expires_at' => now()->addMinutes(10),
+        ]);
+
+        $this->expectException(DomainException::class);
+        $this->edit($order, quantity: 3);
+    }
+
+    public function test_edit_is_blocked_while_a_transfer_submission_is_pending(): void
+    {
+        $order = $this->createOrder(quantity: 2);
+        $method = TenantPaymentMethod::query()->where('tenant_id', $this->tenant->id)->where('code', 'transfer')->firstOrFail();
+        $bankCoa = ChartOfAccount::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'code' => '1050',
+            'name' => 'Bank UAT',
+            'account_type' => 'asset',
+            'is_group' => false,
+            'is_system' => false,
+            'is_active' => true,
+        ]);
+        $bankAccount = BankAccount::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'coa_id' => $bankCoa->id,
+            'bank_name' => 'BCA',
+            'account_number' => '1234567890',
+            'holder_name' => 'Laundry Owner',
+            'is_active' => true,
+        ]);
+        TransferPaymentSubmission::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'order_id' => $order->id,
+            'payment_method_id' => $method->id,
+            'bank_account_id' => $bankAccount->id,
+            'bank_coa_id' => $bankCoa->id,
+            'bank_details_snapshot' => ['bank_name' => 'BCA', 'account_number' => '1234567890'],
+            'created_by' => $this->cashier->id,
+            'amount' => $order->balanceDue(),
+            'submitted_at' => now(),
+            'status' => TransferPaymentSubmission::STATUS_PENDING,
+        ]);
+
+        $this->expectException(DomainException::class);
+        $this->edit($order, quantity: 3);
+    }
+
+    public function test_untouched_items_keep_their_snapshot_price_when_service_prices_change(): void
+    {
+        $order = $this->createOrder(quantity: 2);
+        $this->service->update(['price' => 9000]);
+
+        $edited = $this->edit($order, quantity: 3);
+
+        $this->assertSame('7000.00', $edited->items()->sole()->unit_price);
+        $this->assertSame('21000.00', $edited->total);
+    }
+
+    public function test_percent_promo_discount_is_recalculated_and_minimum_order_is_revalidated(): void
+    {
+        $promo = Promo::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'name' => 'Promo Hemat',
+            'category' => Promo::CATEGORY_GENERAL,
+            'reward_type' => Promo::REWARD_PERCENT,
+            'reward_value' => 10,
+            'is_active' => true,
+            'rules' => ['minimum_order' => '50000'],
+        ]);
+        Voucher::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'promo_id' => $promo->id,
+            'code' => 'HEMAT10',
+            'voucher_type' => Voucher::TYPE_GENERAL,
+            'quota' => 5,
+            'used_count' => 0,
+            'is_active' => true,
+        ]);
+
+        $order = app(CreateOrder::class)->handle(
+            branch: $this->branch,
+            user: $this->cashier,
+            customerId: $this->customer->id,
+            items: [['service_id' => $this->service->id, 'quantity' => 10]],
+            voucherCode: 'HEMAT10',
+        );
+        $this->assertSame('7000.00', $order->promo_discount);
+        $this->assertSame('63000.00', $order->total);
+
+        $edited = $this->edit($order, quantity: 8);
+        $this->assertSame('56000.00', $edited->subtotal);
+        $this->assertSame('5600.00', $edited->promo_discount);
+        $this->assertSame('50400.00', $edited->total);
+
+        // 5 kg = Rp35.000 falls below the Rp50.000 promo minimum.
+        $this->expectException(DomainException::class);
+        $this->edit($edited, quantity: 5);
+    }
+
+    public function test_edit_preserves_a_custom_due_date(): void
+    {
+        $order = app(CreateOrder::class)->handle(
+            branch: $this->branch,
+            user: $this->cashier,
+            customerId: $this->customer->id,
+            items: [['service_id' => $this->service->id, 'quantity' => 2]],
+            dueAt: now()->addHours(3),
+        );
+        $customDueAt = $order->due_at->copy();
+
+        $edited = $this->edit($order, quantity: 3);
+
+        $this->assertTrue($edited->due_at->equalTo($customDueAt));
     }
 }

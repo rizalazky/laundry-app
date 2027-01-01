@@ -3,6 +3,7 @@
 namespace App\Actions\Accounting;
 
 use App\Enums\PaymentType;
+use App\Models\ActivityLog;
 use App\Models\Journal;
 use App\Models\Order;
 use App\Models\Payment;
@@ -29,11 +30,7 @@ class ReverseOrderRevenue
             ])
             ->first();
 
-        if ($originalJournal === null || $originalJournal->entries->isEmpty()) {
-            return null;
-        }
-
-        $entries = $originalJournal->entries->map(function ($entry) use ($order): array {
+        $entries = $originalJournal === null ? [] : $originalJournal->entries->map(function ($entry) use ($order): array {
             $account = $entry->account;
 
             if ($account === null || (int) $account->tenant_id !== (int) $order->tenant_id) {
@@ -47,7 +44,52 @@ class ReverseOrderRevenue
             ];
         })->all();
 
+        // Pre-production edits (UAT-052) posted order_edit delta journals
+        // keyed by their activity-log id; reverse those too or the delta
+        // amount stays recognised after cancellation.
+        $editLogIds = ActivityLog::withoutGlobalScope('tenant')
+            ->where('tenant_id', $order->tenant_id)
+            ->where('action', 'order.updated')
+            ->where('subject_type', Order::class)
+            ->where('subject_id', $order->getKey())
+            ->pluck('id');
+
+        $deltaJournals = Journal::withoutGlobalScope('tenant')
+            ->where('tenant_id', $order->tenant_id)
+            ->where('reference_type', 'order_edit')
+            ->whereIn('reference_id', $editLogIds)
+            ->with(['entries' => fn ($query) => $query
+                ->withoutGlobalScope('tenant')
+                ->orderBy('id')
+                ->with(['account' => fn ($accountQuery) => $accountQuery->withoutGlobalScope('tenant')])])
+            ->get();
+
+        foreach ($deltaJournals as $deltaJournal) {
+            foreach ($deltaJournal->entries as $entry) {
+                $account = $entry->account;
+
+                if ($account === null || (int) $account->tenant_id !== (int) $order->tenant_id) {
+                    throw new DomainException('Akun jurnal penyesuaian order tidak tersedia atau bukan milik tenant order.');
+                }
+
+                $entries[] = [
+                    'account_code' => $account->code,
+                    'debit' => (string) $entry->credit,
+                    'credit' => (string) $entry->debit,
+                ];
+            }
+        }
+
+        if ($entries === []) {
+            return null;
+        }
+
+        $entries = $this->mergeEntriesByAccount($entries);
         $entries = $this->offsetPostedSalesReturns($order, $entries);
+
+        if ($entries === []) {
+            return null;
+        }
 
         return app(CreateJournal::class)->handle(
             tenantId: (int) $order->tenant_id,
@@ -59,6 +101,41 @@ class ReverseOrderRevenue
             entries: $entries,
             createdBy: $createdBy,
         );
+    }
+
+    /**
+     * CreateJournal rejects duplicate account codes in one journal, so
+     * original + delta reversal lines for the same account are netted.
+     *
+     * @param  list<array{account_code: string, debit: string, credit: string}>  $entries
+     * @return list<array{account_code: string, debit: string, credit: string}>
+     */
+    private function mergeEntriesByAccount(array $entries): array
+    {
+        $netByAccount = [];
+
+        foreach ($entries as $entry) {
+            $code = $entry['account_code'];
+            $netByAccount[$code] = ($netByAccount[$code] ?? BigDecimal::zero())
+                ->plus((string) $entry['debit'])
+                ->minus((string) $entry['credit']);
+        }
+
+        $merged = [];
+
+        foreach ($netByAccount as $code => $net) {
+            if ($net->isZero()) {
+                continue;
+            }
+
+            $merged[] = [
+                'account_code' => (string) $code,
+                'debit' => $net->isGreaterThan(0) ? (string) $net->toScale(2) : '0.00',
+                'credit' => $net->isLessThan(0) ? (string) $net->abs()->toScale(2) : '0.00',
+            ];
+        }
+
+        return $merged;
     }
 
     /**

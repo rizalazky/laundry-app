@@ -5,13 +5,18 @@ namespace App\Actions\Orders;
 use App\Actions\Accounting\AccountingAccountResolver;
 use App\Actions\Accounting\CreateJournal;
 use App\Actions\Accounting\EnsureDefaultChartOfAccounts;
+use App\Actions\Accounting\PostOrderRevenue;
 use App\Enums\OrderStatus;
 use App\Enums\ServiceUnit;
 use App\Models\Branch;
+use App\Models\Journal;
 use App\Models\Order;
+use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\OrderItem;
 use App\Models\OrderItemProgress;
+use App\Models\Promo;
 use App\Models\Service;
+use App\Models\TransferPaymentSubmission;
 use App\Models\User;
 use App\Services\ActivityLogger;
 use Brick\Math\BigDecimal;
@@ -71,6 +76,30 @@ class UpdateOrderItems
 
             if ($locked->status !== OrderStatus::Received) {
                 throw new DomainException('Order hanya dapat diubah sebelum produksi dimulai.');
+            }
+
+            $pendingGatewayAttempt = OrderGatewayPaymentAttempt::query()
+                ->withoutGlobalScope('tenant')
+                ->where('tenant_id', $locked->tenant_id)
+                ->where('order_id', $locked->getKey())
+                ->whereIn('status', [
+                    OrderGatewayPaymentAttempt::STATUS_CREATING,
+                    OrderGatewayPaymentAttempt::STATUS_PENDING,
+                ])
+                ->exists();
+
+            $pendingTransfer = TransferPaymentSubmission::query()
+                ->withoutGlobalScope('tenant')
+                ->where('tenant_id', $locked->tenant_id)
+                ->where('order_id', $locked->getKey())
+                ->whereIn('status', [
+                    TransferPaymentSubmission::STATUS_PENDING,
+                    TransferPaymentSubmission::STATUS_VERIFYING,
+                ])
+                ->exists();
+
+            if ($pendingGatewayAttempt || $pendingTransfer) {
+                throw new DomainException('Masih ada pembayaran yang menunggu konfirmasi. Selesaikan atau tunggu kedaluwarsa sebelum mengubah order.');
             }
 
             $existingItems = OrderItem::query()
@@ -159,7 +188,13 @@ class UpdateOrderItems
                     throw new DomainException('Layanan dengan satuan PCS harus menggunakan jumlah bulat.');
                 }
 
-                $unitPrice = BigDecimal::of($service->priceForBranch($branch));
+                $existingItem = $existingItems->get((int) $item['item_id']);
+                // Keep the snapshot price when the service itself is not
+                // changed, so correcting one line never reprices the rest
+                // of the order at today's prices.
+                $unitPrice = (int) $existingItem->service_id === (int) $service->getKey()
+                    ? BigDecimal::of((string) $existingItem->unit_price)
+                    : BigDecimal::of($service->priceForBranch($branch));
                 $normalizedQuantity = $quantity->toScale(2, RoundingMode::HalfUp);
                 $lineSubtotal = $unitPrice->multipliedBy($normalizedQuantity)->toScale(2, RoundingMode::HalfUp);
                 $subtotal = $subtotal->plus($lineSubtotal);
@@ -182,11 +217,32 @@ class UpdateOrderItems
                 ];
             }
 
-            // Discounts already granted stay granted: the manual amount and
-            // the promo/voucher amount are fixed snapshots, while the
-            // membership discount follows its percentage snapshot.
+            // Discounts already granted stay granted: the manual amount is
+            // a fixed snapshot and the membership discount follows its
+            // percentage snapshot. A promo is revalidated against the new
+            // subtotal (minimum order) and percent promos rescale, while
+            // fixed-amount promos keep their granted amount.
             $manualDiscount = BigDecimal::of((string) $locked->manual_discount)->toScale(2);
             $promoDiscount = BigDecimal::of((string) $locked->promo_discount)->toScale(2);
+
+            if ($locked->promo_id !== null) {
+                $promo = Promo::query()
+                    ->withoutGlobalScope('tenant')
+                    ->where('tenant_id', $locked->tenant_id)
+                    ->find($locked->promo_id);
+                $minimumOrder = $promo?->rules['minimum_order'] ?? null;
+
+                if ($minimumOrder !== null && is_numeric($minimumOrder)
+                    && $subtotal->isLessThan(BigDecimal::of((string) $minimumOrder))) {
+                    throw new DomainException('Subtotal baru tidak lagi memenuhi minimum transaksi promo.');
+                }
+
+                if ($promo?->reward_type === Promo::REWARD_PERCENT) {
+                    $promoDiscount = $subtotal
+                        ->multipliedBy(BigDecimal::of((string) $promo->reward_value))
+                        ->dividedBy(100, 2, RoundingMode::HalfUp);
+                }
+            }
             $membershipPercent = BigDecimal::of((string) $locked->membership_discount_percent_snapshot)->toScale(2);
             $membershipDiscount = $subtotal
                 ->multipliedBy($membershipPercent)
@@ -231,28 +287,20 @@ class UpdateOrderItems
                 ])->save();
             }
 
-            $maxHours = collect($lines)->max(fn (array $line): int => (int) ($line['service']->estimated_hours ?? 0))
-                ?: $branch->tenant->getDefaultEstimationHours();
-
+            // due_at is preserved: it may be a custom deadline set at the
+            // POS and an item correction must not silently move it.
             $locked->forceFill([
                 'subtotal' => (string) $subtotal->toScale(2),
                 'discount' => (string) $totalDiscount,
                 'membership_discount' => (string) $membershipDiscount,
+                'promo_discount' => (string) $promoDiscount,
                 'total' => (string) $total->toScale(2),
-                'due_at' => $maxHours ? $locked->order_date->copy()->addHours((int) $maxHours) : null,
             ])->save();
 
             $locked->recalculatePayment();
-
-            $this->postRevenueDelta($locked, $actor, $oldAmounts, [
-                'subtotal' => $subtotal->toScale(2),
-                'discount' => $totalDiscount,
-                'total' => $total->toScale(2),
-            ]);
-
             $locked->refresh();
 
-            $this->activityLogger->recordForAuthorizedActor($actor, 'order.updated', $locked, [
+            $activityLog = $this->activityLogger->recordForAuthorizedActor($actor, 'order.updated', $locked, [
                 'invoice_no' => $locked->invoice_no,
                 'branch_id' => $locked->branch_id,
                 'old_subtotal' => (string) $oldAmounts['subtotal'],
@@ -274,7 +322,13 @@ class UpdateOrderItems
                 ])->all(),
             ]);
 
-            return $locked;
+            $this->postRevenueDelta($locked, $actor, $oldAmounts, [
+                'subtotal' => $subtotal->toScale(2),
+                'discount' => $totalDiscount,
+                'total' => $total->toScale(2),
+            ], (int) $activityLog->getKey());
+
+            return $locked->refresh();
         });
     }
 
@@ -285,7 +339,7 @@ class UpdateOrderItems
      * @param  array{subtotal: BigDecimal, discount: BigDecimal, total: BigDecimal}  $old
      * @param  array{subtotal: BigDecimal, discount: BigDecimal, total: BigDecimal}  $new
      */
-    private function postRevenueDelta(Order $order, User $actor, array $old, array $new): void
+    private function postRevenueDelta(Order $order, User $actor, array $old, array $new, int $editLogId): void
     {
         $deltas = [
             'trade_receivable' => $new['total']->minus($old['total']),
@@ -294,6 +348,21 @@ class UpdateOrderItems
         ];
 
         if (collect($deltas)->every(fn (BigDecimal $delta): bool => $delta->isZero())) {
+            return;
+        }
+
+        $revenueRecognised = Journal::withoutGlobalScope('tenant')
+            ->where('tenant_id', $order->tenant_id)
+            ->where('reference_type', 'order')
+            ->where('reference_id', $order->getKey())
+            ->exists();
+
+        if (! $revenueRecognised) {
+            // Nothing recognised yet (e.g. 100% discount at creation):
+            // post the full new amounts, otherwise the next payment's
+            // PostOrderRevenue would post them again on top of the delta.
+            app(PostOrderRevenue::class)->handle($order);
+
             return;
         }
 
@@ -319,7 +388,10 @@ class UpdateOrderItems
             branchId: (int) $order->branch_id,
             journalDate: now(),
             referenceType: 'order_edit',
-            referenceId: (int) $order->getKey(),
+            // Unique per edit: journals enforce one journal per
+            // (tenant, reference_type, reference_id), and an order can
+            // be corrected more than once before production.
+            referenceId: $editLogId,
             description: 'Penyesuaian pendapatan order '.$order->invoice_no.' (edit sebelum produksi)',
             entries: $entries,
             createdBy: (int) $actor->getKey(),
