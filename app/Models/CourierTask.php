@@ -37,6 +37,9 @@ class CourierTask extends Model
         'cod_payment_id',
         'started_at',
         'completed_at',
+        'cancelled_at',
+        'cancelled_by',
+        'cancel_reason',
     ];
 
     protected function casts(): array
@@ -47,6 +50,7 @@ class CourierTask extends Model
             'scheduled_at' => 'datetime',
             'started_at' => 'datetime',
             'completed_at' => 'datetime',
+            'cancelled_at' => 'datetime',
             'cod_amount' => 'decimal:2',
             'cod_balance_due' => 'decimal:2',
             'cod_deposit_status' => CodDepositStatus::class,
@@ -68,6 +72,11 @@ class CourierTask extends Model
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function cancelledBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
     }
 
     public function codDepositedBy(): BelongsTo

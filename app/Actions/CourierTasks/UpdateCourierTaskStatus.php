@@ -102,6 +102,27 @@ class UpdateCourierTaskStatus
                 throw new DomainException('Anda tidak memiliki izin membatalkan tugas kurir.');
             }
 
+            // A cancelled order's task can no longer be started or
+            // completed. Pending tasks are already auto-cancelled with the
+            // order; this also covers a task that was already in progress
+            // when the order was cancelled (its status is left untouched).
+            // Cancelling the task itself stays allowed.
+            if ($to !== CourierTaskStatus::Cancelled) {
+                // Locked so a concurrent order cancellation cannot slip
+                // between this check and the task update (the transaction
+                // retries on the resulting task->order vs order->task
+                // lock ordering).
+                $orderStatus = Order::query()->withoutGlobalScope('tenant')
+                    ->where('tenant_id', $locked->tenant_id)
+                    ->whereKey($locked->order_id)
+                    ->lockForUpdate()
+                    ->first(['status'])?->status;
+
+                if ($orderStatus === OrderStatus::Cancelled) {
+                    throw new DomainException('Order sudah dibatalkan. Tugas kurir ini tidak dapat dimulai atau diselesaikan.');
+                }
+            }
+
             if ($to === CourierTaskStatus::InProgress && $locked->status !== CourierTaskStatus::Assigned) {
                 throw new DomainException('Tugas hanya dapat dimulai dari status Ditugaskan.');
             }
@@ -171,6 +192,10 @@ class UpdateCourierTaskStatus
                 'status' => $to,
                 'started_at' => $to === CourierTaskStatus::InProgress ? $now : $locked->started_at,
                 'completed_at' => $to === CourierTaskStatus::Completed ? $now : null,
+                // Manual cancellation records who/when like the automatic
+                // order-cancellation path; no reason is collected in the UI.
+                'cancelled_at' => $to === CourierTaskStatus::Cancelled ? $now : $locked->cancelled_at,
+                'cancelled_by' => $to === CourierTaskStatus::Cancelled ? $actor->getKey() : $locked->cancelled_by,
                 'recipient_name' => $to === CourierTaskStatus::Completed ? $recipient : $locked->recipient_name,
                 'proof_photo_path' => $proofPhotoPath,
                 'proof_thumbnail_path' => $proofThumbnailPath,
