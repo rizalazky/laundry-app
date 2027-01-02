@@ -95,6 +95,253 @@ class OwnerOrderAdministrationActionsTest extends TestCase
         $this->assertSame('received', $order->fresh()->status->value);
     }
 
+    public function test_owner_can_cancel_an_unpaid_order_directly_without_a_pending_request(): void
+    {
+        $order = Order::factory()->for($this->branch)->create();
+
+        Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->assertActionVisible('cancelOrder')
+            ->callAction('cancelOrder', data: [
+                'reason' => 'Pelanggan membatalkan lewat telepon.',
+            ])
+            ->assertNotified();
+
+        $this->assertSame('cancelled', $order->fresh()->status->value);
+        $this->assertSame('Pelanggan membatalkan lewat telepon.', $order->fresh()->cancel_reason);
+    }
+
+    public function test_owner_direct_cancel_closes_a_pending_cancellation_request(): void
+    {
+        $order = Order::factory()->for($this->branch)->create();
+        $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create();
+
+        $request = $order->cancellationRequests()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'requested_by' => $cashier->id,
+            'status' => OrderCancellationRequest::STATUS_PENDING,
+            'reason' => 'Pelanggan berubah pikiran.',
+            'requested_at' => now(),
+        ]);
+
+        Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->callAction('cancelOrder', data: [
+                'reason' => 'Dibatalkan langsung oleh pemilik.',
+            ])
+            ->assertNotified();
+
+        $this->assertSame('cancelled', $order->fresh()->status->value);
+        // The pending request must not stay actionable after the order is
+        // already cancelled; it is closed as superseded by the direct
+        // cancellation, with the owner recorded as the reviewer.
+        $this->assertDatabaseHas('order_cancellation_requests', [
+            'id' => $request->id,
+            'status' => OrderCancellationRequest::STATUS_SUPERSEDED,
+            'reviewed_by' => $this->owner->id,
+        ]);
+    }
+
+    public function test_owner_direct_cancel_action_is_hidden_for_a_paid_order(): void
+    {
+        $order = Order::factory()->for($this->branch)->create();
+        $order->forceFill(['paid_amount' => '50000.00'])->save();
+
+        Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->assertActionHidden('cancelOrder');
+    }
+
+    public function test_cancelled_order_detail_shows_who_cancelled_and_why(): void
+    {
+        $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create(['name' => 'Kasir Pengaju']);
+        $order = Order::factory()->for($this->branch)->create();
+        $order->forceFill([
+            'status' => 'cancelled',
+            'cancelled_at' => now(),
+            'cancelled_by' => $this->owner->id,
+            'cancel_reason' => 'Pelanggan berubah pikiran.',
+        ])->save();
+        $order->cancellationRequests()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'requested_by' => $cashier->id,
+            'reviewed_by' => $this->owner->id,
+            'status' => OrderCancellationRequest::STATUS_APPROVED,
+            'reason' => 'Pelanggan berubah pikiran.',
+            'requested_at' => now(),
+            'reviewed_at' => now(),
+        ]);
+
+        Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->assertSee('Pembatalan')
+            ->assertSee('Dibatalkan Oleh')
+            ->assertSee($this->owner->name)
+            ->assertSee('Alasan Pembatalan')
+            ->assertSee('Pelanggan berubah pikiran.')
+            ->assertSee('Diajukan Oleh')
+            ->assertSee('Kasir Pengaju')
+            ->assertSee('Disetujui Oleh');
+    }
+
+    public function test_rejected_cancellation_request_is_visible_on_owner_and_app_order_detail(): void
+    {
+        $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create(['name' => 'Kasir Pengaju']);
+        $cashier->branches()->attach($this->branch->id, ['tenant_id' => $this->tenant->id]);
+        $this->grant($cashier, 'orders.view');
+        $this->owner->forceFill(['name' => 'Pemilik Penolak'])->save();
+
+        $order = Order::factory()->for($this->branch)->create();
+        $order->cancellationRequests()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'requested_by' => $cashier->id,
+            'reviewed_by' => $this->owner->id,
+            'status' => OrderCancellationRequest::STATUS_REJECTED,
+            'reason' => 'Pelanggan salah pilih layanan dan minta dibatalkan.',
+            'review_reason' => 'Order sudah masuk produksi, tetap harus diproses.',
+            'requested_at' => '2027-01-02 08:15:00',
+            'reviewed_at' => '2027-01-02 08:45:00',
+        ]);
+
+        // The order itself is not cancelled, but the rejected request must
+        // still be visible so the owner/cashier can evaluate it.
+        Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->assertSee('Pembatalan')
+            ->assertSee('Riwayat Pengajuan Pembatalan')
+            ->assertSee('Ditolak')
+            ->assertSee('Diajukan Oleh')
+            ->assertSee('Kasir Pengaju')
+            ->assertSee('Waktu Pengajuan')
+            ->assertSee('02 Jan 2027 08:15')
+            ->assertSee('Alasan Pengajuan')
+            ->assertSee('Pelanggan salah pilih layanan dan minta dibatalkan.')
+            ->assertSee('Ditolak Oleh')
+            ->assertSee('Pemilik Penolak')
+            ->assertSee('Waktu Peninjauan')
+            ->assertSee('02 Jan 2027 08:45')
+            ->assertSee('Alasan Penolakan')
+            ->assertSee('Order sudah masuk produksi, tetap harus diproses.');
+
+        $this->actingAs($cashier);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($this->branch);
+        Filament::bootCurrentPanel();
+
+        Livewire::test(AppViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->assertSee('Riwayat Pengajuan Pembatalan')
+            ->assertSee('Ditolak')
+            ->assertSee('Kasir Pengaju')
+            ->assertSee('Pelanggan salah pilih layanan dan minta dibatalkan.')
+            ->assertSee('Ditolak Oleh')
+            ->assertSee('Pemilik Penolak')
+            ->assertSee('Alasan Penolakan')
+            ->assertSee('Order sudah masuk produksi, tetap harus diproses.');
+    }
+
+    public function test_pending_cancellation_request_is_visible_on_order_detail(): void
+    {
+        $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create(['name' => 'Kasir Pengaju']);
+        $order = Order::factory()->for($this->branch)->create();
+        $order->cancellationRequests()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'requested_by' => $cashier->id,
+            'status' => OrderCancellationRequest::STATUS_PENDING,
+            'reason' => 'Pelanggan berubah pikiran sebelum dicuci.',
+            'requested_at' => '2027-01-02 09:05:00',
+        ]);
+
+        Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->assertSee('Riwayat Pengajuan Pembatalan')
+            ->assertSee('Menunggu Persetujuan')
+            ->assertSee('Diajukan Oleh')
+            ->assertSee('Kasir Pengaju')
+            ->assertSee('02 Jan 2027 09:05')
+            ->assertSee('Pelanggan berubah pikiran sebelum dicuci.')
+            ->assertDontSee('Alasan Penolakan');
+    }
+
+    public function test_cancellation_request_history_shows_rejected_then_approved_requests(): void
+    {
+        $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create(['name' => 'Kasir Pengaju']);
+        $order = Order::factory()->for($this->branch)->create();
+        $order->forceFill([
+            'status' => 'cancelled',
+            'cancelled_at' => '2027-01-02 10:00:00',
+            'cancelled_by' => $this->owner->id,
+            'cancel_reason' => 'Pelanggan tetap minta batal.',
+        ])->save();
+        $order->cancellationRequests()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'requested_by' => $cashier->id,
+            'reviewed_by' => $this->owner->id,
+            'status' => OrderCancellationRequest::STATUS_REJECTED,
+            'reason' => 'Pengajuan pertama kasir.',
+            'review_reason' => 'Coba tawarkan ganti layanan dulu.',
+            'requested_at' => '2027-01-02 08:00:00',
+            'reviewed_at' => '2027-01-02 08:30:00',
+        ]);
+        $order->cancellationRequests()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'requested_by' => $cashier->id,
+            'reviewed_by' => $this->owner->id,
+            'status' => OrderCancellationRequest::STATUS_APPROVED,
+            'reason' => 'Pelanggan tetap minta batal.',
+            'requested_at' => '2027-01-02 09:30:00',
+            'reviewed_at' => '2027-01-02 10:00:00',
+        ]);
+
+        Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->assertSee('Dibatalkan Oleh')
+            ->assertSee('Pengajuan pertama kasir.')
+            ->assertSee('Coba tawarkan ganti layanan dulu.')
+            ->assertSee('Disetujui Oleh')
+            ->assertSee('Pelanggan tetap minta batal.');
+    }
+
+    public function test_directly_cancelled_order_without_request_shows_no_fake_requester(): void
+    {
+        $order = Order::factory()->for($this->branch)->create();
+        $order->forceFill([
+            'status' => 'cancelled',
+            'cancelled_at' => '2027-01-02 11:20:00',
+            'cancelled_by' => $this->owner->id,
+            'cancel_reason' => 'Dibatalkan langsung oleh pemilik.',
+        ])->save();
+
+        Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->assertSee('Pembatalan')
+            ->assertSee('Dibatalkan Oleh')
+            ->assertSee($this->owner->name)
+            ->assertSee('Waktu Dibatalkan')
+            ->assertSee('02 Jan 2027 11:20')
+            ->assertSee('Alasan Pembatalan')
+            ->assertSee('Dibatalkan langsung oleh pemilik.')
+            ->assertDontSee('Riwayat Pengajuan Pembatalan')
+            ->assertDontSee('Diajukan Oleh');
+    }
+
+    public function test_order_without_cancellation_activity_shows_no_cancellation_block(): void
+    {
+        $order = Order::factory()->for($this->branch)->create();
+
+        Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->assertDontSee('Riwayat Pengajuan Pembatalan')
+            ->assertDontSee('Diajukan Oleh')
+            ->assertDontSee('Dibatalkan Oleh');
+    }
+
     public function test_owner_can_approve_refund_or_compensation_from_the_order_detail_page(): void
     {
         $this->assertTrue($this->owner->hasPermissionTo('finance.manage'));

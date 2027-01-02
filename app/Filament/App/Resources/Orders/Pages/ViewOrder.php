@@ -959,7 +959,7 @@ class ViewOrder extends ViewRecord
             .'. Alasan: '.$request->reason;
     }
 
-    private function cancelOrderAction(): Action
+    protected function cancelOrderAction(): Action
     {
         return Action::make('cancelOrder')
             ->label('Batalkan Order')

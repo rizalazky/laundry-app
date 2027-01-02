@@ -178,7 +178,16 @@ class OrderEditBeforeProductionTest extends TestCase
 
         $manager = User::factory()->for($this->tenant)->withRole('branch_manager')->create();
         $manager->branches()->attach($this->branch);
-        app(ChangeOrderStatus::class)->handle($order->fresh(), OrderStatus::Cancelled, $manager);
+        $cancelPermission = Permission::query()->firstOrCreate(
+            ['slug' => 'orders.cancel'],
+            ['name' => 'orders.cancel', 'group' => 'Pesanan'],
+        );
+        RolePermission::query()->firstOrCreate([
+            'tenant_id' => $this->tenant->id,
+            'role' => 'branch_manager',
+            'permission_id' => $cancelPermission->id,
+        ]);
+        app(ChangeOrderStatus::class)->handle($order->fresh(), OrderStatus::Cancelled, $manager, note: 'Pelanggan membatalkan pesanan.');
 
         $this->assertSame(OrderStatus::Cancelled, $order->fresh()->status);
         $this->assertSame('0.00', $this->journalNetForAccount('1100'));

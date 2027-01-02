@@ -60,6 +60,10 @@ class OrderReceiptTest extends TestCase
             $permissionSlugs[] = 'orders.create';
         }
 
+        if ($role === 'branch_manager') {
+            $permissionSlugs[] = 'orders.cancel';
+        }
+
         foreach ($permissionSlugs as $slug) {
             $permission = Permission::query()->firstOrCreate(
                 ['slug' => $slug],
@@ -155,7 +159,7 @@ class OrderReceiptTest extends TestCase
     public function test_cancelled_order_is_marked_as_cancelled(): void
     {
         $order = $this->makeOrder();
-        app(ChangeOrderStatus::class)->handle($order, OrderStatus::Cancelled, $this->staff('branch_manager'));
+        app(ChangeOrderStatus::class)->handle($order, OrderStatus::Cancelled, $this->staff('branch_manager'), note: 'Pelanggan membatalkan pesanan.');
 
         $this->actingAs($this->staff('cashier'))
             ->get(route('orders.receipt', $order))

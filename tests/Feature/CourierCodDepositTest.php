@@ -297,7 +297,7 @@ class CourierCodDepositTest extends TestCase
         $this->actingAs($owner);
 
         try {
-            app(ChangeOrderStatus::class)->handle($order, OrderStatus::Cancelled, $owner);
+            app(ChangeOrderStatus::class)->handle($order, OrderStatus::Cancelled, $owner, note: 'Pelanggan membatalkan pesanan.');
             $this->fail('Cancelling with a pending COD deposit should be rejected.');
         } catch (DomainException $exception) {
             $this->assertStringContainsString('setoran COD', $exception->getMessage());

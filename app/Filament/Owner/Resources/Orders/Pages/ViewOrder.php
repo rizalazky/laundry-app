@@ -23,6 +23,7 @@ class ViewOrder extends AppViewOrder
             ActionGroup::make([
                 $this->approveCancellationAction(),
                 $this->rejectCancellationAction(),
+                $this->cancelOrderAction(),
                 $this->approveAdjustmentAction(),
                 $this->rejectAdjustmentAction(),
                 $this->payAdjustmentAction(),

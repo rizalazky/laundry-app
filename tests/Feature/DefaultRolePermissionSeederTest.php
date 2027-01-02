@@ -140,6 +140,30 @@ class DefaultRolePermissionSeederTest extends TestCase
         }
     }
 
+    public function test_cashier_and_branch_manager_defaults_include_cancellation_request_but_not_direct_cancel(): void
+    {
+        $this->seed(PermissionSeeder::class);
+
+        $tenant = Tenant::factory()->create();
+        $cashier = User::factory()->for($tenant)->withRole('cashier')->create();
+        $manager = User::factory()->for($tenant)->withRole('branch_manager')->create();
+        $operator = User::factory()->for($tenant)->withRole('operator')->create();
+        $courier = User::factory()->for($tenant)->withRole('courier')->create();
+
+        // Cashiers face the customer who wants to cancel, so they may file
+        // a cancellation request by default; approval (orders.cancel)
+        // stays with the owner / permitted branch manager.
+        foreach ([$cashier, $manager] as $user) {
+            $this->assertTrue($user->hasPermissionTo('orders.cancel.request'), $user->role);
+            $this->assertFalse($user->hasPermissionTo('orders.cancel'), $user->role);
+        }
+
+        foreach ([$operator, $courier] as $user) {
+            $this->assertFalse($user->hasPermissionTo('orders.cancel.request'), $user->role);
+            $this->assertFalse($user->hasPermissionTo('orders.cancel'), $user->role);
+        }
+    }
+
     public function test_courier_defaults_are_least_privilege_and_cashier_can_manage_courier_tasks(): void
     {
         $this->seed(PermissionSeeder::class);

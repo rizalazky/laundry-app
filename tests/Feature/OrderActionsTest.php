@@ -17,6 +17,8 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\Payment;
+use App\Models\Permission;
+use App\Models\RolePermission;
 use App\Models\Service;
 use App\Models\Tenant;
 use App\Models\User;
@@ -68,6 +70,20 @@ class OrderActionsTest extends TestCase
             discount: $discount,
             initialPayment: $initialPayment,
         );
+    }
+
+    private function grantCancelPermission(): void
+    {
+        $permission = Permission::query()->firstOrCreate(
+            ['slug' => 'orders.cancel'],
+            ['name' => 'orders.cancel', 'group' => 'Pesanan'],
+        );
+
+        RolePermission::query()->firstOrCreate([
+            'tenant_id' => $this->tenant->id,
+            'role' => 'branch_manager',
+            'permission_id' => $permission->id,
+        ]);
     }
 
     public function test_order_is_created_with_snapshot_prices_totals_log_and_due_date(): void
@@ -369,6 +385,7 @@ class OrderActionsTest extends TestCase
 
     public function test_order_cannot_be_cancelled_while_a_gateway_payment_is_pending(): void
     {
+        $this->grantCancelPermission();
         app(EnsureTenantPaymentMethods::class)->handle($this->tenant);
         $methodId = DB::table('payment_methods')
             ->where('tenant_id', $this->tenant->getKey())
@@ -405,6 +422,7 @@ class OrderActionsTest extends TestCase
                     $order->fresh(),
                     OrderStatus::Cancelled,
                     $manager,
+                    note: 'Pelanggan membatalkan pesanan.',
                 );
                 $this->fail('An order with an unresolved gateway attempt must not be cancelled.');
             } catch (DomainException $exception) {
@@ -453,20 +471,21 @@ class OrderActionsTest extends TestCase
 
     public function test_cancellation_is_blocked_while_money_is_held_and_cancelled_orders_reject_payments(): void
     {
+        $this->grantCancelPermission();
         $paid = $this->createOrder(initialPayment: ['amount' => 5000, 'method' => PaymentMethod::Cash]);
         $manager = User::factory()->for($this->tenant)->withRole('branch_manager')->create();
         $manager->branches()->attach($this->branch);
         $change = app(ChangeOrderStatus::class);
 
         try {
-            $change->handle($paid, OrderStatus::Cancelled, $manager);
+            $change->handle($paid, OrderStatus::Cancelled, $manager, note: 'Pelanggan membatalkan pesanan.');
             $this->fail('Order with a payment must be refunded before cancelling.');
         } catch (DomainException) {
             $this->assertSame(OrderStatus::Received, $paid->fresh()->status);
         }
 
         app(RecordPayment::class)->handle($paid, 5000, PaymentMethod::Cash, $manager, PaymentType::Refund);
-        $change->handle($paid, OrderStatus::Cancelled, $manager);
+        $change->handle($paid, OrderStatus::Cancelled, $manager, note: 'Pelanggan membatalkan pesanan.');
         $this->assertSame(OrderStatus::Cancelled, $paid->status);
 
         $this->expectException(DomainException::class);
@@ -692,6 +711,7 @@ class OrderActionsTest extends TestCase
 
     public function test_cancelling_an_order_closes_its_active_production_log(): void
     {
+        $this->grantCancelPermission();
         $manager = User::factory()->for($this->tenant)->withRole('branch_manager')->create();
         $manager->branches()->attach($this->branch);
         $order = $this->createOrder();

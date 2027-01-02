@@ -13,6 +13,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\CourierTask;
 use App\Models\Order;
+use App\Models\OrderCancellationRequest;
 use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\OrderStatusLog;
 use App\Models\ProductionLog;
@@ -51,7 +52,27 @@ class ChangeOrderStatus
             throw new DomainException('Peran Anda tidak diizinkan mengubah status ke "'.$to->label().'".');
         }
 
-        return DB::transaction(function () use ($order, $to, $actor, $note, $workerId, $machineCode): Order {
+        // Direct cancellation mirrors OrderPolicy::cancel: the owner, or a
+        // branch manager granted orders.cancel. Approving a cancellation
+        // request also lands here, with an approver who already passed the
+        // same permission check in ManageOrderCancellationRequest.
+        if ($to === OrderStatus::Cancelled
+            && $actor->role !== 'tenant_owner'
+            && ! $actor->hasPermissionTo('orders.cancel')) {
+            throw new DomainException('Anda tidak memiliki izin untuk membatalkan order secara langsung. Ajukan pembatalan untuk persetujuan pemilik atau manajer.');
+        }
+
+        // Every cancellation path (direct or approved request) must record
+        // who cancelled and why, so the reason is enforced here in the
+        // service layer, not only in the UI form.
+        $cancelReason = $to === OrderStatus::Cancelled ? trim((string) $note) : null;
+
+        if ($to === OrderStatus::Cancelled
+            && (mb_strlen($cancelReason) < 5 || mb_strlen($cancelReason) > 500)) {
+            throw new DomainException('Alasan pembatalan wajib diisi antara 5 sampai 500 karakter.');
+        }
+
+        return DB::transaction(function () use ($order, $to, $actor, $note, $cancelReason, $workerId, $machineCode): Order {
             $locked = Order::query()->withoutGlobalScopes()
                 ->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
 
@@ -176,9 +197,8 @@ class ChangeOrderStatus
             $locked->forceFill([
                 'status' => $to,
                 'cancelled_at' => $to === OrderStatus::Cancelled ? $transitionedAt : null,
-                'cancel_reason' => $to === OrderStatus::Cancelled && is_string($note) && trim($note) !== ''
-                    ? trim($note)
-                    : null,
+                'cancelled_by' => $to === OrderStatus::Cancelled ? $actor->getKey() : null,
+                'cancel_reason' => $cancelReason,
             ])->save();
 
             if ($to === OrderStatus::Cancelled) {
@@ -190,6 +210,26 @@ class ChangeOrderStatus
                 // only on full refund: a pay-later or Rp0-total order has
                 // no payment to refund, so the refund path never runs.
                 app(ReverseRefundedOrderEffects::class)->returnRedeemedPoints($locked, 'pembatalan');
+                app(ReverseRefundedOrderEffects::class)->reverseCommissionsOnCancellation($locked);
+
+                // A direct cancellation (owner / permitted manager) while
+                // a request is still pending closes that request as
+                // superseded, so it cannot be approved afterwards against
+                // an already-cancelled order. When this cancellation is
+                // itself the approval, ManageOrderCancellationRequest
+                // overwrites the row to approved right after.
+                OrderCancellationRequest::query()->withoutGlobalScopes()
+                    ->where('tenant_id', $locked->tenant_id)
+                    ->where('order_id', $locked->getKey())
+                    ->where('status', OrderCancellationRequest::STATUS_PENDING)
+                    ->lockForUpdate()
+                    ->get()
+                    ->each(fn (OrderCancellationRequest $pending) => $pending->forceFill([
+                        'status' => OrderCancellationRequest::STATUS_SUPERSEDED,
+                        'reviewed_by' => $actor->getKey(),
+                        'reviewed_at' => $transitionedAt,
+                        'review_reason' => 'Order dibatalkan langsung oleh '.$actor->name.'.',
+                    ])->save());
             }
 
             if ($to === OrderStatus::Completed && $locked->payment_status === PaymentStatus::Paid) {
@@ -199,7 +239,7 @@ class ChangeOrderStatus
             OrderStatusLog::query()->create([
                 'order_id' => $locked->getKey(), 'user_id' => $actor->getKey(),
                 'worker_id' => $workerId, 'machine_code' => $machineCode,
-                'from_status' => $from, 'to_status' => $to, 'note' => $note,
+                'from_status' => $from, 'to_status' => $to, 'note' => $cancelReason ?? $note,
             ]);
 
             $this->activityLogger->recordForAuthorizedActor($actor, 'order.status_changed', $locked, [
@@ -210,7 +250,7 @@ class ChangeOrderStatus
                 'to_status' => $to->value,
                 'worker_id' => $workerId,
                 'machine_code' => $machineCode,
-                'note' => $note,
+                'note' => $cancelReason ?? $note,
             ]);
 
             // Reload without global scopes: $order->refresh() inherits
