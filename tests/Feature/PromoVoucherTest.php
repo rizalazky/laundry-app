@@ -36,7 +36,7 @@ class PromoVoucherTest extends TestCase
                 'reward_type' => Promo::REWARD_PERCENT,
                 'reward_value' => 15,
                 'is_active' => true,
-                'rules' => ['minimum_order' => '50000'],
+                'minimum_order_amount' => 50000,
             ])
             ->call('create')
             ->assertHasNoFormErrors();
@@ -58,7 +58,22 @@ class PromoVoucherTest extends TestCase
             'tenant_id' => $tenant->id,
             'name' => 'Promo Laundry Hemat',
             'reward_value' => 15,
+            'minimum_order_amount' => 50000,
         ]);
+        // Empty minimum means no minimum (UAT-077).
+        Livewire::test(CreatePromo::class)
+            ->fillForm([
+                'name' => 'Promo Tanpa Minimum',
+                'category' => Promo::CATEGORY_GENERAL,
+                'reward_type' => Promo::REWARD_FIXED,
+                'reward_value' => 5000,
+                'is_active' => true,
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertNull(Promo::query()->where('name', 'Promo Tanpa Minimum')->firstOrFail()->minimum_order_amount);
+
         $this->assertDatabaseHas('vouchers', [
             'tenant_id' => $tenant->id,
             'promo_id' => $promo->id,

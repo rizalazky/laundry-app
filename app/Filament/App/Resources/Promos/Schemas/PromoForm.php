@@ -6,7 +6,6 @@ use App\Filament\Forms\Components\IdrInput;
 use App\Models\Promo;
 use Closure;
 use Filament\Forms\Components\DateTimePicker;
-use Filament\Forms\Components\KeyValue;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -50,11 +49,13 @@ class PromoForm
                 DateTimePicker::make('end_at')->label('Akhir Promo')->seconds(false)->afterOrEqual('start_at')
                     ->validationMessages(['after_or_equal' => 'Akhir Promo tidak boleh sebelum Mulai Promo.']),
                 Toggle::make('is_active')->label('Promo Aktif')->default(true)->inline(false),
+                Toggle::make('auto_apply')->label('Terapkan otomatis di POS')->default(false)->inline(false)
+                    ->helperText('Promo otomatis langsung terpasang di POS tanpa kode voucher. Jika beberapa promo otomatis memenuhi syarat, hanya diskon terbesar yang diterapkan. Kode voucher yang dimasukkan kasir menggantikan promo otomatis.'),
             ]),
             Section::make('Ketentuan')->schema([
-                KeyValue::make('rules')->label('Ketentuan Promo')
-                    ->keyLabel('Ketentuan')->valueLabel('Nilai')
-                    ->addActionLabel('Tambah ketentuan'),
+                IdrInput::make('minimum_order_amount')->label('Minimum Total Order (Rp)')
+                    ->rule('numeric')->minValue(0)->nullable()->suffix('Rp')
+                    ->helperText('Opsional. Kosongkan jika tanpa minimum. Berlaku untuk voucher yang terhubung ke promo ini dan untuk promo otomatis di POS; subtotal order harus mencapai nilai ini agar diskon diterapkan.'),
             ]),
         ]);
     }

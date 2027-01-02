@@ -1095,9 +1095,53 @@ class PointOfSale extends Page implements HasForms
         }
     }
 
+    /**
+     * Automatic promo preview (UAT-026): shown only while no voucher code
+     * is entered, because a voucher code replaces the automatic promo at
+     * checkout. Read-only; CreateOrder resolves and locks it for real.
+     */
+    public function autoPromoPreview(): ?array
+    {
+        if (filled($this->voucherCode) || BigDecimal::of($this->subtotal())->isZero()) {
+            return null;
+        }
+
+        $promotion = app(\App\Actions\Orders\ResolveOrderPromotion::class)->resolveAuto(
+            tenantId: (int) $this->currentBranch()->tenant_id,
+            subtotal: BigDecimal::of($this->subtotal()),
+        );
+
+        if ($promotion === null) {
+            return null;
+        }
+
+        // Same cap as checkout (Serasi, 2027-01-02): the membership
+        // benefit is kept in full and the automatic promo only fills the
+        // headroom left after the manual and membership discounts, so
+        // the preview matches the order that will be saved.
+        $headroom = BigDecimal::of($this->subtotal())
+            ->minus($this->discountAmount())
+            ->minus($this->membershipDiscountAmount());
+
+        if ($headroom->isLessThanOrEqualTo(0)) {
+            return null;
+        }
+
+        $discount = $promotion['discount']->isGreaterThan($headroom)
+            ? $headroom->toScale(2, RoundingMode::HalfUp)
+            : $promotion['discount'];
+
+        return [
+            'promo_name' => $promotion['promo']->name,
+            'discount' => (string) $discount,
+        ];
+    }
+
     public function promoDiscountAmount(): string
     {
-        return $this->voucherPreview()['discount'] ?? '0.00';
+        return $this->voucherPreview()['discount']
+            ?? $this->autoPromoPreview()['discount']
+            ?? '0.00';
     }
 
     public function customerPointsBalance(): int
