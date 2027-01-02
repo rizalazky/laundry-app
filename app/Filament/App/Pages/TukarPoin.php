@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\PointReward;
 use App\Models\User;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -184,6 +185,39 @@ class TukarPoin extends Page
         }
 
         return null;
+    }
+
+    /**
+     * Filament confirmation modal for the redemption (replaces the
+     * native browser confirm dialog, which cannot be driven reliably
+     * and looks foreign next to the rest of the panel).
+     */
+    public function redeemAction(): Action
+    {
+        return Action::make('redeem')
+            ->label('Tukar Poin')
+            ->icon('heroicon-m-gift')
+            ->requiresConfirmation()
+            ->modalHeading('Konfirmasi Tukar Poin')
+            ->modalDescription(function (): string {
+                $customer = $this->selectedCustomer();
+                $reward = $this->selectedReward();
+
+                if ($customer === null || $reward === null) {
+                    return 'Pilih pelanggan dan hadiah terlebih dahulu.';
+                }
+
+                $points = number_format($reward['points_required'], 0, ',', '.');
+                $outcome = (float) $reward['discount_amount'] > 0
+                    ? 'Pelanggan menerima kode voucher yang hanya dapat digunakan oleh pelanggan ini di POS.'
+                    : 'Serahkan hadiah barang ke pelanggan setelah penukaran berhasil.';
+
+                return "{$points} poin milik {$customer->name} akan langsung dipotong untuk {$reward['reward_name']}. {$outcome}";
+            })
+            ->modalSubmitActionLabel('Ya, Tukar Poin')
+            ->modalCancelActionLabel('Batalkan')
+            ->disabled(fn (): bool => $this->isReadOnly())
+            ->action(fn () => $this->redeem());
     }
 
     public function redeem(): void
