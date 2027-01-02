@@ -337,6 +337,7 @@ class OrderAccountingPostingTest extends TestCase
             order: $order,
             to: OrderStatus::Cancelled,
             user: $owner,
+            note: 'Pelanggan membatalkan pesanan.',
         );
 
         $journal = $this->journalFor($tenant->id, 'order_cancellation', $order->id);
@@ -369,6 +370,7 @@ class OrderAccountingPostingTest extends TestCase
             order: $order,
             to: OrderStatus::Cancelled,
             user: $owner,
+            note: 'Pelanggan membatalkan pesanan.',
         );
 
         $journal = $this->journalFor($tenant->id, 'order_cancellation', $order->id);

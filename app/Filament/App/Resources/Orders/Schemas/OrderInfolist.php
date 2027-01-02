@@ -62,6 +62,44 @@ class OrderInfolist
                         TextEntry::make('notes')->label('Catatan')->placeholder('—')->columnSpanFull(),
                     ]),
 
+                Section::make('Pembatalan')
+                    ->columns(['default' => 1, 'md' => 2, 'xl' => 3])
+                    ->visible(fn (Order $record): bool => $record->status === OrderStatus::Cancelled)
+                    ->schema([
+                        TextEntry::make('cancellation_status')
+                            ->label('Status Pembatalan')
+                            ->state(fn (Order $record): string => OrderStatus::Cancelled->label())
+                            ->badge()
+                            ->color(OrderStatus::Cancelled->color()),
+                        TextEntry::make('cancelled_by_name')
+                            ->label('Dibatalkan Oleh')
+                            ->state(fn (Order $record): ?string => $record->cancelledBy?->name)
+                            ->placeholder('—'),
+                        TextEntry::make('cancelled_at')
+                            ->label('Waktu Dibatalkan')
+                            ->dateTime('d M Y H:i')
+                            ->placeholder('—'),
+                        TextEntry::make('cancel_reason')
+                            ->label('Alasan Pembatalan')
+                            ->placeholder('—')
+                            ->columnSpanFull(),
+                        TextEntry::make('cancellation_requester')
+                            ->label('Diajukan Oleh')
+                            ->state(fn (Order $record): ?string => $record->approvedCancellationRequest()?->requester?->name)
+                            ->placeholder('—')
+                            ->visible(fn (Order $record): bool => $record->approvedCancellationRequest() !== null),
+                        TextEntry::make('cancellation_request_reason')
+                            ->label('Alasan Pengajuan')
+                            ->state(fn (Order $record): ?string => $record->approvedCancellationRequest()?->reason)
+                            ->placeholder('—')
+                            ->visible(fn (Order $record): bool => $record->approvedCancellationRequest() !== null),
+                        TextEntry::make('cancellation_approver')
+                            ->label('Disetujui Oleh')
+                            ->state(fn (Order $record): ?string => $record->approvedCancellationRequest()?->reviewer?->name)
+                            ->placeholder('—')
+                            ->visible(fn (Order $record): bool => $record->approvedCancellationRequest() !== null),
+                    ]),
+
                 Section::make('Layanan')
                     ->columnSpanFull()
                     ->schema([

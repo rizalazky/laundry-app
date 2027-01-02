@@ -239,6 +239,68 @@ class OrderCancellationRequestTest extends TestCase
         app(ManageOrderCancellationRequest::class)->approve($request->fresh(), $manager);
     }
 
+    public function test_direct_cancellation_requires_a_reason_in_the_backend(): void
+    {
+        $owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
+
+        foreach ([null, '', '   ', 'abc', str_repeat('a', 501)] as $note) {
+            $order = $this->makeOrder();
+
+            try {
+                app(ChangeOrderStatus::class)->handle(
+                    order: $order,
+                    to: OrderStatus::Cancelled,
+                    user: $owner,
+                    note: $note,
+                );
+                $this->fail('Cancellation without a valid reason must be rejected.');
+            } catch (DomainException $exception) {
+                $this->assertStringContainsString('Alasan pembatalan wajib', $exception->getMessage());
+                $this->assertSame(OrderStatus::Received, $order->fresh()->status);
+                $this->assertNull($order->fresh()->cancel_reason);
+            }
+        }
+    }
+
+    public function test_cancellation_records_who_cancelled_and_the_reason(): void
+    {
+        $owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
+        $order = $this->makeOrder();
+
+        app(ChangeOrderStatus::class)->handle(
+            order: $order,
+            to: OrderStatus::Cancelled,
+            user: $owner,
+            note: '  Pelanggan membatalkan pesanan.  ',
+        );
+
+        $cancelled = $order->fresh();
+        $this->assertSame($owner->id, $cancelled->cancelled_by);
+        $this->assertSame('Pelanggan membatalkan pesanan.', $cancelled->cancel_reason);
+        $this->assertNotNull($cancelled->cancelled_at);
+        $this->assertSame($owner->name, $cancelled->cancelledBy?->name);
+    }
+
+    public function test_approved_cancellation_records_the_approver_as_canceller(): void
+    {
+        $order = $this->makeOrder();
+        $request = app(ManageOrderCancellationRequest::class)->request(
+            $order,
+            'Pelanggan berubah pikiran.',
+            $this->cashier,
+        );
+
+        $manager = User::factory()->for($this->tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($this->branch);
+        $this->grant($manager, 'orders.cancel');
+
+        app(ManageOrderCancellationRequest::class)->approve($request, $manager);
+
+        $cancelled = $order->fresh();
+        $this->assertSame($manager->id, $cancelled->cancelled_by);
+        $this->assertSame('Pelanggan berubah pikiran.', $cancelled->cancel_reason);
+    }
+
     public function test_order_with_payment_cannot_be_submitted_for_cancellation(): void
     {
         $order = $this->makeOrder();

@@ -422,6 +422,7 @@ class OrderActionsTest extends TestCase
                     $order->fresh(),
                     OrderStatus::Cancelled,
                     $manager,
+                    note: 'Pelanggan membatalkan pesanan.',
                 );
                 $this->fail('An order with an unresolved gateway attempt must not be cancelled.');
             } catch (DomainException $exception) {
@@ -477,14 +478,14 @@ class OrderActionsTest extends TestCase
         $change = app(ChangeOrderStatus::class);
 
         try {
-            $change->handle($paid, OrderStatus::Cancelled, $manager);
+            $change->handle($paid, OrderStatus::Cancelled, $manager, note: 'Pelanggan membatalkan pesanan.');
             $this->fail('Order with a payment must be refunded before cancelling.');
         } catch (DomainException) {
             $this->assertSame(OrderStatus::Received, $paid->fresh()->status);
         }
 
         app(RecordPayment::class)->handle($paid, 5000, PaymentMethod::Cash, $manager, PaymentType::Refund);
-        $change->handle($paid, OrderStatus::Cancelled, $manager);
+        $change->handle($paid, OrderStatus::Cancelled, $manager, note: 'Pelanggan membatalkan pesanan.');
         $this->assertSame(OrderStatus::Cancelled, $paid->status);
 
         $this->expectException(DomainException::class);

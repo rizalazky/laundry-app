@@ -62,7 +62,17 @@ class ChangeOrderStatus
             throw new DomainException('Anda tidak memiliki izin untuk membatalkan order secara langsung. Ajukan pembatalan untuk persetujuan pemilik atau manajer.');
         }
 
-        return DB::transaction(function () use ($order, $to, $actor, $note, $workerId, $machineCode): Order {
+        // Every cancellation path (direct or approved request) must record
+        // who cancelled and why, so the reason is enforced here in the
+        // service layer, not only in the UI form.
+        $cancelReason = $to === OrderStatus::Cancelled ? trim((string) $note) : null;
+
+        if ($to === OrderStatus::Cancelled
+            && (mb_strlen($cancelReason) < 5 || mb_strlen($cancelReason) > 500)) {
+            throw new DomainException('Alasan pembatalan wajib diisi antara 5 sampai 500 karakter.');
+        }
+
+        return DB::transaction(function () use ($order, $to, $actor, $note, $cancelReason, $workerId, $machineCode): Order {
             $locked = Order::query()->withoutGlobalScopes()
                 ->whereKey($order->getKey())->lockForUpdate()->firstOrFail();
 
@@ -187,9 +197,8 @@ class ChangeOrderStatus
             $locked->forceFill([
                 'status' => $to,
                 'cancelled_at' => $to === OrderStatus::Cancelled ? $transitionedAt : null,
-                'cancel_reason' => $to === OrderStatus::Cancelled && is_string($note) && trim($note) !== ''
-                    ? trim($note)
-                    : null,
+                'cancelled_by' => $to === OrderStatus::Cancelled ? $actor->getKey() : null,
+                'cancel_reason' => $cancelReason,
             ])->save();
 
             if ($to === OrderStatus::Cancelled) {

@@ -153,6 +153,39 @@ class OwnerOrderAdministrationActionsTest extends TestCase
             ->assertActionHidden('cancelOrder');
     }
 
+    public function test_cancelled_order_detail_shows_who_cancelled_and_why(): void
+    {
+        $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create(['name' => 'Kasir Pengaju']);
+        $order = Order::factory()->for($this->branch)->create();
+        $order->forceFill([
+            'status' => 'cancelled',
+            'cancelled_at' => now(),
+            'cancelled_by' => $this->owner->id,
+            'cancel_reason' => 'Pelanggan berubah pikiran.',
+        ])->save();
+        $order->cancellationRequests()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'requested_by' => $cashier->id,
+            'reviewed_by' => $this->owner->id,
+            'status' => OrderCancellationRequest::STATUS_APPROVED,
+            'reason' => 'Pelanggan berubah pikiran.',
+            'requested_at' => now(),
+            'reviewed_at' => now(),
+        ]);
+
+        Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->assertSee('Pembatalan')
+            ->assertSee('Dibatalkan Oleh')
+            ->assertSee($this->owner->name)
+            ->assertSee('Alasan Pembatalan')
+            ->assertSee('Pelanggan berubah pikiran.')
+            ->assertSee('Diajukan Oleh')
+            ->assertSee('Kasir Pengaju')
+            ->assertSee('Disetujui Oleh');
+    }
+
     public function test_owner_can_approve_refund_or_compensation_from_the_order_detail_page(): void
     {
         $this->assertTrue($this->owner->hasPermissionTo('finance.manage'));
