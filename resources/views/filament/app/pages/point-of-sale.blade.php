@@ -301,23 +301,10 @@
                             @endif
                         </div>
                         @if ($this->customerId !== null)
-                            <div class="space-y-1">
-                                <label for="pos-point-reward" class="mb-1 block text-sm text-gray-600 dark:text-gray-300">Tukar Poin · Saldo {{ number_format($this->customerPointsBalance(), 0, ',', '.') }} poin</label>
-                                <select id="pos-point-reward" wire:model.live="pointRewardId" class="fi-input block w-full rounded-lg border-gray-300 text-sm dark:border-gray-600 dark:bg-gray-800">
-                                    <option value="">Tidak menukar poin</option>
-                                    @foreach ($this->pointRewardOptions() as $rewardOption)
-                                        <option value="{{ $rewardOption['id'] }}" @disabled(! $rewardOption['affordable'])>{{ $rewardOption['label'] }}{{ $rewardOption['affordable'] ? '' : ' (poin tidak cukup)' }}</option>
-                                    @endforeach
-                                </select>
-                                @if ($this->pointDiscountAmount() !== '0.00')
-                                    <div class="flex items-center justify-between gap-3 text-sm text-success-700 dark:text-success-400">
-                                        <span>Diskon poin diterapkan</span>
-                                        <span class="font-medium tabular-nums">− Rp {{ $this->formatMoney((float) $this->pointDiscountAmount()) }}</span>
-                                    </div>
-                                @elseif ($error = $this->pointRedeemError())
-                                    <p class="text-xs text-danger-600">{{ $error }}</p>
-                                @endif
-                            </div>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">
+                                Saldo poin pelanggan: {{ number_format($this->customerPointsBalance(), 0, ',', '.') }} poin.
+                                Penukaran poin dilakukan di menu Tukar Poin; voucher hasil penukaran dimasukkan sebagai Kode Voucher di atas.
+                            </p>
                         @endif
                         <div>
                             <label for="pos-discount" class="mb-1 block text-sm text-gray-600 dark:text-gray-300">Diskon manual (Rp)</label>

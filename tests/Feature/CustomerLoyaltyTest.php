@@ -55,7 +55,7 @@ class CustomerLoyaltyTest extends TestCase
 
         $this->actingAs($owner);
 
-        $log = app(RedeemCustomerReward::class)->handle($owner, $customer->id, $reward->id);
+        $log = app(RedeemCustomerReward::class)->handle($owner, $customer->id, $reward->id)['point_log'];
 
         $this->assertSame(PointLog::TYPE_REDEEM, $log->type);
         $this->assertSame(100, $log->points);

@@ -69,6 +69,8 @@ class PointRewardResource extends Resource
         return $table->columns([
             TextColumn::make('reward_name')->label('Nama Hadiah')->searchable()->sortable(),
             TextColumn::make('points_required')->label('Poin Dibutuhkan')->numeric()->sortable(),
+            TextColumn::make('discount_amount')->label('Voucher Tukar Poin')
+                ->formatStateUsing(fn ($state): string => (float) $state > 0 ? 'Rp '.number_format((float) $state, 0, ',', '.') : 'Hadiah barang'),
             TextColumn::make('stock')->label('Stok')->placeholder('Tanpa batas'),
             IconColumn::make('is_active')->label('Aktif')->boolean(),
         ])->recordActions([

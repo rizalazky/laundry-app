@@ -27,6 +27,7 @@ class PermissionSeeder extends Seeder
             ['name' => 'Kelola Promo dan Voucher', 'slug' => 'promotions.manage', 'group' => 'Promosi'],
             ['name' => 'Lihat Poin dan Hadiah', 'slug' => 'loyalty.view', 'group' => 'Promosi'],
             ['name' => 'Kelola Poin dan Hadiah', 'slug' => 'loyalty.manage', 'group' => 'Promosi'],
+            ['name' => 'Tukar Poin Pelanggan', 'slug' => 'loyalty.redeem', 'group' => 'Promosi'],
             ['name' => 'Lihat Afiliasi', 'slug' => 'affiliates.view', 'group' => 'Afiliasi'],
             ['name' => 'Kelola Afiliasi', 'slug' => 'affiliates.manage', 'group' => 'Afiliasi'],
             ['name' => 'Lihat Layanan', 'slug' => 'services.view', 'group' => 'Layanan'],

@@ -14,7 +14,7 @@ class Voucher extends Model
     public const TYPE_REFERRAL = 'referral';
 
     protected $fillable = [
-        'tenant_id', 'promo_id', 'code', 'voucher_type', 'quota',
+        'tenant_id', 'promo_id', 'customer_id', 'code', 'voucher_type', 'quota',
         'used_count', 'starts_at', 'expires_at', 'is_active',
     ];
 
@@ -32,6 +32,15 @@ class Voucher extends Model
     public function promo(): BelongsTo
     {
         return $this->belongsTo(Promo::class);
+    }
+
+    /**
+     * Customer this voucher is bound to (point-redemption vouchers).
+     * Null means a general voucher anyone may use.
+     */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
     }
 
     public function remainingQuota(): ?int
