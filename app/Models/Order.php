@@ -139,19 +139,6 @@ class Order extends Model
         return $this->belongsTo(User::class, 'cancelled_by');
     }
 
-    /**
-     * The approved cancellation request behind this order's cancellation,
-     * when it was cancelled through the request flow instead of directly.
-     */
-    public function approvedCancellationRequest(): ?OrderCancellationRequest
-    {
-        return $this->cancellationRequests()
-            ->with(['requester', 'reviewer'])
-            ->where('status', OrderCancellationRequest::STATUS_APPROVED)
-            ->latest('id')
-            ->first();
-    }
-
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class);
