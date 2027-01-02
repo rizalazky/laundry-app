@@ -14,6 +14,13 @@ class OrderCancellationRequest extends Model
     public const STATUS_APPROVED = 'approved';
     public const STATUS_REJECTED = 'rejected';
 
+    /**
+     * The order was cancelled directly (owner / permitted manager) while
+     * this request was still pending, so the request no longer needs a
+     * review decision and must not stay actionable.
+     */
+    public const STATUS_SUPERSEDED = 'superseded';
+
     protected $fillable = [
         'tenant_id',
         'order_id',

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Orders\ChangeOrderStatus;
 use App\Actions\Orders\CreateOrder;
 use App\Actions\Orders\ManageOrderCancellationRequest;
 use App\Enums\OrderStatus;
@@ -165,6 +166,77 @@ class OrderCancellationRequestTest extends TestCase
 
         $this->expectException(DomainException::class);
         app(ManageOrderCancellationRequest::class)->approve($managerRequest, $manager);
+    }
+
+    public function test_direct_cancel_policy_allows_owner_and_permitted_manager_only(): void
+    {
+        $order = $this->makeOrder();
+
+        $owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
+        $this->grant($owner, 'orders.view');
+        $this->assertTrue($owner->can('cancel', $order));
+
+        $manager = User::factory()->for($this->tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($this->branch);
+        $this->grant($manager, 'orders.view');
+        $this->assertFalse($manager->can('cancel', $order));
+
+        $this->grant($manager, 'orders.cancel');
+        $this->assertTrue($manager->can('cancel', $order));
+
+        $this->grant($this->cashier, 'orders.view');
+        $this->assertFalse($this->cashier->can('cancel', $order));
+
+        $operator = User::factory()->for($this->tenant)->withRole('operator')->create();
+        $operator->branches()->attach($this->branch);
+        $this->grant($operator, 'orders.view');
+        $this->assertFalse($operator->can('cancel', $order));
+    }
+
+    public function test_manager_without_cancel_permission_cannot_cancel_directly_in_the_backend(): void
+    {
+        $order = $this->makeOrder();
+
+        $manager = User::factory()->for($this->tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($this->branch);
+
+        $this->expectException(DomainException::class);
+        app(ChangeOrderStatus::class)->handle(
+            order: $order,
+            to: OrderStatus::Cancelled,
+            user: $manager,
+            note: 'Pelanggan membatalkan pesanan.',
+        );
+    }
+
+    public function test_pending_request_cannot_be_approved_after_a_direct_cancellation(): void
+    {
+        $order = $this->makeOrder();
+        $request = app(ManageOrderCancellationRequest::class)->request(
+            $order,
+            'Pelanggan berubah pikiran.',
+            $this->cashier,
+        );
+
+        $owner = User::factory()->for($this->tenant)->withRole('tenant_owner')->create();
+        app(ChangeOrderStatus::class)->handle(
+            order: $order,
+            to: OrderStatus::Cancelled,
+            user: $owner,
+            note: 'Dibatalkan langsung oleh pemilik.',
+        );
+
+        $this->assertSame(
+            OrderCancellationRequest::STATUS_SUPERSEDED,
+            $request->fresh()->status,
+        );
+
+        $manager = User::factory()->for($this->tenant)->withRole('branch_manager')->create();
+        $manager->branches()->attach($this->branch);
+        $this->grant($manager, 'orders.cancel');
+
+        $this->expectException(DomainException::class);
+        app(ManageOrderCancellationRequest::class)->approve($request->fresh(), $manager);
     }
 
     public function test_order_with_payment_cannot_be_submitted_for_cancellation(): void

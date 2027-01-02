@@ -95,6 +95,64 @@ class OwnerOrderAdministrationActionsTest extends TestCase
         $this->assertSame('received', $order->fresh()->status->value);
     }
 
+    public function test_owner_can_cancel_an_unpaid_order_directly_without_a_pending_request(): void
+    {
+        $order = Order::factory()->for($this->branch)->create();
+
+        Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->assertActionVisible('cancelOrder')
+            ->callAction('cancelOrder', data: [
+                'reason' => 'Pelanggan membatalkan lewat telepon.',
+            ])
+            ->assertNotified();
+
+        $this->assertSame('cancelled', $order->fresh()->status->value);
+        $this->assertSame('Pelanggan membatalkan lewat telepon.', $order->fresh()->cancel_reason);
+    }
+
+    public function test_owner_direct_cancel_closes_a_pending_cancellation_request(): void
+    {
+        $order = Order::factory()->for($this->branch)->create();
+        $cashier = User::factory()->for($this->tenant)->withRole('cashier')->create();
+
+        $request = $order->cancellationRequests()->create([
+            'tenant_id' => $this->tenant->id,
+            'branch_id' => $this->branch->id,
+            'requested_by' => $cashier->id,
+            'status' => OrderCancellationRequest::STATUS_PENDING,
+            'reason' => 'Pelanggan berubah pikiran.',
+            'requested_at' => now(),
+        ]);
+
+        Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->callAction('cancelOrder', data: [
+                'reason' => 'Dibatalkan langsung oleh pemilik.',
+            ])
+            ->assertNotified();
+
+        $this->assertSame('cancelled', $order->fresh()->status->value);
+        // The pending request must not stay actionable after the order is
+        // already cancelled; it is closed as superseded by the direct
+        // cancellation, with the owner recorded as the reviewer.
+        $this->assertDatabaseHas('order_cancellation_requests', [
+            'id' => $request->id,
+            'status' => OrderCancellationRequest::STATUS_SUPERSEDED,
+            'reviewed_by' => $this->owner->id,
+        ]);
+    }
+
+    public function test_owner_direct_cancel_action_is_hidden_for_a_paid_order(): void
+    {
+        $order = Order::factory()->for($this->branch)->create();
+        $order->forceFill(['paid_amount' => '50000.00'])->save();
+
+        Livewire::test(OwnerViewOrder::class, ['record' => $order->getKey()])
+            ->assertOk()
+            ->assertActionHidden('cancelOrder');
+    }
+
     public function test_owner_can_approve_refund_or_compensation_from_the_order_detail_page(): void
     {
         $this->assertTrue($this->owner->hasPermissionTo('finance.manage'));

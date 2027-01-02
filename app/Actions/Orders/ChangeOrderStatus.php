@@ -13,6 +13,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\CourierTask;
 use App\Models\Order;
+use App\Models\OrderCancellationRequest;
 use App\Models\OrderGatewayPaymentAttempt;
 use App\Models\OrderStatusLog;
 use App\Models\ProductionLog;
@@ -49,6 +50,16 @@ class ChangeOrderStatus
 
         if (! $to->canBeSetByRole($actor->role)) {
             throw new DomainException('Peran Anda tidak diizinkan mengubah status ke "'.$to->label().'".');
+        }
+
+        // Direct cancellation mirrors OrderPolicy::cancel: the owner, or a
+        // branch manager granted orders.cancel. Approving a cancellation
+        // request also lands here, with an approver who already passed the
+        // same permission check in ManageOrderCancellationRequest.
+        if ($to === OrderStatus::Cancelled
+            && $actor->role !== 'tenant_owner'
+            && ! $actor->hasPermissionTo('orders.cancel')) {
+            throw new DomainException('Anda tidak memiliki izin untuk membatalkan order secara langsung. Ajukan pembatalan untuk persetujuan pemilik atau manajer.');
         }
 
         return DB::transaction(function () use ($order, $to, $actor, $note, $workerId, $machineCode): Order {
@@ -190,6 +201,25 @@ class ChangeOrderStatus
                 // only on full refund: a pay-later or Rp0-total order has
                 // no payment to refund, so the refund path never runs.
                 app(ReverseRefundedOrderEffects::class)->returnRedeemedPoints($locked, 'pembatalan');
+
+                // A direct cancellation (owner / permitted manager) while
+                // a request is still pending closes that request as
+                // superseded, so it cannot be approved afterwards against
+                // an already-cancelled order. When this cancellation is
+                // itself the approval, ManageOrderCancellationRequest
+                // overwrites the row to approved right after.
+                OrderCancellationRequest::query()->withoutGlobalScopes()
+                    ->where('tenant_id', $locked->tenant_id)
+                    ->where('order_id', $locked->getKey())
+                    ->where('status', OrderCancellationRequest::STATUS_PENDING)
+                    ->lockForUpdate()
+                    ->get()
+                    ->each(fn (OrderCancellationRequest $pending) => $pending->forceFill([
+                        'status' => OrderCancellationRequest::STATUS_SUPERSEDED,
+                        'reviewed_by' => $actor->getKey(),
+                        'reviewed_at' => $transitionedAt,
+                        'review_reason' => 'Order dibatalkan langsung oleh '.$actor->name.'.',
+                    ])->save());
             }
 
             if ($to === OrderStatus::Completed && $locked->payment_status === PaymentStatus::Paid) {

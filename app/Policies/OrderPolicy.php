@@ -79,9 +79,13 @@ class OrderPolicy
 
     public function cancel(User $user, Order $order): bool
     {
+        // Direct cancellation without a request: the owner, or a branch
+        // manager the owner granted orders.cancel. Cashiers request
+        // cancellation instead (orders.cancel.request).
         return $this->canAccessOrder($user, $order)
-            && $user->role === 'branch_manager'
-            && $user->hasPermissionTo('orders.cancel');
+            && ($user->role === 'tenant_owner'
+                || ($user->role === 'branch_manager'
+                    && $user->hasPermissionTo('orders.cancel')));
     }
 
     private function isActiveTenantOwner(User $user): bool
