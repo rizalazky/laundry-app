@@ -66,6 +66,7 @@ class LoyaltyPointRuleTest extends TestCase
 
         $this->assertSame($goldRule->id, $log->loyalty_point_rule_id);
         $this->assertSame(5, $log->points);
+        $this->assertStringContainsString($order->invoice_no, $log->description);
         $this->assertTrue($log->expires_at->equalTo($goldRule->ends_at));
         $this->assertSame(5, (int) $this->customer->fresh()->loyalty_points);
         $this->assertDatabaseHas('loyalty_point_lots', [

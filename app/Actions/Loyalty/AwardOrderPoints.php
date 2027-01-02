@@ -99,7 +99,7 @@ class AwardOrderPoints
                 'loyalty_point_rule_id' => $rule->id,
                 'type' => PointLog::TYPE_EARN,
                 'points' => $points,
-                'description' => 'Poin otomatis: '.$rule->name,
+                'description' => 'Poin otomatis: '.$rule->name.' dari pesanan '.$lockedOrder->invoice_no,
                 'expires_at' => $rule->ends_at,
             ]);
 
