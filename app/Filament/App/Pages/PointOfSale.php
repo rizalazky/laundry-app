@@ -23,7 +23,6 @@ use App\Models\CustomerMembership;
 use App\Models\EdcMachine;
 use App\Models\Order;
 use App\Models\OrderPackage;
-use App\Models\PointReward;
 use App\Models\Service;
 use App\Models\TenantPaymentMethod;
 use App\Models\TransferPaymentSubmission;
@@ -102,8 +101,6 @@ class PointOfSale extends Page implements HasForms
     public string $discount = '0';
 
     public string $voucherCode = '';
-
-    public ?int $pointRewardId = null;
 
     public bool $paymentModalOpen = false;
 
@@ -420,7 +417,6 @@ class PointOfSale extends Page implements HasForms
             ->findOrFail($customerId);
 
         $this->customerId = (int) $customer->getKey();
-        $this->pointRewardId = null;
         $this->customerForm['customerId'] = $this->customerId;
         $this->checkoutStep = 'cart';
         $this->lastCreatedOrderId = null;
@@ -429,7 +425,6 @@ class PointOfSale extends Page implements HasForms
     public function syncCustomerSelection(mixed $value): void
     {
         $this->customerId = filled($value) ? (int) $value : null;
-        $this->pointRewardId = null;
         $this->checkoutStep = $this->customerId === null ? 'customer' : 'cart';
 
         if ($this->customerId !== null) {
@@ -453,7 +448,6 @@ class PointOfSale extends Page implements HasForms
         ]);
 
         $this->customerId = (int) $customer->getKey();
-        $this->pointRewardId = null;
         $this->customerForm['customerId'] = $this->customerId;
         $this->checkoutStep = 'cart';
         $this->lastCreatedOrderId = null;
@@ -519,7 +513,6 @@ class PointOfSale extends Page implements HasForms
     public function clearCustomer(): void
     {
         $this->customerId = null;
-        $this->pointRewardId = null;
         $this->customerForm['customerId'] = null;
         $this->checkoutStep = 'customer';
     }
@@ -696,7 +689,6 @@ class PointOfSale extends Page implements HasForms
         $this->resetServiceEditor();
         $this->discount = '0';
         $this->voucherCode = '';
-        $this->pointRewardId = null;
         $this->paymentLines = [];
         $this->paymentLineProof = null;
         $this->paymentLineProofs = [];
@@ -1070,6 +1062,7 @@ class PointOfSale extends Page implements HasForms
                 tenantId: (int) $this->currentBranch()->tenant_id,
                 voucherCode: $this->voucherCode,
                 subtotal: BigDecimal::of($this->subtotal()),
+                customerId: $this->customerId,
             );
 
             return [
@@ -1093,6 +1086,7 @@ class PointOfSale extends Page implements HasForms
                 tenantId: (int) $this->currentBranch()->tenant_id,
                 voucherCode: $this->voucherCode,
                 subtotal: BigDecimal::of($this->subtotal()),
+                customerId: $this->customerId,
             );
 
             return null;
@@ -1111,87 +1105,11 @@ class PointOfSale extends Page implements HasForms
         return (int) ($this->selectedCustomer()?->loyalty_points ?? 0);
     }
 
-    /**
-     * Rewards redeemable as a POS discount for the selected customer.
-     *
-     * @return list<array{id: int, label: string, points_required: int, discount_amount: string, affordable: bool}>
-     */
-    public function pointRewardOptions(): array
-    {
-        if ($this->customerId === null) {
-            return [];
-        }
-
-        $balance = $this->customerPointsBalance();
-
-        return PointReward::query()
-            ->where('tenant_id', $this->currentBranch()->tenant_id)
-            ->where('is_active', true)
-            ->where('discount_amount', '>', 0)
-            ->where(fn ($query) => $query->whereNull('stock')->orWhere('stock', '>=', 1))
-            ->orderBy('points_required')
-            ->get()
-            ->map(fn (PointReward $reward): array => [
-                'id' => (int) $reward->getKey(),
-                'label' => $reward->reward_name.' · '.number_format((int) $reward->points_required, 0, ',', '.').' poin = Rp '.$this->formatMoney((float) $reward->discount_amount),
-                'points_required' => (int) $reward->points_required,
-                'discount_amount' => (string) $reward->discount_amount,
-                'affordable' => $balance >= (int) $reward->points_required,
-            ])
-            ->all();
-    }
-
-    public function selectedPointReward(): ?array
-    {
-        if ($this->pointRewardId === null) {
-            return null;
-        }
-
-        foreach ($this->pointRewardOptions() as $option) {
-            if ($option['id'] === $this->pointRewardId) {
-                return $option;
-            }
-        }
-
-        return null;
-    }
-
-    public function pointDiscountAmount(): string
-    {
-        $reward = $this->selectedPointReward();
-
-        if ($reward === null || ! $reward['affordable']) {
-            return '0.00';
-        }
-
-        return (string) BigDecimal::of($reward['discount_amount'])->toScale(2, RoundingMode::HalfUp);
-    }
-
-    public function pointRedeemError(): ?string
-    {
-        if ($this->pointRewardId === null) {
-            return null;
-        }
-
-        $reward = $this->selectedPointReward();
-
-        if ($reward === null) {
-            return 'Hadiah poin tidak tersedia atau tidak aktif.';
-        }
-
-        if (! $reward['affordable']) {
-            return 'Poin pelanggan tidak mencukupi untuk menukarkan hadiah ini.';
-        }
-
-        return null;
-    }
-
     public function totalDiscountAmount(): string
     {
         return (string) BigDecimal::of($this->discountAmount())
             ->plus($this->membershipDiscountAmount())
             ->plus($this->promoDiscountAmount())
-            ->plus($this->pointDiscountAmount())
             ->toScale(2, RoundingMode::HalfUp);
     }
 
@@ -1736,7 +1654,6 @@ class PointOfSale extends Page implements HasForms
             'cart.*.notes' => ['nullable', 'string', 'max:5000'],
             'discount' => ['required', 'numeric', 'min:0', 'decimal:0,2'],
             'voucherCode' => ['nullable', 'string', 'max:100'],
-            'pointRewardId' => ['nullable', 'integer'],
             'paymentMode' => ['required', 'in:pay_later,partial,full'],
             'paymentChannel' => ['required', 'in:manual,gateway'],
             'paymentLines' => ['array'],
@@ -1866,7 +1783,6 @@ class PointOfSale extends Page implements HasForms
                     discount: (string) $discount,
                     voucherCode: filled($this->voucherCode) ? $this->voucherCode : null,
                     packages: $packageGroups,
-                    pointRewardId: $this->pointRewardId,
                 );
 
                 if ($paymentMode === 'full' && ! BigDecimal::of((string) $order->total)->isEqualTo($paymentTotal)) {
@@ -1979,7 +1895,6 @@ class PointOfSale extends Page implements HasForms
         $this->resetServiceEditor();
         $this->discount = '0';
         $this->voucherCode = '';
-        $this->pointRewardId = null;
         $this->customerId = null;
         $this->customerForm = ['customerId' => null];
         $this->paymentLines = [];

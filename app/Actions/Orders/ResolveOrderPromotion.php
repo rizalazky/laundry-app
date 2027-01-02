@@ -15,7 +15,7 @@ class ResolveOrderPromotion
      *
      * @throws DomainException
      */
-    public function handle(int $tenantId, string $voucherCode, BigDecimal $subtotal): array
+    public function handle(int $tenantId, string $voucherCode, BigDecimal $subtotal, ?int $customerId = null): array
     {
         $code = strtoupper(trim($voucherCode));
 
@@ -39,6 +39,13 @@ class ResolveOrderPromotion
             || ($voucher->expires_at !== null && $voucher->expires_at->isPast())
         ) {
             throw new DomainException('Voucher belum berlaku atau sudah kedaluwarsa.');
+        }
+
+        // Point-redemption vouchers are bound to the customer who
+        // exchanged their points; general vouchers (customer_id null)
+        // stay usable by anyone.
+        if ($voucher->customer_id !== null && (int) $voucher->customer_id !== $customerId) {
+            throw new DomainException('Voucher ini hanya dapat digunakan oleh pelanggan yang menukarkan poin.');
         }
 
         if ($voucher->voucher_type !== Voucher::TYPE_GENERAL) {

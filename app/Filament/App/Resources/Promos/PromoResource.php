@@ -57,7 +57,11 @@ class PromoResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('tenant_id', Auth::user()?->tenant_id);
+        // Point-redemption snapshot promos are managed by the Tukar
+        // Poin flow; editing one would change a voucher a customer
+        // already paid for with points.
+        return parent::getEloquentQuery()->where('tenant_id', Auth::user()?->tenant_id)
+            ->where('category', '!=', Promo::CATEGORY_POINT_REWARD);
     }
 
     public static function form(Schema $schema): Schema

@@ -27,6 +27,7 @@ class VoucherForm
                 ])->default(Voucher::TYPE_GENERAL)->required()->rules(['in:'.Voucher::TYPE_GENERAL]),
                 Select::make('promo_id')->label('Promo Terkait')->options(fn (): array => Promo::query()
                     ->where('tenant_id', Auth::user()?->tenant_id)
+                    ->where('category', '!=', Promo::CATEGORY_POINT_REWARD)
                     ->orderBy('name')->pluck('name', 'id')->all())
                     ->searchable()->preload()->placeholder('Tanpa promo'),
                 TextInput::make('quota')->label('Kuota Penggunaan')->numeric()->integer()->minValue(1)

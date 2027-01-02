@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\App\Pages\Billing;
 use App\Filament\App\Pages\GeneralSettings;
 use App\Filament\App\Pages\PaymentGatewaySettings;
+use App\Filament\App\Pages\TukarPoin;
 use App\Filament\App\Resources\ActivityLogs\ActivityLogResource;
 use App\Filament\App\Resources\AffiliateReferrals\AffiliateReferralResource;
 use App\Filament\App\Resources\CourierTasks\CourierTaskResource;
@@ -105,6 +106,7 @@ class OwnerPanelProvider extends PanelProvider
                 GeneralSettings::class,
                 PaymentGatewaySettings::class,
                 TenantDataReset::class,
+                TukarPoin::class,
             ])
             ->widgets([
                 OnboardingChecklist::class,
