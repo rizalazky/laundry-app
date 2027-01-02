@@ -56,6 +56,7 @@ class DefaultRolePermissionService
             'orders.update',
             'orders.payment',
             'orders.handover',
+            'orders.cancel.request',
             'customers.view',
             'customers.manage',
             'memberships.view',
