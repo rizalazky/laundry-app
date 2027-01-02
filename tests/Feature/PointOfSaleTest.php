@@ -141,6 +141,33 @@ class PointOfSaleTest extends TestCase
             ->assertSet('checkoutStep', 'customer');
     }
 
+    public function test_pos_empty_checkout_names_what_is_missing_instead_of_silently_disabling(): void
+    {
+        $this->actAsCashier();
+
+        // UAT-043 / SC-138: the cashier must be told what is missing
+        // (customer first, then a service), not left with a silently
+        // disabled checkout button, and no empty order may be created.
+        Livewire::test(PointOfSale::class)
+            ->assertSet('checkoutStep', 'customer')
+            ->assertDontSee('Cuci Kiloan')
+            ->call('selectCustomer', $this->customer->id)
+            ->assertSet('checkoutStep', 'cart')
+            ->assertSee('Tambahkan minimal satu layanan untuk melanjutkan checkout.')
+            ->call('continueToSummary')
+            ->assertSet('checkoutStep', 'cart')
+            ->assertNotified('Keranjang masih kosong')
+            ->call('addToCart', $this->service->id)
+            ->call('adjustServiceQuantity', $this->service->id, -1)
+            ->assertSet('cart', [])
+            ->assertSee('Tambahkan minimal satu layanan untuk melanjutkan checkout.')
+            ->call('continueToSummary')
+            ->assertSet('checkoutStep', 'cart')
+            ->assertNotified('Keranjang masih kosong');
+
+        $this->assertSame(0, Order::query()->count());
+    }
+
     public function test_pos_checkout_uses_dedicated_stages_and_preserves_order_state_between_them(): void
     {
         $this->actAsCashier();

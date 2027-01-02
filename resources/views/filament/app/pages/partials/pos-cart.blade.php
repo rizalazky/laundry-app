@@ -56,8 +56,11 @@
             <span class="font-semibold text-gray-900 dark:text-white">Subtotal</span>
             <span class="text-lg font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ $livewire->formatMoney((float) $livewire->subtotal()) }}</span>
         </div>
-        <x-filament::button type="button" color="primary" size="xl" class="w-full" wire:click="continueToSummary" :disabled="count($livewire->cartLines()) === 0">
+        <x-filament::button type="button" color="primary" size="xl" class="w-full" wire:click="continueToSummary">
             Lanjut ke Ringkasan
         </x-filament::button>
+        @if (count($livewire->cartLines()) === 0)
+            <p class="text-center text-sm text-gray-500 dark:text-gray-400">Tambahkan minimal satu layanan untuk melanjutkan checkout.</p>
+        @endif
     </div>
 </div>

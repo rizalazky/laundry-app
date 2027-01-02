@@ -546,7 +546,7 @@ class PointOfSale extends Page implements HasForms
     {
         $this->ensureCustomerSelected();
         if ($this->cartLines() === []) {
-            Notification::make()->title('Keranjang masih kosong')->warning()->send();
+            Notification::make()->title('Keranjang masih kosong')->body('Tambahkan minimal satu layanan untuk melanjutkan checkout.')->warning()->send();
             return;
         }
         $this->checkoutStep = 'summary';
@@ -1196,7 +1196,7 @@ class PointOfSale extends Page implements HasForms
         $this->ensureCustomerSelected();
 
         if ($this->cart === []) {
-            Notification::make()->title('Keranjang masih kosong')->warning()->send();
+            Notification::make()->title('Keranjang masih kosong')->body('Tambahkan minimal satu layanan untuk melanjutkan checkout.')->warning()->send();
 
             return;
         }
@@ -1714,6 +1714,9 @@ class PointOfSale extends Page implements HasForms
                 ? ['required', 'numeric', 'gt:0', 'decimal:0,2']
                 : ['nullable'],
         ], [
+            'customerId.required' => 'Pilih pelanggan terlebih dahulu untuk melanjutkan checkout.',
+            'cart.required' => 'Tambahkan minimal satu layanan untuk melanjutkan checkout.',
+            'cart.min' => 'Tambahkan minimal satu layanan untuk melanjutkan checkout.',
             'paymentLines.*.amount.required_if' => 'Nominal pembayaran wajib diisi.',
             'paymentLines.*.amount.numeric' => 'Nominal pembayaran harus berupa angka.',
             'paymentLines.*.amount.gt' => 'Nominal pembayaran harus lebih dari Rp 0.',
