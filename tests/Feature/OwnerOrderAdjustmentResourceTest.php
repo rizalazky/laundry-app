@@ -57,6 +57,35 @@ class OwnerOrderAdjustmentResourceTest extends TestCase
         );
     }
 
+    public function test_owner_adjustment_queue_shows_who_decided_and_who_paid(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $owner = User::factory()->for($tenant)->withRole('tenant_owner')
+            ->create(['name' => 'Owner Penyetuju UAT']);
+        $cashier = User::factory()->for($tenant)->withRole('cashier')
+            ->create(['name' => 'Kasir Pengaju UAT']);
+
+        $adjustment = $this->makeAdjustment($tenant, $owner);
+        $adjustment->update([
+            'requested_by' => $cashier->id,
+            'status' => OrderAdjustment::STATUS_PAID,
+            'approved_amount' => '5000.00',
+            'approved_by' => $owner->id,
+            'approved_at' => now()->subHour(),
+            'paid_by' => $owner->id,
+            'paid_at' => now(),
+        ]);
+
+        $this->withoutVite();
+
+        $this->actingAs($owner)
+            ->get('/owner/'.$tenant->slug.'/order-adjustments')
+            ->assertOk()
+            ->assertSee('Diputuskan Oleh')
+            ->assertSee('Dibayar Oleh')
+            ->assertSee('Owner Penyetuju UAT');
+    }
+
     public function test_owner_panel_discovers_the_adjustment_approval_resource(): void
     {
         $this->assertContains(
