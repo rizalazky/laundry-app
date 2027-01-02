@@ -11,6 +11,8 @@ use App\Enums\PaymentType;
 use App\Filament\App\Resources\Orders\Pages\ViewOrder;
 use App\Models\Branch;
 use App\Models\Customer;
+use App\Models\CustomerMembership;
+use App\Models\MemberTier;
 use App\Models\Order;
 use App\Models\Permission;
 use App\Models\RolePermission;
@@ -126,6 +128,40 @@ class OrderReceiptTest extends TestCase
                 'Rp 20.000',
             ])
             ->assertDontSee('LUNAS');
+    }
+
+    public function test_receipt_labels_membership_and_manual_discounts_separately(): void
+    {
+        $tier = MemberTier::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'name' => 'UAT Basic',
+            'price' => 0,
+            'duration_days' => 365,
+            'discount_percent' => 5,
+            'is_active' => true,
+        ]);
+
+        CustomerMembership::query()->create([
+            'tenant_id' => $this->tenant->id,
+            'customer_id' => $this->customer->id,
+            'member_tier_id' => $tier->id,
+            'started_at' => now()->subDay(),
+            'expired_at' => now()->addDays(364),
+            'status' => CustomerMembership::STATUS_ACTIVE,
+        ]);
+
+        // 4.5 kg x Rp7.000 = Rp31.500; membership 5% = Rp1.575, manual Rp500.
+        $order = $this->makeOrder(discount: 500);
+
+        $this->actingAs($this->staff('cashier'))
+            ->get(route('orders.receipt', $order))
+            ->assertOk()
+            ->assertSee('Diskon Membership')
+            ->assertSee('-Rp 1.575')
+            ->assertSee('Diskon Manual')
+            ->assertSee('-Rp 500')
+            ->assertDontSee('-Rp 2.075')
+            ->assertSee('Rp 29.425');
     }
 
     public function test_paid_order_shows_lunas_and_refunds_appear_as_negative_entries(): void
