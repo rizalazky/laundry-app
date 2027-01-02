@@ -200,7 +200,10 @@
                                     <span class="font-semibold text-gray-900 dark:text-white">Subtotal</span>
                                     <span class="text-xl font-bold tabular-nums text-primary-700 dark:text-primary-400">Rp {{ $this->formatMoney((float) $this->subtotal()) }}</span>
                                 </div>
-                                <x-filament::button type="button" size="xl" class="w-full" wire:click="continueToSummary" :disabled="count($this->cartLines()) === 0">Checkout</x-filament::button>
+                                <x-filament::button type="button" size="xl" class="w-full" wire:click="continueToSummary">Checkout</x-filament::button>
+                                @if (count($this->cartLines()) === 0)
+                                    <p class="mt-2 text-center text-sm text-gray-500 dark:text-gray-400">Tambahkan minimal satu layanan untuk melanjutkan checkout.</p>
+                                @endif
                             </div>
                         </div>
                     </div>
