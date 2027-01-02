@@ -219,18 +219,44 @@ class CreateOrder
                     ->dividedBy(100, 2, RoundingMode::HalfUp);
             }
 
-            $promotion = null;
-
-            if (filled($voucherCode)) {
-                $promotion = $this->resolveOrderPromotion->handle(
+            // A voucher code always wins over automatic promos (no
+            // stacking); without one, the best eligible auto-apply promo
+            // is resolved inside this transaction (UAT-026).
+            $promotion = filled($voucherCode)
+                ? $this->resolveOrderPromotion->handle(
                     tenantId: (int) $branch->tenant_id,
                     voucherCode: $voucherCode,
                     subtotal: $subtotal,
                     customerId: (int) $customer->getKey(),
+                )
+                : $this->resolveOrderPromotion->resolveAuto(
+                    tenantId: (int) $branch->tenant_id,
+                    subtotal: $subtotal,
+                    lock: true,
                 );
-            }
 
             $promoDiscount = $promotion['discount'] ?? BigDecimal::zero();
+
+            // Automatic promo cap (Serasi, 2027-01-02): the membership
+            // benefit is kept in full, and the automatic promo only fills
+            // the headroom left after the manual and membership
+            // discounts, so the total discount never exceeds the subtotal
+            // and checkout is never rejected because of a promo the
+            // cashier cannot remove. A voucher entered explicitly is not
+            // capped; its overflow stays an error the cashier can fix by
+            // removing the code.
+            if (blank($voucherCode) && $promotion !== null) {
+                $headroom = $subtotal
+                    ->minus($manualDiscount)
+                    ->minus($membershipDiscount);
+
+                if ($headroom->isLessThanOrEqualTo(0)) {
+                    $promoDiscount = BigDecimal::zero();
+                    $promotion = null;
+                } elseif ($promoDiscount->isGreaterThan($headroom)) {
+                    $promoDiscount = $headroom->toScale(2, RoundingMode::HalfUp);
+                }
+            }
 
             $totalDiscount = $manualDiscount->plus($membershipDiscount)->plus($promoDiscount)->toScale(2, RoundingMode::HalfUp);
 
@@ -343,7 +369,7 @@ class CreateOrder
                 );
             }
 
-            if ($promotion !== null) {
+            if (($promotion['voucher'] ?? null) !== null) {
                 $promotion['voucher']->increment('used_count');
             }
 

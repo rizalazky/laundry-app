@@ -298,6 +298,11 @@
                                 </div>
                             @elseif ($error = $this->voucherPreviewError())
                                 <p class="text-xs text-danger-600">{{ $error }}</p>
+                            @elseif ($autoPromo = $this->autoPromoPreview())
+                                <div class="flex items-center justify-between gap-3 text-sm text-success-700 dark:text-success-400">
+                                    <span>Promo otomatis diterapkan · {{ $autoPromo['promo_name'] }}</span>
+                                    <span class="font-medium tabular-nums">− Rp {{ $this->formatMoney((float) $autoPromo['discount']) }}</span>
+                                </div>
                             @endif
                         </div>
                         @if ($this->customerId !== null)
