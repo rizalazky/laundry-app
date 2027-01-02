@@ -127,6 +127,20 @@ class PointOfSaleTest extends TestCase
             ->firstOrFail();
     }
 
+    public function test_clearing_customer_resets_customer_selection(): void
+    {
+        $this->actAsCashier();
+
+        // Direct POS point redemption was removed in favour of the
+        // Tukar Poin menu, so clearing the customer only resets the
+        // customer selection and returns to the customer stage.
+        Livewire::test(PointOfSale::class)
+            ->set('customerId', $this->customer->id)
+            ->call('clearCustomer')
+            ->assertSet('customerId', null)
+            ->assertSet('checkoutStep', 'customer');
+    }
+
     public function test_pos_checkout_uses_dedicated_stages_and_preserves_order_state_between_them(): void
     {
         $this->actAsCashier();
