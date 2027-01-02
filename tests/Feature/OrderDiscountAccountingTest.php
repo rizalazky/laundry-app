@@ -147,6 +147,7 @@ class OrderDiscountAccountingTest extends TestCase
             order: $order,
             to: OrderStatus::Cancelled,
             user: $owner,
+            note: 'Pelanggan membatalkan pesanan.',
         );
 
         $reversal = $this->journalFor($tenant->id, 'order_cancellation', $order->id);
