@@ -210,6 +210,7 @@ class ChangeOrderStatus
                 // only on full refund: a pay-later or Rp0-total order has
                 // no payment to refund, so the refund path never runs.
                 app(ReverseRefundedOrderEffects::class)->returnRedeemedPoints($locked, 'pembatalan');
+                app(ReverseRefundedOrderEffects::class)->reverseCommissionsOnCancellation($locked);
 
                 // A direct cancellation (owner / permitted manager) while
                 // a request is still pending closes that request as

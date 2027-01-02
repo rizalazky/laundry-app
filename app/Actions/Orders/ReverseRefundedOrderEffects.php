@@ -44,6 +44,24 @@ class ReverseRefundedOrderEffects
         $this->returnRedeemedPoints($order);
     }
 
+    /**
+     * Commission is awarded when an order reaches Ready, before payment,
+     * so cancelling an unpaid Ready order would otherwise leave payable
+     * commission for an order that is never completed or paid. Mirror the
+     * full-refund behaviour exactly: same tenant toggle, only unpaid
+     * commission is cancelled, draft payrolls are adjusted, commission
+     * already paid through payroll stays earned.
+     *
+     * Runs inside the cancellation transaction with the order row locked.
+     */
+    public function reverseCommissionsOnCancellation(Order $order): void
+    {
+        $tenant = Tenant::query()->find($order->tenant_id);
+        if ($tenant === null || $tenant->reversesCommissionOnRefund()) {
+            $this->cancelUnpaidCommissions($order);
+        }
+    }
+
     private function cancelUnpaidCommissions(Order $order): void
     {
         $commissions = CommissionLog::query()->withoutGlobalScopes()

@@ -348,6 +348,94 @@ public function test_commission_reversal_on_refund_defaults_to_on(): void
         $this->assertSame('0.00', $payroll->net_salary);
     }
 
+    public function test_cancelling_an_unpaid_ready_order_cancels_its_unpaid_commission(): void
+    {
+        // Commission is awarded at Ready, before payment. Cancelling the
+        // unpaid order afterwards must not leave payable commission for
+        // an order that will never be completed or paid.
+        $order = $this->createReadyUnpaidOrder();
+        $commission = CommissionLog::query()->where('order_id', $order->id)->sole();
+        $this->assertSame(CommissionLog::STATUS_EARNED, $commission->status);
+
+        app(ChangeOrderStatus::class)->handle(
+            $order->fresh(),
+            OrderStatus::Cancelled,
+            $this->owner,
+            note: 'Pelanggan tidak mengambil cucian.',
+        );
+
+        $commission->refresh();
+        $this->assertSame(CommissionLog::STATUS_CANCELLED, $commission->status);
+        $this->assertNotNull($commission->cancelled_at);
+
+        $payroll = app(CreatePayroll::class)->handle(
+            $this->owner,
+            (int) $this->worker->getKey(),
+            now()->format('Y-m'),
+        );
+        $this->assertSame('0.00', $payroll->commission_total);
+    }
+
+    public function test_cancelling_adjusts_draft_payroll_that_already_includes_the_commission(): void
+    {
+        $order = $this->createReadyUnpaidOrder();
+        $payroll = app(CreatePayroll::class)->handle(
+            $this->owner,
+            (int) $this->worker->getKey(),
+            now()->format('Y-m'),
+        );
+        $this->assertSame('2000.00', $payroll->commission_total);
+
+        app(ChangeOrderStatus::class)->handle(
+            $order->fresh(),
+            OrderStatus::Cancelled,
+            $this->owner,
+            note: 'Pelanggan tidak mengambil cucian.',
+        );
+
+        $payroll->refresh();
+        $this->assertSame('0.00', $payroll->commission_total);
+        $this->assertSame('3000000.00', $payroll->net_salary);
+    }
+
+    public function test_cancelling_keeps_commission_when_tenant_disabled_reversal(): void
+    {
+        // Same tenant toggle as the refund path: owners who still want to
+        // pay commission on cancelled orders can turn reversal off.
+        $this->tenant->updateGeneralSettings(['reverse_commission_on_refund' => false]);
+        $order = $this->createReadyUnpaidOrder();
+
+        app(ChangeOrderStatus::class)->handle(
+            $order->fresh(),
+            OrderStatus::Cancelled,
+            $this->owner,
+            note: 'Pelanggan tidak mengambil cucian.',
+        );
+
+        $commission = CommissionLog::query()->where('order_id', $order->id)->sole();
+        $this->assertSame(CommissionLog::STATUS_EARNED, $commission->status);
+        $this->assertNull($commission->cancelled_at);
+    }
+
+    private function createReadyUnpaidOrder(): Order
+    {
+        $order = app(CreateOrder::class)->handle(
+            branch: $this->branch,
+            user: $this->cashier,
+            customerId: $this->customer->id,
+            items: [['service_id' => $this->service->id, 'quantity' => 2]],
+        );
+
+        ProductionLog::factory()->forOrder($order)->forWorker($this->worker)->create([
+            'stage' => 'washer',
+            'finished_at' => now(),
+        ]);
+
+        app(ChangeOrderStatus::class)->handle($order->fresh(), OrderStatus::Ready, $this->cashier);
+
+        return $order->fresh();
+    }
+
     private function createPointRule(): LoyaltyPointRule
     {
         return LoyaltyPointRule::query()->create([
