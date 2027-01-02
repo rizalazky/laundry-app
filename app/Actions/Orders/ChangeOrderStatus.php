@@ -230,6 +230,35 @@ class ChangeOrderStatus
                         'reviewed_at' => $transitionedAt,
                         'review_reason' => 'Order dibatalkan langsung oleh '.$actor->name.'.',
                     ])->save());
+
+                // Courier tasks still pending (assigned, including
+                // scheduled ones) are cancelled together with the order on
+                // every cancellation path, recording who cancelled the
+                // order and why. Tasks already in progress or completed are
+                // deliberately not changed here; UpdateCourierTaskStatus
+                // stops the courier from starting/completing them.
+                CourierTask::query()->withoutGlobalScopes()
+                    ->where('tenant_id', $locked->tenant_id)
+                    ->where('order_id', $locked->getKey())
+                    ->where('status', CourierTaskStatus::Assigned->value)
+                    ->lockForUpdate()
+                    ->get()
+                    ->each(function (CourierTask $task) use ($actor, $transitionedAt, $cancelReason, $locked): void {
+                        $task->forceFill([
+                            'status' => CourierTaskStatus::Cancelled,
+                            'cancelled_at' => $transitionedAt,
+                            'cancelled_by' => $actor->getKey(),
+                            'cancel_reason' => 'Order dibatalkan: '.$cancelReason,
+                        ])->save();
+
+                        $this->activityLogger->recordForAuthorizedActor($actor, 'courier_task.cancelled', $task, [
+                            'order_id' => $locked->getKey(),
+                            'invoice_no' => $locked->invoice_no,
+                            'courier_id' => $task->courier_id,
+                            'automatic' => true,
+                            'reason' => 'Order dibatalkan: '.$cancelReason,
+                        ]);
+                    });
             }
 
             if ($to === OrderStatus::Completed && $locked->payment_status === PaymentStatus::Paid) {
