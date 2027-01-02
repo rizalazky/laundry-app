@@ -239,7 +239,7 @@ class ChangeOrderStatus
             OrderStatusLog::query()->create([
                 'order_id' => $locked->getKey(), 'user_id' => $actor->getKey(),
                 'worker_id' => $workerId, 'machine_code' => $machineCode,
-                'from_status' => $from, 'to_status' => $to, 'note' => $note,
+                'from_status' => $from, 'to_status' => $to, 'note' => $cancelReason ?? $note,
             ]);
 
             $this->activityLogger->recordForAuthorizedActor($actor, 'order.status_changed', $locked, [
@@ -250,7 +250,7 @@ class ChangeOrderStatus
                 'to_status' => $to->value,
                 'worker_id' => $workerId,
                 'machine_code' => $machineCode,
-                'note' => $note,
+                'note' => $cancelReason ?? $note,
             ]);
 
             // Reload without global scopes: $order->refresh() inherits
