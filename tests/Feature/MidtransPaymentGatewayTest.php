@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPayment;
+use App\Models\Tenant;
 use App\Services\PaymentGateways\MidtransPaymentGateway;
 use App\Services\PaymentGateways\PaymentGatewayInterface;
 use Illuminate\Http\Client\Request;
@@ -29,18 +30,26 @@ class MidtransPaymentGatewayTest extends TestCase
             ], 201),
         ]);
 
-        $payment = $this->makePayment();
+        $payment = $this->makePayment(tenantSlug: 'laundry-uat');
         $result = app(MidtransPaymentGateway::class)->createPayment($payment);
 
         $this->assertSame('SUBPAY-7-55', $result->providerReference);
         $this->assertSame('https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token', $result->paymentUrl);
         $this->assertNotNull($result->expiresAt);
 
+        // Without explicit callbacks Midtrans falls back to the dashboard
+        // default finish URL (example.com in sandbox), stranding the owner
+        // outside the app after paying (UAT-003 / SC-009).
+        $billingUrl = url('/owner/laundry-uat/billing');
+
         Http::assertSent(fn (Request $request): bool => $request->url() === 'https://app.sandbox.midtrans.com/snap/v1/transactions'
             && $request['transaction_details']['order_id'] === 'SUBPAY-7-55'
             && $request['transaction_details']['gross_amount'] === 250000
             && $request['expiry']['unit'] === 'minute'
-            && $request['expiry']['duration'] === 1440);
+            && $request['expiry']['duration'] === 1440
+            && ($request['callbacks']['finish'] ?? null) === $billingUrl
+            && ($request['callbacks']['error'] ?? null) === $billingUrl
+            && ($request['callbacks']['unfinish'] ?? null) === $billingUrl);
     }
 
     public function test_it_rejects_non_idr_invoice_amounts(): void
@@ -158,13 +167,17 @@ class MidtransPaymentGatewayTest extends TestCase
         $this->assertInstanceOf(MidtransPaymentGateway::class, app(PaymentGatewayInterface::class));
     }
 
-    private function makePayment(string $currency = 'IDR', string $amount = '250000.00'): SubscriptionPayment
+    private function makePayment(string $currency = 'IDR', string $amount = '250000.00', ?string $tenantSlug = null): SubscriptionPayment
     {
         $invoice = new SubscriptionInvoice([
             'total_amount' => $amount,
             'currency' => $currency,
             'plan_name_snapshot' => 'Pro',
         ]);
+
+        if ($tenantSlug !== null) {
+            $invoice->setRelation('tenant', new Tenant(['slug' => $tenantSlug]));
+        }
 
         $payment = new SubscriptionPayment([
             'tenant_id' => 7,

@@ -2,8 +2,10 @@
 
 namespace App\Services\PaymentGateways;
 
+use App\Filament\App\Pages\Billing;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionPayment;
+use App\Models\Tenant;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
@@ -60,6 +62,22 @@ class MidtransPaymentGateway implements PaymentGatewayInterface
 
         if (filled($payment->payment_method)) {
             $payload['enabled_payments'] = [$payment->payment_method];
+        }
+
+        // Send the owner back to their billing page after Snap finishes,
+        // errors, or is abandoned. Without explicit callbacks Midtrans
+        // uses the dashboard default finish URL (example.com in sandbox),
+        // stranding the owner outside the app after paying (UAT-003).
+        $tenant = $invoice->tenant;
+
+        if ($tenant instanceof Tenant && filled($tenant->slug)) {
+            $billingUrl = Billing::getUrl(panel: 'owner', tenant: $tenant);
+
+            $payload['callbacks'] = [
+                'finish' => $billingUrl,
+                'error' => $billingUrl,
+                'unfinish' => $billingUrl,
+            ];
         }
 
         $response = $this->request('snap_base_url')
