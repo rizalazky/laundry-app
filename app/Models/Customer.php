@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\OrderStatus;
 use App\Models\Concerns\BelongsToTenant;
+use Brick\Math\BigDecimal;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -66,6 +68,68 @@ class Customer extends Model
     public function pointLogs(): HasMany
     {
         return $this->hasMany(PointLog::class);
+    }
+
+    /**
+     * Piutang: remaining balance of this customer's non-cancelled orders,
+     * using the same per-order definition as Order::balanceDue() floored
+     * at zero, so paid, cancelled, and overpaid orders never contribute
+     * (and an overpayment never offsets another order's balance).
+     */
+    public function outstandingBalance(): string
+    {
+        if ($this->tenant_id === null) {
+            return '0.00';
+        }
+
+        $balance = $this->orders()
+            ->withoutGlobalScopes()
+            ->where('orders.tenant_id', $this->tenant_id)
+            ->where('orders.status', '!=', OrderStatus::Cancelled->value)
+            ->whereColumn('orders.total', '>', 'orders.paid_amount')
+            ->selectRaw('COALESCE(SUM(orders.total - orders.paid_amount), 0) as balance')
+            ->value('balance');
+
+        return (string) BigDecimal::of((string) $balance)->toScale(2);
+    }
+
+    /**
+     * Total belanja: sum of this customer's non-cancelled order totals.
+     */
+    public function totalSpent(): string
+    {
+        if ($this->tenant_id === null) {
+            return '0.00';
+        }
+
+        $total = $this->orders()
+            ->withoutGlobalScopes()
+            ->where('orders.tenant_id', $this->tenant_id)
+            ->where('orders.status', '!=', OrderStatus::Cancelled->value)
+            ->sum('orders.total');
+
+        return (string) BigDecimal::of((string) $total)->toScale(2);
+    }
+
+    /**
+     * The membership currently in effect, matching the window order
+     * creation uses for member benefits (started, not yet expired).
+     */
+    public function activeMembership(): ?CustomerMembership
+    {
+        if ($this->tenant_id === null) {
+            return null;
+        }
+
+        return $this->memberships()
+            ->withoutGlobalScopes()
+            ->where('customer_memberships.tenant_id', $this->tenant_id)
+            ->where('status', CustomerMembership::STATUS_ACTIVE)
+            ->where('started_at', '<=', now())
+            ->where('expired_at', '>', now())
+            ->with(['memberTier' => fn ($query) => $query->withoutGlobalScopes()->where('member_tiers.tenant_id', $this->tenant_id)])
+            ->orderByDesc('started_at')
+            ->first();
     }
 
     public static function normalizePhone(?string $phone): ?string

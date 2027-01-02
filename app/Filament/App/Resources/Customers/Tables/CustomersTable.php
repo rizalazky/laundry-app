@@ -3,6 +3,7 @@
 namespace App\Filament\App\Resources\Customers\Tables;
 
 use App\Models\Customer;
+use App\Support\MoneyFormatter;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
@@ -44,6 +45,17 @@ class CustomersTable
                     ->label('Alamat')
                     ->limit(50)
                     ->placeholder('—')
+                    ->visibleFrom('md'),
+
+                TextColumn::make('outstanding_balance')
+                    ->label('Piutang')
+                    ->getStateUsing(fn (Customer $record): string => $record->outstandingBalance())
+                    ->formatStateUsing(fn (string $state): string => 'Rp '.MoneyFormatter::format($state))
+                    ->color(fn (string $state): ?string => (float) $state > 0 ? 'danger' : null),
+
+                TextColumn::make('loyalty_points')
+                    ->label('Poin')
+                    ->suffix(' poin')
                     ->visibleFrom('md'),
             ])
             ->filters([
