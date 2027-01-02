@@ -361,4 +361,40 @@ class PointRedemptionMenuTest extends TestCase
             'code' => $component->get('lastVoucherCode'),
         ]);
     }
+
+    public function test_tukar_poin_confirmation_uses_filament_modal_not_native_confirm(): void
+    {
+        $customer = $this->customer(80);
+        $reward = $this->reward();
+
+        $blade = file_get_contents(resource_path('views/filament/app/pages/tukar-poin.blade.php'));
+        $this->assertStringNotContainsString('wire:confirm', $blade);
+
+        $this->grantRedeemPermission('cashier');
+        $this->actingAs($this->cashier);
+        Filament::setCurrentPanel('app');
+        Filament::setTenant($this->branch);
+
+        $component = Livewire::test(TukarPoin::class)
+            ->set('customerId', $customer->id)
+            ->set('pointRewardId', $reward->id)
+            ->mountAction('redeem')
+            ->assertActionMounted('redeem');
+
+        $mountedAction = $component->instance()->getMountedAction();
+        $this->assertSame('Konfirmasi Tukar Poin', $mountedAction->getModalHeading());
+        $this->assertStringContainsString($customer->name, $mountedAction->getModalDescription());
+        $this->assertStringContainsString('50 poin', $mountedAction->getModalDescription());
+        $this->assertStringContainsString($reward->reward_name, $mountedAction->getModalDescription());
+
+        // Mounting the confirmation must not redeem anything yet.
+        $this->assertSame(80, (int) $customer->fresh()->loyalty_points);
+        $this->assertSame(0, Voucher::query()->count());
+
+        $component->callMountedAction();
+
+        $component->assertSet('lastVoucherCode', fn (?string $code): bool => $code !== null
+            && preg_match('/^POIN-[A-Z0-9]{4}-[A-Z0-9]{4}$/', $code) === 1);
+        $this->assertSame(30, (int) $customer->fresh()->loyalty_points);
+    }
 }

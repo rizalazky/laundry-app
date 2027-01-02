@@ -121,14 +121,12 @@
                         <x-filament::button
                             type="button"
                             icon="heroicon-m-gift"
-                            wire:click="redeem"
-                            wire:confirm="Tukarkan {{ number_format($selectedReward['points_required'], 0, ',', '.') }} poin untuk {{ $selectedReward['reward_name'] }}?"
+                            wire:click="mountAction('redeem')"
                             wire:loading.attr="disabled"
-                            wire:target="redeem"
+                            wire:target="mountAction('redeem')"
                             :disabled="$this->isReadOnly()"
                         >
-                            <span wire:loading.remove wire:target="redeem">Tukar Poin</span>
-                            <span wire:loading wire:target="redeem">Memproses...</span>
+                            Tukar Poin
                         </x-filament::button>
                     </div>
                 </div>
