@@ -2,9 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Enums\OrderStatus;
 use App\Filament\Owner\Resources\Customers\CustomerResource;
 use App\Models\Branch;
-use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Tenant;
 use App\Models\User;
@@ -75,7 +75,7 @@ class OwnerCustomerManagementTest extends TestCase
         ]);
 
         $this->actingAs($owner)
-            ->get('/owner/' . $tenant->slug . '/customers/' . $customer->id . '/edit')
+            ->get('/owner/'.$tenant->slug.'/customers/'.$customer->id.'/edit')
             ->assertOk()
             ->assertSee('INV-OWNER-CENTRAL-001')
             ->assertSee('INV-OWNER-BRANCH-001');
@@ -89,7 +89,7 @@ class OwnerCustomerManagementTest extends TestCase
         $foreignCustomer = $foreignTenant->customers()->create(['name' => 'Private Customer']);
 
         $this->actingAs($owner)
-            ->get('/owner/' . $tenant->slug . '/customers/' . $foreignCustomer->id . '/edit')
+            ->get('/owner/'.$tenant->slug.'/customers/'.$foreignCustomer->id.'/edit')
             ->assertNotFound();
     }
 
@@ -100,5 +100,50 @@ class OwnerCustomerManagementTest extends TestCase
 
         $this->assertContains(CustomerResource::class, $ownerPanel->getResources());
         $this->assertSame(Branch::class, $appPanel->getTenantModel());
+    }
+
+    public function test_customer_piutang_and_total_belanja_match_non_cancelled_orders(): void
+    {
+        $tenant = Tenant::factory()->create();
+        $foreignTenant = Tenant::factory()->create();
+        $branch = Branch::factory()->for($tenant)->create();
+        $foreignBranch = Branch::factory()->for($foreignTenant)->create();
+        $customer = $tenant->customers()->create(['name' => 'Customer Piutang']);
+
+        $orders = [
+            // Lunas: no piutang.
+            ['total' => 27000, 'paid_amount' => 27000, 'status' => OrderStatus::Completed],
+            // Partial + unpaid: contribute their remaining balance.
+            ['total' => 20000, 'paid_amount' => 5000, 'status' => OrderStatus::Ready],
+            ['total' => 7000, 'paid_amount' => 0, 'status' => OrderStatus::Received],
+            // Cancelled unpaid order must not become piutang.
+            ['total' => 27000, 'paid_amount' => 0, 'status' => OrderStatus::Cancelled],
+            // Overpaid order must not offset other orders' piutang.
+            ['total' => 10000, 'paid_amount' => 12000, 'status' => OrderStatus::Completed],
+        ];
+
+        foreach ($orders as $index => $order) {
+            Order::factory()->create([
+                'tenant_id' => $tenant->id,
+                'branch_id' => $branch->id,
+                'customer_id' => $customer->id,
+                'invoice_no' => 'INV-PIUTANG-'.$index,
+                ...$order,
+            ]);
+        }
+
+        // A stray order row from another tenant never counts.
+        Order::factory()->create([
+            'tenant_id' => $foreignTenant->id,
+            'branch_id' => $foreignBranch->id,
+            'customer_id' => $customer->id,
+            'invoice_no' => 'INV-PIUTANG-FOREIGN',
+            'total' => 99000,
+            'paid_amount' => 0,
+            'status' => OrderStatus::Received,
+        ]);
+
+        $this->assertSame('22000.00', $customer->outstandingBalance());
+        $this->assertSame('64000.00', $customer->totalSpent());
     }
 }
