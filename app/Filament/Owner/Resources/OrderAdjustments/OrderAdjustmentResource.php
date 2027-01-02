@@ -89,6 +89,11 @@ class OrderAdjustmentResource extends Resource
                 TextColumn::make('approved_amount')->label('Disetujui')->money('IDR', locale: 'id', decimalPlaces: 2)->placeholder('—'),
                 TextColumn::make('reason')->label('Alasan')->limit(60)->tooltip(fn (OrderAdjustment $record): string => $record->reason),
                 TextColumn::make('requester.name')->label('Diajukan Oleh'),
+                TextColumn::make('approver.name')->label('Diputuskan Oleh')->placeholder('—')
+                    ->description(fn (OrderAdjustment $record): ?string => ($record->approved_at ?? $record->rejected_at)
+                        ?->format('d M Y H:i')),
+                TextColumn::make('payer.name')->label('Dibayar Oleh')->placeholder('—')
+                    ->description(fn (OrderAdjustment $record): ?string => $record->paid_at?->format('d M Y H:i')),
                 TextColumn::make('status')->label('Status')->badge()
                     ->formatStateUsing(fn (string $state): string => match ($state) {
                         OrderAdjustment::STATUS_PENDING => 'Menunggu Approval',
